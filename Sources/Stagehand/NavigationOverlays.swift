@@ -13,8 +13,8 @@ struct InterfaceAnimationConfiguration: Equatable {
         hiddenHUDScale: 0.98,
         feedbackDuration: 0.08,
         pressedScale: 0.9,
-        focusRevealDuration: 0.1,
-        focusRevealOpacity: 0.72
+        focusRevealDuration: 0.16,
+        focusRevealOpacity: 0
     )
 
     let hudEnterDuration: Double
@@ -214,7 +214,7 @@ final class NavigationOverlays {
             : (layer.presentation()?.opacity ?? Float(configuration.focusRevealOpacity))
         reveal.toValue = 1
         reveal.duration = configuration.focusRevealDuration
-        reveal.timingFunction = RibbonAnimationCurve.ease.mediaTimingFunction
+        reveal.timingFunction = RibbonAnimationCurve.easeOut.mediaTimingFunction
         layer.add(reveal, forKey: "focusReveal")
     }
 
