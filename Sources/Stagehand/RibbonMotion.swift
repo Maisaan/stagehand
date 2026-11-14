@@ -87,9 +87,12 @@ struct RibbonAnimationConfiguration: Equatable {
         commitProgress: 0.3,
         flickDistance: 0.02,
         flickVelocity: 0.45,
-        edgeResistance: 60
+        edgeResistance: 60,
+        shortestDuration: 0.08,
+        fullDurationTravel: 600
     )
 
+    /// The settle for a move of `fullDurationTravel` points or more.
     var duration: Double
     let curve: RibbonAnimationCurve
     let tracking: Double
@@ -97,6 +100,8 @@ struct RibbonAnimationConfiguration: Equatable {
     let flickDistance: Double
     let flickVelocity: Double
     let edgeResistance: Double
+    let shortestDuration: Double
+    let fullDurationTravel: CGFloat
 
     init(
         duration: Double,
@@ -105,7 +110,9 @@ struct RibbonAnimationConfiguration: Equatable {
         commitProgress: Double = 0.3,
         flickDistance: Double = 0.02,
         flickVelocity: Double = 0.45,
-        edgeResistance: Double = 60
+        edgeResistance: Double = 60,
+        shortestDuration: Double = 0.08,
+        fullDurationTravel: CGFloat = 600
     ) {
         self.duration = duration
         self.curve = curve
@@ -114,6 +121,24 @@ struct RibbonAnimationConfiguration: Equatable {
         self.flickDistance = flickDistance
         self.flickVelocity = flickVelocity
         self.edgeResistance = edgeResistance
+        self.shortestDuration = shortestDuration
+        self.fullDurationTravel = fullDurationTravel
+    }
+
+    /// Shorter moves, like a swipe released almost home, settle sooner; the square root keeps their speed close.
+    func duration(forTravel travel: CGFloat) -> Double {
+        guard duration > 0 else { return 0 }
+        let share = fullDurationTravel > 0 ? min(1, max(0, Double(travel / fullDurationTravel))) : 1
+        return max(min(duration, shortestDuration), duration * share.squareRoot())
+    }
+
+    func duration(from: [String: CGRect], to: [String: CGRect]) -> Double {
+        var travel: CGFloat = 0
+        for (id, target) in to {
+            guard let start = from[id] else { continue }
+            travel = max(travel, abs(target.minX - start.minX))
+        }
+        return duration(forTravel: travel)
     }
 }
 
@@ -347,7 +372,8 @@ final class RibbonMotion {
         cancel()
         let currentGeneration = generation
         frames = from
-        guard configuration.duration > 0, from != to else {
+        let duration = configuration.duration(from: from, to: to)
+        guard duration > 0, from != to else {
             finishImmediately(to: to, generation: currentGeneration, update: update,
                               cancellation: cancellation, completion: completion)
             return
@@ -356,7 +382,7 @@ final class RibbonMotion {
             from: from,
             to: to,
             start: currentTime(),
-            duration: configuration.duration,
+            duration: duration,
             curve: configuration.curve,
             update: update,
             cancellation: cancellation,
@@ -369,7 +395,7 @@ final class RibbonMotion {
             return
         }
         startWatchdog(generation: currentGeneration,
-                      after: .seconds(configuration.duration) + watchdogGrace)
+                      after: .seconds(duration) + watchdogGrace)
     }
 
     private func startWatchdog(generation watched: UInt64, after delay: Duration) {

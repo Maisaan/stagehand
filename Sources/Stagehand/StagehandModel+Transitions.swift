@@ -1149,7 +1149,7 @@ extension StagehandModel {
         _ = windowSystem.motionWriteStatistics(reset: true, focusedWindowID: nil)
         diagnostics.record("ribbon_animation_started", details: [
             "curve": animationConfiguration.curve.diagnosticDescription,
-            "durationMilliseconds": String(Int((animationConfiguration.duration * 1_000).rounded())),
+            "durationMilliseconds": String(Int((animationConfiguration.duration(from: slide.from, to: slide.to) * 1_000).rounded())),
             "focusedWindowID": state.focusedWindowID ?? "none",
             "operation": operation,
             "windowCount": String(to.count)

@@ -468,3 +468,32 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
     driver.emit(at: 2)
     #expect(secondEvents == ["completed"])
 }
+
+@Test func aShortMoveSettlesSoonerThanAFullOne() {
+    let configuration = RibbonAnimationConfiguration(duration: 0.16, curve: .easeOut)
+    #expect(configuration.duration(forTravel: 600) == 0.16)
+    #expect(configuration.duration(forTravel: 1_500) == 0.16)
+    #expect(abs(configuration.duration(forTravel: 150) - 0.08) < 0.000_1)
+    #expect(configuration.duration(forTravel: 20) == 0.08)
+    var reduced = configuration
+    reduced.duration = 0
+    #expect(reduced.duration(forTravel: 600) == 0)
+}
+
+@MainActor @Test func aShortMoveFinishesAtItsShorterDuration() {
+    let driver = TestRibbonFrameDriver()
+    let motion = RibbonMotion(frameDriver: driver, currentTime: { 0 })
+    var completed = false
+    motion.animate(
+        on: testDisplay,
+        from: ["a": CGRect(x: 0, y: 0, width: 10, height: 10)],
+        to: ["a": CGRect(x: 60, y: 0, width: 10, height: 10)],
+        configuration: .init(duration: 0.16, curve: .linear),
+        update: { _ in },
+        completion: { completed = true }
+    )
+    driver.emit(at: 0.079)
+    #expect(!completed)
+    driver.emit(at: 0.08)
+    #expect(completed)
+}
