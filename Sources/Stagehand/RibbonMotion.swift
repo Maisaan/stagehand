@@ -81,10 +81,10 @@ extension RibbonAnimationCurve {
 
 struct RibbonAnimationConfiguration: Equatable {
     static let `default` = Self(
-        duration: 0.24,
+        duration: 0.16,
         curve: .easeOut,
         tracking: 5,
-        commitProgress: 0.4,
+        commitProgress: 0.3,
         flickDistance: 0.02,
         flickVelocity: 0.45,
         edgeResistance: 60
@@ -102,7 +102,7 @@ struct RibbonAnimationConfiguration: Equatable {
         duration: Double,
         curve: RibbonAnimationCurve,
         tracking: Double = 5,
-        commitProgress: Double = 0.4,
+        commitProgress: Double = 0.3,
         flickDistance: Double = 0.02,
         flickVelocity: Double = 0.45,
         edgeResistance: Double = 60
@@ -361,13 +361,7 @@ final class RibbonMotion {
             from: from,
             to: to,
             start: currentTime(),
-            timeline: Self.timeline(
-                from: from,
-                to: to,
-                duration: configuration.duration,
-                curve: configuration.curve,
-                initialHorizontalVelocity: initialHorizontalVelocity
-            ),
+            timeline: Timeline(duration: configuration.duration, curve: configuration.curve),
             update: update,
             cancellation: cancellation,
             completion: completion
@@ -499,41 +493,6 @@ final class RibbonMotion {
                                 y: target.minY, width: target.width, height: target.height)
         }
         return frames
-    }
-
-    private static func timeline(
-        from: [String: CGRect],
-        to: [String: CGRect],
-        duration: TimeInterval,
-        curve: RibbonAnimationCurve,
-        initialHorizontalVelocity: CGFloat?
-    ) -> Timeline {
-        let configured = Timeline(duration: duration.isFinite && duration > 0 ? duration : 1, curve: curve)
-        guard duration.isFinite, duration > 0,
-              let initialHorizontalVelocity, initialHorizontalVelocity.isFinite,
-              initialHorizontalVelocity != 0 else { return configured }
-        let deltas = to.compactMap { id, target -> CGFloat? in
-            guard let start = from[id] else { return nil }
-            let delta = target.minX - start.minX
-            return delta.isFinite && delta != 0 ? delta : nil
-        }
-        guard !deltas.isEmpty else { return configured }
-        let aligned = deltas.filter { $0 * initialHorizontalVelocity > 0 }
-        // At either end of the ribbon the release velocity points away from every
-        // target. Continuing that velocity adds a second edge translation before
-        // returning. Use the configured curve for the monotonic return instead.
-        guard let referenceDelta = aligned.max(by: { abs($0) < abs($1) }) else { return configured }
-        let progressVelocity = Double(initialHorizontalVelocity / referenceDelta)
-        guard progressVelocity.isFinite, progressVelocity > 0 else { return configured }
-        // Use one velocity-matched timeline for the whole ribbon. A shared progress
-        // keeps clamped offscreen neighbors and the focused window visually connected.
-        let x1 = max(0.01, curve.x1)
-        let matchedDuration = min(duration, 1 / (x1 * progressVelocity))
-        let y1 = min(1, x1 * progressVelocity * matchedDuration)
-        return Timeline(
-            duration: matchedDuration,
-            curve: RibbonAnimationCurve(x1: x1, y1: y1, x2: curve.x2, y2: 1)
-        )
     }
 
     static func pixelAligned(_ position: CGPoint, backingScaleFactor: CGFloat) -> CGPoint {
