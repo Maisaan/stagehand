@@ -172,6 +172,7 @@ With only the built-in display, everything above behaves as before, the app bar 
 - A tile's apps share one backing in the app bar. Click each one: each focuses directly.
 - Navigate repeatedly while the bar is entering, visible, and exiting. It stays present during successive changes, moves its active indicator, and dismisses only after the latest change. An old dismissal must never hide a refreshed bar.
 - Enable Reduce Motion. The bar uses a fade without drop/scale movement; indicator changes do not travel between icons.
+- Focus a dark window and a light one. The focus border is light on the window's edge, in the space color: a bright 1pt line and a glow that fades about 16pt into the window, stronger at the top than the bottom. Nothing is drawn outside the window.
 - Resize the active window continuously. The border follows its actual frame without easing behind it, and its corners match the target window.
 - Place a Google Meet picture-in-picture window across the active window's edge. The focus border stays above the active window and behind the picture-in-picture window.
 - Switch from a managed window to another app and back, then focus another managed window with a click and with Stagehand navigation. The border remains visible above the focused window after each switch.

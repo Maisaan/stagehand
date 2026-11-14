@@ -129,7 +129,7 @@ final class NavigationOverlays {
         // Stay above clicked normal windows and below floating windows such as picture-in-picture.
         let panel = OverlayPanel(level: NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1))
         let borderView = BorderView()
-        borderView.strokeColor = borderColor
+        borderView.color = borderColor
         panel.contentView = borderView
         panel.hasShadow = false
         borderPanels.append(panel)
@@ -139,7 +139,7 @@ final class NavigationOverlays {
     func setBorderColor(_ color: NSColor) {
         guard !borderColor.isEqual(color) || !hudModel.appBarColor.isEqual(color) else { return }
         borderColor = color
-        for panel in borderPanels { (panel.contentView as? BorderView)?.strokeColor = color }
+        for panel in borderPanels { (panel.contentView as? BorderView)?.color = color }
         hudModel.appBarColor = color
     }
 
@@ -182,7 +182,7 @@ final class NavigationOverlays {
                 if panel.frame != converted { panel.setFrame(converted, display: false) }
                 (panel.contentView as? BorderView)?.showOutline(
                     of: piece.outline, radius: piece.cornerRadius, from: piece.panel,
-                    opacity: piece.isSheet ? 1 : windowOpacity)
+                    opacity: piece.isSheet ? 1 : windowOpacity, isSheet: piece.isSheet)
             }
         }
         let unused = borderPanels.dropFirst(pieces.count).filter(\.isVisible)
@@ -666,8 +666,72 @@ final class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// One piece of the focus outline: the window's whole native-corner border, offset so
-/// only the part inside this panel shows.
+/// The alpha shape of a window's edge light: a tight rim on the edge and a wide glow that
+/// fades into the window. One small tile per corner radius stretches to any window size.
+@MainActor
+enum EdgeLightMask {
+    struct Tile {
+        let image: CGImage
+        /// The part of the tile that stretches, in unit coordinates.
+        let center: CGRect
+    }
+
+    static let scale: CGFloat = 2
+    private static let rimBlur: CGFloat = 3
+    private static let rimInset: CGFloat = 0.5
+    private static let rimStrength: CGFloat = 0.9
+    private static let glowStrength: CGFloat = 0.5
+    private static var tiles: [CGFloat: Tile] = [:]
+
+    static func tile(cornerRadius: CGFloat) -> Tile? {
+        if let tile = tiles[cornerRadius] { return tile }
+        let depth = FocusOutlineGeometry.edgeLightDepth
+        // A continuous corner runs about 1.53 radii along each edge, and the glow blurs
+        // `depth` beyond that before an edge looks the same all the way along.
+        let corner = (cornerRadius * 1.6 + depth).rounded(.up)
+        let side = 2 * corner + 1
+        let pixels = Int(side * scale)
+        guard let context = CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        context.addPath(continuousPath(bounds, cornerRadius: cornerRadius))
+        context.clip()
+        // Core Graphics draws a shadow only together with the shape that casts it, so the
+        // shape is drawn off the tile and its shadow is offset back onto it. Shadow
+        // offsets and blurs are in pixels, whatever the context's scale.
+        let away = side * 2
+        func castInward(blur: CGFloat, inset: CGFloat, strength: CGFloat) {
+            let surround = CGMutablePath()
+            surround.addRect(bounds.insetBy(dx: -side, dy: -side))
+            surround.addPath(continuousPath(bounds.insetBy(dx: inset, dy: inset), cornerRadius: cornerRadius - inset))
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: -away * scale, height: 0), blur: blur * scale,
+                              color: CGColor(gray: 1, alpha: strength))
+            context.translateBy(x: away, y: 0)
+            context.addPath(surround)
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fillPath(using: .evenOdd)
+            context.restoreGState()
+        }
+        castInward(blur: rimBlur, inset: rimInset, strength: rimStrength)
+        castInward(blur: depth, inset: 0, strength: glowStrength)
+        guard let image = context.makeImage() else { return nil }
+        let tile = Tile(image: image,
+                        center: CGRect(x: corner / side, y: corner / side, width: 1 / side, height: 1 / side))
+        tiles[cornerRadius] = tile
+        return tile
+    }
+
+    private static func continuousPath(_ rect: CGRect, cornerRadius: CGFloat) -> CGPath {
+        RoundedRectangle(cornerRadius: max(0, cornerRadius), style: .continuous).path(in: rect).cgPath
+    }
+}
+
+/// One piece of the focus outline: the window's whole edge light, offset so only the
+/// part inside this panel shows.
 final class BorderView: NSView {
     static let defaultColor = NSColor(srgbRed: 0.44, green: 0.85, blue: 0.71, alpha: 0.95)
     static var fallbackCornerRadius: CGFloat {
@@ -679,17 +743,27 @@ final class BorderView: NSView {
         return min(radius, max(0, min(window.width, window.height) / 2))
     }
 
-    var strokeColor = defaultColor {
+    var color = defaultColor {
         didSet {
-            guard oldValue != strokeColor else { return }
-            outline.borderColor = strokeColor.cgColor
+            guard oldValue != color else { return }
+            applyColor()
         }
     }
 
     /// The window's outline beside its sheet, fainter so the sheet's ring reads as focused.
     static let sheetOwnerOpacity: CGFloat = 0.45
+    private static let coreWidth: CGFloat = 1
+    /// The core line runs from a near-white tint of the colour at the top to the colour itself.
+    private static let coreHighlight: CGFloat = 0.67
+    /// The glow is strongest at the top edge and falls to this share at the bottom.
+    private static let glowBottomShare: CGFloat = 0.5
 
     private let outline = CALayer()
+    private let glow = CAGradientLayer()
+    private let glowShape = CALayer()
+    private let core = CAGradientLayer()
+    private let coreShape = CALayer()
+    private var glowCornerRadius: CGFloat?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -704,21 +778,47 @@ final class BorderView: NSView {
     private func configureLayers() {
         wantsLayer = true
         layer?.masksToBounds = true
-        outline.borderWidth = FocusOutlineGeometry.strokeWidth
-        outline.borderColor = strokeColor.cgColor
-        outline.cornerCurve = .continuous
+        for gradient in [glow, core] {
+            gradient.startPoint = CGPoint(x: 0.5, y: 1)
+            gradient.endPoint = CGPoint(x: 0.5, y: 0)
+            outline.addSublayer(gradient)
+        }
+        core.locations = [0, 0.35, 1]
+        glowShape.contentsScale = EdgeLightMask.scale
+        coreShape.borderColor = .black
+        coreShape.cornerCurve = .continuous
+        glow.mask = glowShape
+        core.mask = coreShape
+        applyColor()
         layer?.addSublayer(outline)
     }
 
-    /// `window` and `piece` in screen coordinates with y growing downward; the stroke
-    /// lies inside the window so it stays visible at display edges.
-    func showOutline(of window: CGRect, radius: CGFloat, from piece: CGRect, opacity: CGFloat = 1) {
+    private func applyColor() {
+        let highlight = color.blended(withFraction: Self.coreHighlight, of: .white) ?? color
+        glow.colors = [color.withAlphaComponent(1).cgColor, color.withAlphaComponent(Self.glowBottomShare).cgColor]
+        core.colors = [highlight.withAlphaComponent(0.98).cgColor, highlight.withAlphaComponent(0.6).cgColor,
+                       color.withAlphaComponent(0.55).cgColor]
+    }
+
+    /// `window` and `piece` in screen coordinates with y growing downward; the light lies
+    /// inside the window so it stays visible at display edges. A sheet's ring is only a
+    /// line: it sits outside the sheet, with no room for a glow.
+    func showOutline(of window: CGRect, radius: CGFloat, from piece: CGRect, opacity: CGFloat = 1,
+                     isSheet: Bool = false) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         outline.frame = CGRect(x: window.minX - piece.minX, y: piece.maxY - window.maxY,
                                width: window.width, height: window.height)
-        outline.cornerRadius = radius
         outline.opacity = Float(opacity)
+        for layer in [glow, glowShape, core, coreShape] { layer.frame = outline.bounds }
+        coreShape.cornerRadius = radius
+        coreShape.borderWidth = isSheet ? FocusOutlineGeometry.strokeWidth : Self.coreWidth
+        glow.isHidden = isSheet
+        if !isSheet, glowCornerRadius != radius, let tile = EdgeLightMask.tile(cornerRadius: radius) {
+            glowShape.contents = tile.image
+            glowShape.contentsCenter = tile.center
+            glowCornerRadius = radius
+        }
         CATransaction.commit()
     }
 }

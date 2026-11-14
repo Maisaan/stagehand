@@ -6,6 +6,9 @@ import CoreGraphics
 /// however transparent (2026-11-14 logs: `Payment UI is occluded: true`). So the outline
 /// is several thin panels along the window's edges, never one panel over its content.
 public enum FocusOutlineGeometry {
+    /// How far the window's edge light reaches into the window.
+    public static let edgeLightDepth: CGFloat = 16
+    /// The width of the line that rings an attached sheet.
     public static let strokeWidth: CGFloat = 2
     public static let sheetGap: CGFloat = 2
 
@@ -22,13 +25,15 @@ public enum FocusOutlineGeometry {
     /// the window's outline stops where the ring starts.
     public static func segments(window: CGRect, cornerRadius: CGFloat, sheet: CGRect?) -> [Segment] {
         guard let sheet, sheet.width > 0, sheet.height > 0 else {
-            return panelFrames(window: window, cornerRadius: cornerRadius)
+            return panelFrames(window: window, cornerRadius: cornerRadius, depth: edgeLightDepth)
                 .map { Segment(panel: $0, outline: window, cornerRadius: cornerRadius, isSheet: false) }
         }
         let ring = sheetRing(around: sheet)
-        let windowSegments = panelFrames(window: window, cornerRadius: cornerRadius, cutout: ring.frame)
+        let windowSegments = panelFrames(window: window, cornerRadius: cornerRadius, depth: edgeLightDepth,
+                                         cutout: ring.frame)
             .map { Segment(panel: $0, outline: window, cornerRadius: cornerRadius, isSheet: false) }
-        let ringSegments = panelFrames(window: ring.frame, cornerRadius: ring.cornerRadius, cutout: sheet)
+        let ringSegments = panelFrames(window: ring.frame, cornerRadius: ring.cornerRadius, depth: strokeWidth,
+                                       cutout: sheet)
             .map { Segment(panel: $0, outline: ring.frame, cornerRadius: ring.cornerRadius, isSheet: true) }
         return windowSegments + ringSegments
     }
@@ -39,14 +44,16 @@ public enum FocusOutlineGeometry {
         return (sheet.insetBy(dx: -inset, dy: -inset), sheetGap * (2 + 2.squareRoot()) + strokeWidth)
     }
 
-    /// The top and bottom bands are as deep as the corner radius so they hold the corner
-    /// arcs; the sides are one stroke wide. Nothing overlaps `cutout`, the window's
-    /// attached sheet, so the outline stops at its edge.
-    public static func panelFrames(window: CGRect, cornerRadius: CGFloat, cutout: CGRect? = nil) -> [CGRect] {
+    /// `depth` is how far the outline's drawing reaches in from the edge. The sides are
+    /// that wide; the top and bottom bands are at least as deep as the corner radius, so
+    /// they hold the corner arcs. Nothing overlaps `cutout`, the window's attached sheet,
+    /// so the outline stops at its edge.
+    public static func panelFrames(window: CGRect, cornerRadius: CGFloat, depth: CGFloat,
+                                   cutout: CGRect? = nil) -> [CGRect] {
         guard window.width > 0, window.height > 0 else { return [] }
         let radius = min(max(0, cornerRadius), min(window.width, window.height) / 2)
-        let band = min(max(strokeWidth, radius.rounded(.up)), window.height / 2)
-        let stroke = min(strokeWidth, window.width / 2)
+        let band = min(max(depth, radius.rounded(.up)), window.height / 2)
+        let stroke = min(depth, window.width / 2)
         var strips = [
             CGRect(x: window.minX, y: window.minY, width: window.width, height: band),
             CGRect(x: window.minX, y: window.maxY - band, width: window.width, height: band),

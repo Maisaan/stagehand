@@ -38,6 +38,27 @@ import StagehandCore
     #expect(shown.contains(CGRect(x: 296, y: 124, width: 408, height: 4)))
 }
 
+/// The glow must stay inside the strips that show it, which are `edgeLightDepth` deep.
+@MainActor
+@Test func edgeLightIsBrightestAtTheEdgeAndGoneBeyondItsDepth() throws {
+    let tile = try #require(EdgeLightMask.tile(cornerRadius: 16))
+    let data = try #require(tile.image.dataProvider?.data)
+    let bytes = try #require(CFDataGetBytePtr(data))
+    let row = tile.image.height / 2
+    func alpha(pointsFromLeftEdge points: CGFloat) -> Int {
+        let column = Int(points * EdgeLightMask.scale)
+        return Int(bytes[row * tile.image.bytesPerRow + column * 4 + 3])
+    }
+    let depth = FocusOutlineGeometry.edgeLightDepth
+
+    #expect(alpha(pointsFromLeftEdge: 0) > 128)
+    #expect(alpha(pointsFromLeftEdge: 0) > alpha(pointsFromLeftEdge: 4))
+    #expect(alpha(pointsFromLeftEdge: 4) > alpha(pointsFromLeftEdge: 10))
+    #expect(alpha(pointsFromLeftEdge: 10) > alpha(pointsFromLeftEdge: depth))
+    #expect(alpha(pointsFromLeftEdge: depth) <= 4)
+    #expect(alpha(pointsFromLeftEdge: CGFloat(tile.image.width) / EdgeLightMask.scale / 2) == 0)
+}
+
 /// A lock or a trip to another Desktop keeps the panels, so the first presentation after
 /// unlock does not build and draw new ones on the main thread. Stop releases them.
 @MainActor
