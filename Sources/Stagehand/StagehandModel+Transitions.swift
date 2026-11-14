@@ -747,6 +747,8 @@ extension StagehandModel {
         }
         guard preferenceFocusStillMatches(request) else { return .completed }
         preferencesNeedLayout = false
+        // The destination is known now; focus is confirmed only after the slide.
+        if request == .navigation { overlays.showNavigation(state: state, windows: windows) }
         if slideFrom != nil {
             // Pass 0 left every sliding window at its accepted frame, and each placeholder at its start.
             let placeholderStarts = focusedDisplayPlaceholderFrames

@@ -29,6 +29,7 @@ private final class TestRibbonFrameDriver: RibbonFrameDriving {
 }
 
 private let testDisplay: CGDirectDisplayID = 1
+private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
 @Test func externalFocusChangesDoNotAnimateTheRibbon() {
     let previous = WorkspaceState(spaces: [
@@ -496,4 +497,26 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
     #expect(!completed)
     driver.emit(at: 0.08)
     #expect(completed)
+}
+
+/// Focus is requested only after the slide, so the app bar must not wait for it.
+@MainActor @Test(.enabled(if: reduceMotionIsOff))
+func theAppBarShowsTheDestinationWhileTheSlideRuns() async {
+    let driver = TestRibbonFrameDriver()
+    let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a", motionDriver: driver)
+    defer { harness.cleanUp() }
+    harness.model.start()
+    await harness.settle()
+    let shownBefore = harness.overlays.navigationShown
+
+    harness.model.navigate(.focusNext)
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while !harness.model.ribbonMotion.isAnimating, ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+
+    #expect(harness.model.ribbonMotion.isAnimating)
+    #expect(harness.overlays.navigationShown > shownBefore)
+    driver.emit(at: CACurrentMediaTime() + 1)
+    await harness.settle()
 }
