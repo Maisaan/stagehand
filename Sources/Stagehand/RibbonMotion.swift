@@ -176,16 +176,12 @@ private final class SystemRibbonFrameDriver: NSObject, RibbonFrameDriving {
 /// Short-lived horizontal animation. No resize calls, snapshots or idle timer.
 @MainActor
 final class RibbonMotion {
-    private struct Timeline {
-        let duration: TimeInterval
-        let curve: RibbonAnimationCurve
-    }
-
     private struct Animation {
         let from: [String: CGRect]
         let to: [String: CGRect]
         let start: TimeInterval
-        let timeline: Timeline
+        let duration: TimeInterval
+        let curve: RibbonAnimationCurve
         let update: ([String: CGRect]) -> Void
         let cancellation: () -> Void
         let completion: () -> Void
@@ -344,7 +340,6 @@ final class RibbonMotion {
 
     func animate(on display: CGDirectDisplayID?, from: [String: CGRect], to: [String: CGRect],
                  configuration: RibbonAnimationConfiguration = .default,
-                 initialHorizontalVelocity: CGFloat? = nil,
                  update: @escaping ([String: CGRect]) -> Void,
                  cancellation: @escaping () -> Void = {},
                  completion: @escaping () -> Void) {
@@ -361,7 +356,8 @@ final class RibbonMotion {
             from: from,
             to: to,
             start: currentTime(),
-            timeline: Timeline(duration: configuration.duration, curve: configuration.curve),
+            duration: configuration.duration,
+            curve: configuration.curve,
             update: update,
             cancellation: cancellation,
             completion: completion
@@ -373,7 +369,7 @@ final class RibbonMotion {
             return
         }
         startWatchdog(generation: currentGeneration,
-                      after: .seconds(animation?.timeline.duration ?? configuration.duration) + watchdogGrace)
+                      after: .seconds(configuration.duration) + watchdogGrace)
     }
 
     private func startWatchdog(generation watched: UInt64, after delay: Duration) {
@@ -406,7 +402,6 @@ final class RibbonMotion {
     /// cancelled, or when the display link stalls past the watchdog.
     func animate(on display: CGDirectDisplayID?, from: [String: CGRect], to: [String: CGRect],
                  configuration: RibbonAnimationConfiguration = .default,
-                 initialHorizontalVelocity: CGFloat? = nil,
                  update: @escaping ([String: CGRect]) -> Void) async -> Bool {
         let started = StartedAnimation()
         return await withTaskCancellationHandler {
@@ -420,7 +415,6 @@ final class RibbonMotion {
                     from: from,
                     to: to,
                     configuration: configuration,
-                    initialHorizontalVelocity: initialHorizontalVelocity,
                     update: update,
                     cancellation: { continuation.resume(returning: false) },
                     completion: { continuation.resume(returning: true) }
@@ -463,12 +457,12 @@ final class RibbonMotion {
         }
         guard let animation else { return }
         let currentGeneration = generation
-        let progress = min(1, max(0, (timestamp - animation.start) / animation.timeline.duration))
+        let progress = min(1, max(0, (timestamp - animation.start) / animation.duration))
         frames = Self.interpolate(
             from: animation.from,
             to: animation.to,
             progress: progress,
-            curve: animation.timeline.curve
+            curve: animation.curve
         )
         animation.update(frames)
         guard generation == currentGeneration else { return }

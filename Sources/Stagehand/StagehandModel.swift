@@ -378,7 +378,6 @@ final class StagehandModel: ObservableObject {
         let id: Int
         let change: Change
         let token: UInt64?
-        let initialHorizontalVelocity: CGFloat?
         let previousState: WorkspaceState?
         let motionStart: [String: CGRect]?
         let trace: ChangeTrace
@@ -1089,7 +1088,7 @@ final class StagehandModel: ObservableObject {
         navigate(action, crossingDisplays: action == .focusNext || action == .focusPrevious)
     }
 
-    func navigate(_ action: NavigationAction, initialHorizontalVelocity: CGFloat? = nil, gestureID: Int? = nil,
+    func navigate(_ action: NavigationAction, gestureID: Int? = nil,
                   crossingDisplays: Bool = false) {
         switch action {
         case .showSettings: showSettings?()
@@ -1107,7 +1106,7 @@ final class StagehandModel: ObservableObject {
                 input.cancelGestureSequence()
                 resetGestureTracking()
             }
-            enqueue(.action(action), initialHorizontalVelocity: initialHorizontalVelocity, gestureID: gestureID,
+            enqueue(.action(action), gestureID: gestureID,
                     crossingDisplays: crossingDisplays)
         }
     }

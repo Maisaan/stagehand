@@ -151,22 +151,17 @@ extension StagehandModel {
             if let resolvedAction { navigate(resolvedAction, gestureID: gestureID) }
             return
         }
-        let initialHorizontalVelocity = axis == .horizontal && velocity.isFinite
-            ? availableFrame.map {
-                CGFloat(velocity * Double($0.width) * ribbonAnimationConfiguration.tracking)
-            }
-            : nil
         if let resolvedAction {
             var destination = state
             guard destination.apply(resolvedAction) else {
-                restoreGesturePreview(initialHorizontalVelocity: initialHorizontalVelocity)
+                restoreGesturePreview()
                 return
             }
             gestureBase = nil
             gesturePrepared.removeAll()
-            navigate(resolvedAction, initialHorizontalVelocity: initialHorizontalVelocity, gestureID: gestureID)
+            navigate(resolvedAction, gestureID: gestureID)
         } else {
-            restoreGesturePreview(initialHorizontalVelocity: initialHorizontalVelocity)
+            restoreGesturePreview()
         }
     }
 
@@ -263,7 +258,7 @@ extension StagehandModel {
         return frames
     }
 
-    func restoreGesturePreview(initialHorizontalVelocity: CGFloat? = nil) {
+    func restoreGesturePreview() {
         guard let base = gestureBase, let availableFrame else { return }
         let starts = presentationFrames ?? [:]
         let targets = base.filter { gesturePrepared.contains($0.key) }
@@ -279,7 +274,6 @@ extension StagehandModel {
                 to: targets,
                 visibleIDs: visibleIDs,
                 operation: "gesture.preview.restore",
-                initialHorizontalVelocity: initialHorizontalVelocity,
                 gestureID: gestureID
             )
             guard completed else { return }

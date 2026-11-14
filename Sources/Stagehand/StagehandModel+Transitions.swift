@@ -6,7 +6,6 @@ import StagehandPlatform
 extension StagehandModel {
     func enqueue(
         _ change: Change,
-        initialHorizontalVelocity: CGFloat? = nil,
         transitionFrom previousState: WorkspaceState? = nil,
         motionStart: [String: CGRect]? = nil,
         gestureID: Int? = nil,
@@ -30,7 +29,6 @@ extension StagehandModel {
             id: lastChangeID,
             change: change,
             token: token,
-            initialHorizontalVelocity: initialHorizontalVelocity,
             previousState: previousState,
             motionStart: motionStart,
             trace: ChangeTrace(input: InputArrival.beingDelivered),
@@ -54,7 +52,6 @@ extension StagehandModel {
     /// Consecutive navigation steps without typing share one motion from the first start.
     struct NavigationBatch {
         var motionStart: [String: CGRect]?
-        var initialHorizontalVelocity: CGFloat?
     }
 
     private func processChanges(generation: Int) async {
@@ -100,7 +97,6 @@ extension StagehandModel {
         workspaceRestoration.beginTransition(from: state)
         let hadPreview = presentationFrames != nil
         let motionStart = pendingChange.motionStart ?? batch.motionStart ?? navigationFrames()
-        let initialHorizontalVelocity = batch.initialHorizontalVelocity ?? pendingChange.initialHorizontalVelocity
         ribbonMotion.cancel()
         presentationFrames = nil
         if gestureAxis != nil { input.cancelGestureSequence() }
@@ -123,7 +119,7 @@ extension StagehandModel {
            let token, focusGate.cancelTransferIfEmpty(token: token) {
             // Keep every navigation step in state, but avoid flashing intermediate
             // windows when no typing belongs to them. Never merge input tokens.
-            batch = NavigationBatch(motionStart: motionStart, initialHorizontalVelocity: initialHorizontalVelocity)
+            batch = NavigationBatch(motionStart: motionStart)
             endActiveChange(.merged, reason: "navigation_batched", successorID: next.id)
             return true
         }
@@ -151,7 +147,6 @@ extension StagehandModel {
         let outcome = await applyLayout(token: token, request: change.policy,
                                         operation: change.diagnosticName,
                                         slideFrom: canSlide ? motionStart : nil,
-                                        initialHorizontalVelocity: canSlide ? initialHorizontalVelocity : nil,
                                         focusAlongsideSlide: change.focusesAlongsideRibbon)
         // A stale worker's change was already ended by cancelChanges.
         guard changes.isCurrent(generation) else { return false }
@@ -498,7 +493,6 @@ extension StagehandModel {
 
     func applyLayout(token: UInt64?, request: LayoutRequestPolicy, operation: String,
                              slideFrom: [String: CGRect]? = nil,
-                             initialHorizontalVelocity: CGFloat? = nil,
                              focusAlongsideSlide: Bool = false) async -> LayoutOutcome {
         let layoutStart = ContinuousClock.now
         // Read before any await: work that outlives the change keeps its own ID.
@@ -772,7 +766,6 @@ extension StagehandModel {
                     to: targets,
                     visibleIDs: visibleIDs,
                     operation: operation,
-                    initialHorizontalVelocity: initialHorizontalVelocity,
                     snappedBeforeMotion: snappedBeforeMotion,
                     changeID: changeID
                 )
@@ -1126,7 +1119,7 @@ extension StagehandModel {
     }
 
     func settleRibbon(from: [String: CGRect], to: [String: CGRect], visibleIDs: Set<String>,
-                              operation: String, initialHorizontalVelocity: CGFloat? = nil,
+                              operation: String,
                               snappedBeforeMotion: Set<String> = [],
                               changeID: Int? = nil, gestureID: Int? = nil) async -> Bool {
         var trace: [String: String] = [:]
@@ -1158,7 +1151,6 @@ extension StagehandModel {
             "curve": animationConfiguration.curve.diagnosticDescription,
             "durationMilliseconds": String(Int((animationConfiguration.duration * 1_000).rounded())),
             "focusedWindowID": state.focusedWindowID ?? "none",
-            "initialHorizontalVelocity": initialHorizontalVelocity.map { String(Double($0)) } ?? "none",
             "operation": operation,
             "windowCount": String(to.count)
         ].merging(trace) { current, _ in current })
@@ -1170,7 +1162,6 @@ extension StagehandModel {
             from: slide.from,
             to: slide.to,
             configuration: animationConfiguration,
-            initialHorizontalVelocity: initialHorizontalVelocity,
             update: { [weak self] in self?.applyMotionFrames($0) }
         )
         let motionEnded = ChangeTrace.now
