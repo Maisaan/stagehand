@@ -16,6 +16,7 @@ final class PointerDragTracker {
     private var monitors: [Any] = []
     /// The drag pasteboard's count when the current press began, or nil.
     private var pressBaseline: Int?
+    private var pressBeganInStagehand = false
     private var pressCarriesDrop = false
     private let now: () -> TimeInterval
     private let heldClickTravel: () -> Double
@@ -105,6 +106,13 @@ final class PointerDragTracker {
         return pressCarriesDrop
     }
 
+    /// Which part of the check decided whether the held press carries a drag-and-drop.
+    var dropDetectionDetails: [String: String] {
+        ["pressSeen": String(press != nil),
+         "pressBeganInStagehand": String(pressBeganInStagehand),
+         "dragStartedDuringPress": pressBaseline.map { String(dragChangeCount() != $0) } ?? "unknown"]
+    }
+
     func start() {
         guard monitors.isEmpty else { return }
         let down: NSEvent.EventTypeMask = [.leftMouseDown]
@@ -151,6 +159,7 @@ final class PointerDragTracker {
     func pressBegan(inStagehand: Bool) {
         pressCarriesDrop = false
         reportedCarriesDrop = false
+        pressBeganInStagehand = inStagehand
         pressBaseline = inStagehand ? nil : dragChangeCount()
         let time = now()
         let synthesisAtStart = InputController.syntheticPointerStats(reset: true)
@@ -185,6 +194,7 @@ final class PointerDragTracker {
         press = nil
         pressCarriesDrop = false
         reportedCarriesDrop = false
+        pressBeganInStagehand = false
         pressBaseline = nil
     }
 }

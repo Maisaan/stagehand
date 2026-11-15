@@ -114,3 +114,23 @@ import Testing
     #expect(reports.first?["syntheticDragsSeen"] == "50")
     #expect(reports.first?["longestPointerGapMilliseconds"] == "500")
 }
+
+/// An ignored swipe's log says whether the press was seen, where it began, and whether
+/// a drag session started during it.
+@MainActor
+@Test func dropDetectionDetailsNameWhatDecidedThePress() {
+    let pointer = FakePointer()
+    pointer.buttonDown = true
+    #expect(pointer.tracker.dropDetectionDetails
+        == ["pressSeen": "false", "pressBeganInStagehand": "false", "dragStartedDuringPress": "unknown"])
+
+    pointer.tracker.pressBegan(inStagehand: true)
+    #expect(pointer.tracker.dropDetectionDetails
+        == ["pressSeen": "true", "pressBeganInStagehand": "true", "dragStartedDuringPress": "unknown"])
+    pointer.tracker.pressEnded()
+
+    pointer.tracker.pressBegan(inStagehand: false)
+    #expect(pointer.tracker.dropDetectionDetails["dragStartedDuringPress"] == "false")
+    pointer.dragChangeCount += 1
+    #expect(pointer.tracker.dropDetectionDetails["dragStartedDuringPress"] == "true")
+}

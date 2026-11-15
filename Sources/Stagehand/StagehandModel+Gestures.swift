@@ -101,7 +101,8 @@ extension StagehandModel {
             "focusedWindowID": state.focusedWindowID ?? "none",
             "gestureID": String(lastGestureID),
             "recognizerAction": recognizerAction.map { String(describing: $0) } ?? "none"
-        ].merging(pointerDetails()) { current, _ in current })
+        ].merging(pointerDetails()) { current, _ in current }
+            .merging(pointer.dropDetectionDetails) { current, _ in current })
     }
 
     func finishGesture(axis: GestureAxis, displacement: Double, velocity: Double,
