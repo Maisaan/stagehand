@@ -530,9 +530,9 @@ private func enabledCallbackState(unmodified: Bool = true, shortcut: Bool = fals
 
 @Test(arguments: [
     (kVK_ANSI_Minus, CGEventFlags([.maskControl, .maskAlternate]), NavigationAction.shrinkWidth),
-    (kVK_ANSI_Equal, CGEventFlags([.maskControl, .maskAlternate, .maskShift]), .growWidth),
+    (kVK_ANSI_Equal, CGEventFlags([.maskControl, .maskAlternate]), .growWidth),
     (kVK_ANSI_Minus, CGEventFlags([.maskControl, .maskAlternate, .maskCommand]), .shrinkHeight),
-    (kVK_ANSI_Equal, CGEventFlags([.maskControl, .maskAlternate, .maskCommand, .maskShift]), .growHeight),
+    (kVK_ANSI_Equal, CGEventFlags([.maskControl, .maskAlternate, .maskCommand]), .growHeight),
     (kVK_ANSI_0, CGEventFlags([.maskControl, .maskAlternate]), .nextWidthPreset),
     (kVK_ANSI_0, CGEventFlags([.maskControl, .maskAlternate, .maskShift]), .previousWidthPreset),
 ])

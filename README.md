@@ -45,9 +45,9 @@ Each space keeps its own window order, focus, and widths for the session. A wind
 | Move window to space 1–9 | ⌃⌥⌘ 1–9 |
 | Share window with space 1–9 | ⌃⌥⇧ 1–9 |
 | Move space to the display on the left / right | ⌃⌥⌘⇧ ← / → |
-| Shrink / grow width | ⌃⌥ - / + |
+| Shrink / grow width | ⌃⌥ - / = |
 | Cycle width presets | ⌃⌥ 0, ⌃⌥⇧ 0 |
-| Shrink / grow height | ⌃⌥⌘ - / + |
+| Shrink / grow height | ⌃⌥⌘ - / = |
 | Pause or start | ⌃⌥ Esc |
 | Settings | ⌃⌥ , |
 | Show shortcuts | ⌃⌥⌘ / |
