@@ -301,7 +301,7 @@ struct NavigationGestureRecognizer: Sendable {
         let action: NavigationAction?
         if !committed { action = nil }
         else if axis == .horizontal { action = displacement < 0 ? .focusNext : .focusPrevious }
-        else { action = displacement > 0 ? .nextSpace : .previousSpace }
+        else { action = displacement > 0 ? .focusPaneBelow : .focusPaneAbove }
         return .ended(displacement: displacement, velocity: velocity, action: action, mode: .plain)
     }
 

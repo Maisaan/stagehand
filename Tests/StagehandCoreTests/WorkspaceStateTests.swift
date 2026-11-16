@@ -396,3 +396,15 @@ import Testing
     #expect(state.apply(.nextWidthPreset, widthPresets: [0.5]) == false)
     #expect(state.apply(.previousWidthPreset, widthPresets: [0.5]) == false)
 }
+
+@Test func shareUpOrDownAddsTheFocusedWindowToTheNeighboringSpaceWithoutFollowing() {
+    var state = WorkspaceState()
+    state.reconcile(windowIDs: ["a", "b"])
+    #expect(state.apply(.shareWindowUpSpace) == false)
+    #expect(state.apply(.shareWindowDownSpace) == true)
+    #expect(state.activeSpaceIndex == 0)
+    #expect(state.spaces[1].windowIDs == [state.focusedWindowID!])
+    #expect(state.apply(.shareWindowDownSpace) == false)
+    state.apply(.goToSpace(index: 1))
+    #expect(state.apply(.shareWindowUpSpace) == false)
+}

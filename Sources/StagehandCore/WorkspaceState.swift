@@ -13,6 +13,9 @@ public enum NavigationAction: Equatable, Sendable {
     case goToSpace(index: Int)
     case moveToSpace(index: Int, follow: Bool)
     case shareToSpace(index: Int)
+    /// Shares the focused window with the space just above or below the active one.
+    case shareWindowUpSpace
+    case shareWindowDownSpace
     case shrinkWidth
     case growWidth
     /// Steps the focused window's width through the saved presets, wrapping at the ends.
@@ -24,14 +27,16 @@ public enum NavigationAction: Equatable, Sendable {
     case showSettings
     /// Shows or hides the shortcut ribbon at the bottom of the screen.
     case toggleShortcutHints
-    /// Focuses the pane above the focused one in its tile; never leaves the tile.
+    /// Focuses the pane above the focused one in its tile. The app crosses into
+    /// the previous space at the tile's edge (TileChange.actionPastTileEdge).
     case focusPaneAbove
     case focusPaneBelow
     /// Swaps the focused window with the pane on that side; at the tile's edge it
     /// leaves as its own tile; alone, it joins the neighboring tile's facing edge.
     case moveWindowLeftInTile
     case moveWindowRightInTile
-    /// Swaps the focused window with the pane above or below; nothing at the edge.
+    /// Swaps the focused window with the pane above or below. The app moves it a
+    /// space at the tile's edge (TileChange.actionPastTileEdge).
     case moveWindowUpInTile
     case moveWindowDownInTile
     /// Gives the focused window's tile a ready-made layout.
@@ -866,6 +871,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         case .shareToSpace(let index):
             guard let focusedWindowID else { return false }
             return share(windowID: focusedWindowID, toSpace: index)
+        case .shareWindowUpSpace, .shareWindowDownSpace:
+            guard let focusedWindowID else { return false }
+            let offset = action == .shareWindowUpSpace ? -1 : 1
+            return share(windowID: focusedWindowID, toSpace: activeSpaceIndex + offset)
         case .shrinkWidth, .growWidth:
             guard let windowID = focusedWindowID else { return false }
             let adjustment = action == .growWidth ? 0.05 : -0.05

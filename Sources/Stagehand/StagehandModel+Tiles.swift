@@ -64,6 +64,13 @@ enum TileChangeOutcome: Equatable {
 }
 
 extension StagehandModel {
+    func wouldChangeState(_ action: NavigationAction) -> Bool {
+        var destination = state
+        if destination.apply(action) { return true }
+        guard let pastEdge = TileChange(action)?.actionPastTileEdge else { return false }
+        return destination.apply(pastEdge)
+    }
+
     /// Queues a tile change behind earlier changes. Whether it fits is decided
     /// when it starts; a refusal goes to `onTileChangeRefused`.
     func changeTiles(_ change: TileChange) {

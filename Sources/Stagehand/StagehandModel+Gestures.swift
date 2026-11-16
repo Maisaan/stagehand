@@ -153,8 +153,7 @@ extension StagehandModel {
             return
         }
         if let resolvedAction {
-            var destination = state
-            guard destination.apply(resolvedAction) else {
+            guard wouldChangeState(resolvedAction) else {
                 restoreGesturePreview()
                 return
             }

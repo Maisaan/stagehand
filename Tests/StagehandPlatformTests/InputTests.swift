@@ -42,11 +42,11 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
     let shifted = base | UInt32(shiftKey)
     let commandShifted = shifted | UInt32(cmdKey)
     let chords: [(Int, UInt32, NavigationAction)] = [
-        (kVK_LeftArrow, shifted, .moveWindowLeftInTile), (kVK_RightArrow, shifted, .moveWindowRightInTile),
         (kVK_UpArrow, base, .focusPaneAbove), (kVK_DownArrow, base, .focusPaneBelow),
+        (kVK_LeftArrow, command, .moveWindowLeftInTile), (kVK_RightArrow, command, .moveWindowRightInTile),
         (kVK_UpArrow, command, .moveWindowUpInTile), (kVK_DownArrow, command, .moveWindowDownInTile),
-        (kVK_UpArrow, shifted, .previousSpace), (kVK_DownArrow, shifted, .nextSpace),
-        (kVK_UpArrow, commandShifted, .moveWindowUpSpace), (kVK_DownArrow, commandShifted, .moveWindowDownSpace),
+        (kVK_UpArrow, shifted, .shareWindowUpSpace), (kVK_DownArrow, shifted, .shareWindowDownSpace),
+        (kVK_LeftArrow, commandShifted, .reorderPrevious), (kVK_RightArrow, commandShifted, .reorderNext),
         (kVK_ANSI_U, base, .arrangeTile(.single)), (kVK_ANSI_S, base, .arrangeTile(.sideBySide)),
         (kVK_ANSI_T, base, .arrangeTile(.stacked)), (kVK_ANSI_G, base, .arrangeTile(.grid)),
         (kVK_ANSI_W, base, .arrangeTile(.wideOverTwo)),
@@ -55,50 +55,50 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
         #expect(ShortcutBinding.action(forKey: UInt32(key), modifiers: modifiers,
                                        in: ShortcutBinding.defaults) == action)
     }
+    for (key, modifiers) in [(kVK_LeftArrow, shifted), (kVK_RightArrow, shifted),
+                             (kVK_UpArrow, commandShifted), (kVK_DownArrow, commandShifted)] {
+        #expect(ShortcutBinding.action(forKey: UInt32(key), modifiers: modifiers,
+                                       in: ShortcutBinding.defaults) == nil)
+    }
     // Arrow shortcut swipes look the arrow up under the held modifiers, so every
     // arrow chord's swipe reaches the same action with no change to the recognizer.
     let bindings = ShortcutBinding.defaults
     for reversed in [true, false] {
         let sign = reversed ? -1.0 : 1.0
-        #expect(gestureShortcutAction(axis: .horizontal, displacement: 0.1 * sign, modifiers: shifted,
-                                      bindings: bindings, reverseDirection: reversed) == .moveWindowRightInTile)
-        #expect(gestureShortcutAction(axis: .horizontal, displacement: -0.1 * sign, modifiers: shifted,
-                                      bindings: bindings, reverseDirection: reversed) == .moveWindowLeftInTile)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: -0.1 * sign, modifiers: base,
-                                      bindings: bindings, reverseDirection: reversed) == .focusPaneBelow)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: 0.1 * sign, modifiers: base,
-                                      bindings: bindings, reverseDirection: reversed) == .focusPaneAbove)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: -0.1 * sign, modifiers: command,
-                                      bindings: bindings, reverseDirection: reversed) == .moveWindowDownInTile)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: 0.1 * sign, modifiers: command,
-                                      bindings: bindings, reverseDirection: reversed) == .moveWindowUpInTile)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: -0.1 * sign, modifiers: shifted,
-                                      bindings: bindings, reverseDirection: reversed) == .nextSpace)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: 0.1 * sign, modifiers: shifted,
-                                      bindings: bindings, reverseDirection: reversed) == .previousSpace)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: -0.1 * sign, modifiers: commandShifted,
-                                      bindings: bindings, reverseDirection: reversed) == .moveWindowDownSpace)
-        #expect(gestureShortcutAction(axis: .vertical, displacement: 0.1 * sign, modifiers: commandShifted,
-                                      bindings: bindings, reverseDirection: reversed) == .moveWindowUpSpace)
-        #expect(gestureShortcutAction(axis: .horizontal, displacement: 0.1 * sign, modifiers: commandShifted,
-                                      bindings: bindings, reverseDirection: reversed) == .moveSpaceToDisplay(direction: 1))
-        #expect(gestureShortcutAction(axis: .horizontal, displacement: -0.1 * sign, modifiers: commandShifted,
-                                      bindings: bindings, reverseDirection: reversed) == .moveSpaceToDisplay(direction: -1))
+        func swipe(_ axis: GestureAxis, _ displacement: Double, _ modifiers: UInt32) -> NavigationAction? {
+            gestureShortcutAction(axis: axis, displacement: displacement * sign, modifiers: modifiers,
+                                  bindings: bindings, reverseDirection: reversed)
+        }
+        #expect(swipe(.vertical, -0.1, base) == .focusPaneBelow)
+        #expect(swipe(.vertical, 0.1, base) == .focusPaneAbove)
+        #expect(swipe(.horizontal, 0.1, command) == .moveWindowRightInTile)
+        #expect(swipe(.horizontal, -0.1, command) == .moveWindowLeftInTile)
+        #expect(swipe(.vertical, -0.1, command) == .moveWindowDownInTile)
+        #expect(swipe(.vertical, 0.1, command) == .moveWindowUpInTile)
+        #expect(swipe(.vertical, -0.1, shifted) == .shareWindowDownSpace)
+        #expect(swipe(.vertical, 0.1, shifted) == .shareWindowUpSpace)
+        #expect(swipe(.horizontal, 0.1, shifted) == nil)
+        #expect(swipe(.horizontal, 0.1, commandShifted) == .reorderNext)
+        #expect(swipe(.horizontal, -0.1, commandShifted) == .reorderPrevious)
+        #expect(swipe(.vertical, 0.1, commandShifted) == nil)
     }
 }
 
 @Test func defaultShortcutsNeverShareAChordAndTileBindingsComeLast() {
     let defaults = ShortcutBinding.defaults
-    #expect(Set(defaults.map(\.chordIgnoringCapsLock)).count == defaults.count)
+    let enabled = defaults.filter(\.isEnabled)
+    #expect(Set(enabled.map(\.chordIgnoringCapsLock)).count == enabled.count)
+    #expect(defaults.filter { !$0.isEnabled }.map(\.id)
+        == ["previousWidthPreset", "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay"])
     #expect(Set(defaults.map(\.id)).count == defaults.count)
     // Load turns off the later of two equal chords, so bindings added later must
     // come last for a user's recorded chord to win over a new default. The four
     // stack bindings were replaced in place.
-    #expect(defaults.suffix(13).map(\.id) == [
+    #expect(defaults.suffix(15).map(\.id) == [
         "moveWindowLeftInTile", "moveWindowRightInTile", "focusPaneAbove", "focusPaneBelow",
         "moveWindowUpInTile", "moveWindowDownInTile",
         "layoutSingle", "layoutSideBySide", "layoutStacked", "layoutGrid", "layoutWideOverTwo",
-        "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay",
+        "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay", "shareWindowUpSpace", "shareWindowDownSpace",
     ])
     #expect(defaults.filter { $0.group == .displayMoving }.map(\.action)
         == [.moveSpaceToDisplay(direction: -1), .moveSpaceToDisplay(direction: 1)])
@@ -109,14 +109,14 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
     let suiteName = "ShortcutBindingNewDefaultTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
-    // Saved before tiles, with Previous window recorded on ⌃⌥⇧← and the old stack
+    // Saved before tiles, with Previous window recorded on ⌃⌥⌘← and the old stack
     // bindings, whose ids no longer exist.
     let tileGroupIDs: Set = ["moveWindowLeftInTile", "moveWindowRightInTile", "focusPaneAbove", "focusPaneBelow",
                              "moveWindowUpInTile", "moveWindowDownInTile", "layoutSingle", "layoutSideBySide",
                              "layoutStacked", "layoutGrid", "layoutWideOverTwo"]
     var bindings = ShortcutBinding.defaults.filter { !tileGroupIDs.contains($0.id) }
     let previous = try #require(bindings.firstIndex { $0.id == "focusPrevious" })
-    bindings[previous].modifiers = UInt32(controlKey | optionKey | shiftKey)
+    bindings[previous].modifiers = UInt32(controlKey | optionKey | cmdKey)
     var saved = bindings.map {
         ["id": $0.id, "key": $0.key, "modifiers": $0.modifiers,
          "keyLabel": $0.keyLabel, "isEnabled": $0.isEnabled] as [String: Any]
@@ -132,7 +132,7 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
     let first = ShortcutBinding.loadReportingIssues(from: defaults)
     #expect(first.bindings.map(\.id) == ShortcutBinding.defaults.map(\.id))
     #expect(first.bindings.first { $0.id == "focusPrevious" }?.isEnabled == true)
-    #expect(first.bindings.first { $0.id == "focusPrevious" }?.modifiers == UInt32(controlKey | optionKey | shiftKey))
+    #expect(first.bindings.first { $0.id == "focusPrevious" }?.modifiers == UInt32(controlKey | optionKey | cmdKey))
     #expect(first.bindings.first { $0.id == "moveWindowLeftInTile" }?.isEnabled == false)
     #expect(first.bindings.first { $0.id == "moveWindowRightInTile" }?.isEnabled == true)
     #expect(first.issues.count == 1)
@@ -150,13 +150,13 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
         displacement: -0.1,
         modifiers: modifiers,
         bindings: ShortcutBinding.defaults
-    ) == .reorderNext)
+    ) == .moveWindowRightInTile)
     #expect(gestureShortcutAction(
         axis: .horizontal,
         displacement: 0.1,
         modifiers: modifiers,
         bindings: ShortcutBinding.defaults
-    ) == .reorderPrevious)
+    ) == .moveWindowLeftInTile)
     #expect(gestureShortcutAction(
         axis: .vertical,
         displacement: 0.1,
@@ -183,7 +183,7 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
         axis: .vertical, displacement: -0.1, modifiers: base, bindings: ShortcutBinding.defaults
     ) == .focusPaneAbove)
     var bindings = ShortcutBinding.defaults
-    let nextIndex = try #require(bindings.firstIndex { $0.id == "reorderNext" })
+    let nextIndex = try #require(bindings.firstIndex { $0.id == "moveWindowRightInTile" })
     bindings[nextIndex].isEnabled = false
     #expect(gestureShortcutAction(
         axis: .horizontal, displacement: -0.1, modifiers: modifiers, bindings: bindings
@@ -202,10 +202,10 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
     var bindings = ShortcutBinding.defaults
     #expect(gestureShortcutAction(axis: .horizontal, displacement: -0.1,
                                   modifiers: modifiers, bindings: bindings,
-                                  reverseDirection: false) == .reorderPrevious)
+                                  reverseDirection: false) == .moveWindowLeftInTile)
     #expect(gestureShortcutAction(axis: .horizontal, displacement: 0.1,
                                   modifiers: modifiers, bindings: bindings,
-                                  reverseDirection: false) == .reorderNext)
+                                  reverseDirection: false) == .moveWindowRightInTile)
     #expect(gestureShortcutAction(axis: .vertical, displacement: 0.1,
                                   modifiers: modifiers, bindings: bindings,
                                   reverseDirection: false) == .moveWindowUpInTile)
@@ -213,7 +213,7 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
                                   modifiers: modifiers, bindings: bindings,
                                   reverseDirection: false) == .moveWindowDownInTile)
     #expect(ShortcutBinding.action(forKey: UInt32(kVK_LeftArrow), modifiers: modifiers,
-                                   in: bindings) == .reorderPrevious)
+                                   in: bindings) == .moveWindowLeftInTile)
     let settingsIndex = try #require(bindings.firstIndex { $0.id == "showSettings" })
     let unusedModifiers = UInt32(controlKey | cmdKey)
     bindings[settingsIndex].key = UInt32(kVK_UpArrow)
@@ -223,19 +223,34 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
                                   reverseDirection: false) == .showSettings)
 }
 
-@Test func adjacentSpaceBindingsWorkForKeysAndCanBeDisabledForSwipes() throws {
-    let modifiers = UInt32(cmdKey | controlKey | optionKey | shiftKey)
+@Test func adjacentShareBindingsWorkForKeysAndCanBeDisabledForSwipes() throws {
+    let modifiers = UInt32(controlKey | optionKey | shiftKey)
     var bindings = ShortcutBinding.defaults
     #expect(ShortcutBinding.action(forKey: UInt32(kVK_UpArrow), modifiers: modifiers,
-                                   in: bindings) == .moveWindowUpSpace)
+                                   in: bindings) == .shareWindowUpSpace)
     #expect(ShortcutBinding.action(forKey: UInt32(kVK_DownArrow), modifiers: modifiers,
-                                   in: bindings) == .moveWindowDownSpace)
-    let downIndex = try #require(bindings.firstIndex { $0.id == "moveWindowDownSpace" })
+                                   in: bindings) == .shareWindowDownSpace)
+    let downIndex = try #require(bindings.firstIndex { $0.id == "shareWindowDownSpace" })
     bindings[downIndex].isEnabled = false
     #expect(ShortcutBinding.action(forKey: UInt32(kVK_DownArrow), modifiers: modifiers,
                                    in: bindings) == nil)
     #expect(gestureShortcutAction(axis: .vertical, displacement: 0.1,
                                   modifiers: modifiers, bindings: bindings) == nil)
+}
+
+@Test func plainVerticalSwipesStepThroughPanesLikeTheArrows() {
+    func action(dy direction: Double) -> NavigationAction? {
+        var recognizer = NavigationGestureRecognizer(fingerCount: 3)
+        _ = recognizer.update(contacts: contacts(), timestamp: 0)
+        for frame in 1 ... 20 {
+            _ = recognizer.update(contacts: contacts(dy: direction * Double(frame) / 100), timestamp: Double(frame) / 60)
+        }
+        guard case .ended(_, _, let action, _) = recognizer.update(contacts: [], timestamp: 0.5) else { return nil }
+        return action
+    }
+    let up = action(dy: 1)
+    let down = action(dy: -1)
+    #expect([up, down] == [.focusPaneAbove, .focusPaneBelow] || [up, down] == [.focusPaneBelow, .focusPaneAbove])
 }
 
 @Test func configuredGestureRecognizesSlowMovementAndResets() {
@@ -534,7 +549,6 @@ private func enabledCallbackState(unmodified: Bool = true, shortcut: Bool = fals
     (kVK_ANSI_Minus, CGEventFlags([.maskControl, .maskAlternate, .maskCommand]), .shrinkHeight),
     (kVK_ANSI_Equal, CGEventFlags([.maskControl, .maskAlternate, .maskCommand]), .growHeight),
     (kVK_ANSI_0, CGEventFlags([.maskControl, .maskAlternate]), .nextWidthPreset),
-    (kVK_ANSI_0, CGEventFlags([.maskControl, .maskAlternate, .maskShift]), .previousWidthPreset),
 ])
 func sizeShortcutChordsResolve(key: Int, flags: CGEventFlags, action: NavigationAction) throws {
     let event = try #require(CGEvent(
@@ -840,14 +854,14 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     #expect(actions == [.focusPaneBelow, .focusNext, .focusNext])
 }
 
-@MainActor @Test func heldShiftedChordsRunOncePerPress() throws {
+@MainActor @Test func heldWindowMoveChordsRunOncePerPress() throws {
     let gate = FocusInputGate(postEvent: { _, _ in })
     defer { gate.cancelAll() }
     var actions: [NavigationAction] = []
     gate.onNavigationAction = { actions.append($0) }
     func chord(_ key: Int, repeated: Bool) throws -> CGEvent {
         let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: true))
-        event.flags = [.maskControl, .maskAlternate, .maskShift]
+        event.flags = [.maskControl, .maskAlternate, .maskCommand]
         if repeated { event.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
         return event
     }
@@ -856,7 +870,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     #expect(actions == [.moveWindowRightInTile])
     #expect(gate.processKeyboardEvent(type: .keyDown, event: try chord(kVK_DownArrow, repeated: false)))
     #expect(gate.processKeyboardEvent(type: .keyDown, event: try chord(kVK_DownArrow, repeated: true)))
-    #expect(actions == [.moveWindowRightInTile, .nextSpace])
+    #expect(actions == [.moveWindowRightInTile, .moveWindowDownInTile])
 }
 
 @MainActor @Test func transfersWithoutTypingAreCappedOldestFirst() throws {

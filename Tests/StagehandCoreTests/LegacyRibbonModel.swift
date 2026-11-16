@@ -320,6 +320,10 @@ public struct LegacyWorkspace: Codable, Equatable, Sendable {
         case .shareToSpace(let index):
             guard let focusedWindowID else { return false }
             return share(windowID: focusedWindowID, toSpace: index)
+        case .shareWindowUpSpace, .shareWindowDownSpace:
+            guard let focusedWindowID else { return false }
+            return share(windowID: focusedWindowID,
+                         toSpace: activeSpaceIndex + (action == .shareWindowUpSpace ? -1 : 1))
         case .shrinkWidth, .growWidth:
             guard let windowID = focusedWindowID else { return false }
             let adjustment = action == .growWidth ? 0.05 : -0.05

@@ -147,10 +147,10 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
 @Test func theShortcutRibbonListsTheTileShortcuts() {
     let hints = ShortcutHintSection.sections(for: ShortcutBinding.defaults).flatMap(\.hints)
     #expect(hints.contains(ShortcutHint(title: "Pane or space", modifiers: "⌃ ⌥", keys: ["↑", "↓"])))
-    #expect(hints.contains(ShortcutHint(title: "Space", modifiers: "⌃ ⌥ ⇧", keys: ["↑", "↓"])))
-    #expect(hints.contains(ShortcutHint(title: "Move in tile", modifiers: "⌃ ⌥ ⇧", keys: ["←", "→"])))
-    #expect(hints.contains(ShortcutHint(title: "Up or down", modifiers: "⌃ ⌥ ⌘", keys: ["↑", "↓"])))
-    #expect(hints.contains(ShortcutHint(title: "Space up or down", modifiers: "⌃ ⌥ ⇧ ⌘", keys: ["↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Window", modifiers: "⌃ ⌥ ⌘", keys: ["←", "→", "↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Whole tile", modifiers: "⌃ ⌥ ⇧ ⌘", keys: ["←", "→"])))
+    #expect(hints.contains(ShortcutHint(title: "Share up or down", modifiers: "⌃ ⌥ ⇧", keys: ["↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Share with", modifiers: "⌃ ⌥ ⇧", keys: ["1–9"])))
     #expect(hints.contains(ShortcutHint(title: "Layouts", modifiers: "⌃ ⌥", keys: ["U", "S", "T", "G", "W"])))
 }
 
@@ -446,6 +446,34 @@ struct TileShortcutScenarioTests {
         let crossings = harness.events("tile_edge_crossed").compactMap { $0["details"] as? [String: String] }
         #expect(crossings.map { $0["action"] } == ["nextSpace", "previousSpace", "moveWindowDownSpace"])
         #expect(harness.overlays.notices.isEmpty)
+        #expect(noPause(harness))
+    }
+
+    @Test func aPlainVerticalSwipeVisitsPanesBeforeSwitchingSpace() async {
+        let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        harness.model.state = WorkspaceState(spaces: [
+            SpaceState(tiles: [Tile(stacking: ["a", "b"], widthFraction: 0.5)], focusedWindowID: "a"),
+            SpaceState(tiles: [Tile(stacking: ["c"], widthFraction: 0.5)], focusedWindowID: "c"),
+        ])
+        harness.model.enqueue(.refresh)
+        await harness.settle()
+        let swipeDown = {
+            harness.model.handleGesture(.began(axis: .vertical, displacement: 0.02, mode: .plain))
+            harness.model.handleGesture(.ended(displacement: 0.2, velocity: 1.5, action: .focusPaneBelow, mode: .plain))
+        }
+
+        swipeDown()
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 0)
+        #expect(harness.model.state.focusedWindowID == "b")
+
+        swipeDown()
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 1)
+        #expect(harness.model.state.focusedWindowID == "c")
         #expect(noPause(harness))
     }
 }

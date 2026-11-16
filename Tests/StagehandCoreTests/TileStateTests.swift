@@ -70,7 +70,7 @@ private let actions: [NavigationAction] = [
     .focusPrevious, .focusNext, .previousSpace, .nextSpace, .reorderPrevious, .reorderNext,
     .moveWindowUpSpace, .moveWindowDownSpace, .goToSpace(index: 0), .goToSpace(index: 2), .goToSpace(index: 8),
     .goToSpace(index: 12), .moveToSpace(index: 1, follow: true), .moveToSpace(index: 3, follow: false),
-    .shareToSpace(index: 0), .shareToSpace(index: 2), .shrinkWidth, .growWidth, .nextWidthPreset,
+    .shareToSpace(index: 0), .shareToSpace(index: 2), .shareWindowUpSpace, .shareWindowDownSpace, .shrinkWidth, .growWidth, .nextWidthPreset,
     .previousWidthPreset, .shrinkHeight, .growHeight, .togglePause, .showSettings, .toggleShortcutHints
 ]
 private let tileActions: [NavigationAction] = [

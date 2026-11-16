@@ -43,14 +43,13 @@ struct ShortcutHintSection: Equatable, Identifiable {
             Self(title: "Navigate", hints:
                 hints("Window", ["focusPrevious", "focusNext"])
                 + hints("Pane or space", ["focusPaneAbove", "focusPaneBelow"])
-                + hints("Space", ["previousSpace", "nextSpace"])
                 + hints("Go to space", spaces.map { "goToSpace.\($0)" }, collapsingRuns: true)),
             Self(title: "Move window", hints:
-                hints("Reorder", ["reorderPrevious", "reorderNext"])
-                + hints("Move in tile", ["moveWindowLeftInTile", "moveWindowRightInTile"])
-                + hints("Up or down", ["moveWindowUpInTile", "moveWindowDownInTile"])
-                + hints("Space up or down", ["moveWindowUpSpace", "moveWindowDownSpace"])
+                hints("Window", ["moveWindowLeftInTile", "moveWindowRightInTile",
+                                 "moveWindowUpInTile", "moveWindowDownInTile"])
+                + hints("Whole tile", ["reorderPrevious", "reorderNext"])
                 + hints("To space", spaces.map { "moveToSpace.\($0)" }, collapsingRuns: true)
+                + hints("Share up or down", ["shareWindowUpSpace", "shareWindowDownSpace"])
                 + hints("Share with", spaces.map { "shareToSpace.\($0)" }, collapsingRuns: true)
                 + hints("Space to display", ["moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay"])),
             Self(title: "Tile", hints:
