@@ -34,12 +34,12 @@ Each space keeps its own window order, focus, and widths for the session. A wind
 | Action | Shortcut |
 | --- | --- |
 | Previous / next window | ⌃⌥ ← / → |
-| Previous / next space | ⌃⌥ ↑ / ↓ |
+| Pane above / below, or previous / next space at the tile's edge | ⌃⌥ ↑ / ↓ |
+| Previous / next space, skipping panes | ⌃⌥⇧ ↑ / ↓ |
 | Move window left / right | ⌃⌥⌘ ← / → |
-| Move window up / down a space | ⌃⌥⌘ ↑ / ↓ |
+| Move window up / down in its tile, or up / down a space at the tile's edge | ⌃⌥⌘ ↑ / ↓ |
+| Move window up / down a space, skipping panes | ⌃⌥⌘⇧ ↑ / ↓ |
 | Move window left / right in its tile | ⌃⌥⇧ ← / → |
-| Move window up / down in its tile | ⌃⌥⌘⇧ ↑ / ↓ |
-| Pane above / below in a tile | ⌃⌥⇧ ↑ / ↓ |
 | Tile layout: one window per tile, side by side, stacked, 2×2, one wide over two | ⌃⌥ U, S, T, G, W |
 | Go to space 1–9 | ⌃⌥ 1–9 |
 | Move window to space 1–9 | ⌃⌥⌘ 1–9 |
@@ -59,8 +59,8 @@ Every shortcut can be changed or turned off in Settings > Controls.
 A tile is one place in the ribbon. It can hold several windows, each in a pane: side by side, stacked, a 2×2 grid, or one wide window over two. The ribbon scrolls by tile, so a tile comes into view as one. A lone window is a tile with one pane and behaves as it always did.
 
 - ⌃⌥ S, T, G and W lay out the current window's tile side by side, stacked, as a 2×2 grid, or as one wide window over two. A tile that needs more windows takes the next ones in the ribbon, then the ones before it; extra windows become tiles of their own just after it. Side by side, the grid and wide over two take the whole screen width. ⌃⌥ U breaks the tile back into one tile per window.
-- ⌃⌥ ← / → moves focus by position: to the pane on that side in the tile, then into the neighboring tile at its facing edge. Going right and back left returns to the pane you left. ⌃⌥⇧ ↑ / ↓ moves to the pane above or below and never leaves the tile. Hold either to keep going.
-- ⌃⌥⇧ ← / → moves the current window: it swaps with the pane on that side; at the tile's edge it leaves as its own tile on that side; alone, it joins the neighboring tile at its facing edge, and the tile widens by its width (up to the whole screen). ⌃⌥⌘⇧ ↑ / ↓ swaps it with the pane above or below. It keeps focus. ⌃⌥⌘ ← / → moves the whole tile.
+- ⌃⌥ ← / → moves focus by position: to the pane on that side in the tile, then into the neighboring tile at its facing edge. Going right and back left returns to the pane you left. ⌃⌥ ↑ / ↓ moves to the pane above or below; from the tile's top or bottom pane, or a lone window, it goes to the previous or next space. ⌃⌥⇧ ↑ / ↓ always switches space. Hold ⌃⌥ ← / → to keep going; ↑ / ↓ steps once per press.
+- ⌃⌥⇧ ← / → moves the current window: it swaps with the pane on that side; at the tile's edge it leaves as its own tile on that side; alone, it joins the neighboring tile at its facing edge, and the tile widens by its width (up to the whole screen). ⌃⌥⌘ ↑ / ↓ swaps it with the pane above or below, and at the tile's top or bottom edge moves it up or down a space; ⌃⌥⌘⇧ ↑ / ↓ always moves it a space. It keeps focus. ⌃⌥⌘ ← / → moves the whole tile.
 - Panes fill the screen's height and the tile's width, with the Pane gap (Settings > Layout, 0 to 40 pt) between them. The Tile gap sets the space between tiles; a negative Tile gap overlaps tiles but never panes. Panes in a row share their top and bottom edges.
 - Drag the edge between two panes to trade space, or a side edge to set the tile's width; the tile's top and bottom edges stay at the screen's edges. Drag a window by its title bar onto another pane of its tile to swap them, or out of the tile to make it its own tile.
 - When a window closes, the panes next to it grow into its space. A window that comes back, or an app that relaunches, returns to its pane; the tile keeps its current width and widens only by the returning window's share.
@@ -75,7 +75,7 @@ The **app bar** appears under the notch (or top center) when you navigate or hov
 
 Each of the nine spaces belongs to one display, and each display shows one of its spaces. A display that connects with no space of its own takes the lowest-numbered empty space. Unplugging a display moves its spaces to the built-in display (or, with the lid closed, the main display); they return when it is plugged in again.
 
-- Swipes and shortcuts act on the focused display: the one showing the space with keyboard focus. ⌃⌥ ↑ / ↓ cycles only that display's spaces. ⌃⌥ 1–9 to a space on another display focuses that display.
+- Swipes and shortcuts act on the focused display: the one showing the space with keyboard focus. ⌃⌥ ↑ / ↓ and ⌃⌥⇧ ↑ / ↓ cycle only that display's spaces. ⌃⌥ 1–9 to a space on another display focuses that display.
 - ⌃⌥ ← / → at the end of a ribbon crosses to the display on that side, entering its space at the facing edge. Three-finger swipes never leave the focused display.
 - ⌃⌥⌘⇧ ← / → moves the current space to the display on that side; focus goes with it.
 - A window shared into spaces shown on two displays is on the display under the pointer, unless it has keyboard focus; the other display shows a placeholder in its place. Click the placeholder to bring the window there.

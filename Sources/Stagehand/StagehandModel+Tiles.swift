@@ -22,6 +22,16 @@ enum TileChange: Equatable {
         }
     }
 
+    /// Where an up or down step goes when the tile has no pane on that side.
+    var actionPastTileEdge: NavigationAction? {
+        switch self {
+        case .focusPane(.up): .previousSpace
+        case .focusPane(.down): .nextSpace
+        case .moveWindowVertically(let direction): direction < 0 ? .moveWindowUpSpace : .moveWindowDownSpace
+        case .focusPane, .moveWindowSideways, .arrange: nil
+        }
+    }
+
     /// The tile change a tile shortcut or arrow shortcut swipe asks for.
     init?(_ action: NavigationAction) {
         switch action {

@@ -128,7 +128,7 @@ With only the built-in display, everything above behaves as before, the app bar 
 
 1. Connect the display beside the MacBook (one side free on each). The new display gets the lowest empty space (`display_arrangement` logs it under `anchored`), and nothing moves on the built-in display.
 2. ⌃⌥⌘⇧ → moves the current space to the external display; focus and typing follow. ⌃⌥⌘⇧ ← brings it back.
-3. ⌃⌥ N to a space on the other display focuses that display. Swipes and ⌃⌥ ←/→/↑/↓ act only on the focused display, and ⌃⌥ ↑/↓ cycles only that display's spaces. ⌃⌥ ←/→ at the end of a ribbon crosses to the neighboring display and enters its space at the facing edge; a three-finger swipe at the end of a ribbon does not cross.
+3. ⌃⌥ N to a space on the other display focuses that display. Swipes and ⌃⌥ ←/→/↑/↓ act only on the focused display, and ⌃⌥⇧ ↑/↓ (or ⌃⌥ ↑/↓ outside a stacked tile) cycles only that display's spaces. ⌃⌥ ←/→ at the end of a ribbon crosses to the neighboring display and enters its space at the facing edge; a three-finger swipe at the end of a ribbon does not cross.
 4. Click a window on the other display: focus moves there, with no layout on the first display and no `desktop_suspended`.
 5. Parking: navigate on each display. No window ever shows on the neighboring display, at rest or mid-slide (`shared_edge_motion_snapped` counts the snaps). Windows park at the free edge, with no `window_parking_failed`.
 6. Arrange the external display between two others: Stagehand keeps managing the built-in display alone and logs `display_arrangement_unsupported`, with no warning. Arrange the MacBook between two displays: Stagehand pauses, and Start refuses until it is fixed.

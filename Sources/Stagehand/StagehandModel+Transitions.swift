@@ -192,8 +192,17 @@ extension StagehandModel {
         case .tiles(let tileChange):
             switch applyTileChange(tileChange) {
             case .applied: return .applied
-            case .unchanged: return .unchanged
             case .refused: return .refused
+            case .unchanged:
+                guard let action = tileChange.actionPastTileEdge else { return .unchanged }
+                let crossing = applyToState(.action(action), crossingDisplays: false)
+                if crossing == .applied {
+                    diagnostics.record("tile_edge_crossed", details: [
+                        "operation": tileChange.diagnosticName,
+                        "action": String(describing: action)
+                    ])
+                }
+                return crossing
             }
         case .windowRemoval, .refresh, .preferences, .observedFocus, .contestedWindowsFollowPointer: break
         }

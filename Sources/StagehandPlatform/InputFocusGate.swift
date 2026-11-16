@@ -618,10 +618,11 @@ public final class FocusInputGate {
 
 private extension NavigationAction {
     /// Actions a held chord may repeat. Space switches, window moves within and
-    /// across tiles, and tile layouts run once per press.
+    /// across tiles, and tile layouts run once per press. Pane focus up or down
+    /// switches space at the tile's edge, so it runs once per press too.
     var repeatsWhileHeld: Bool {
         switch self {
-        case .focusPrevious, .focusNext, .focusPaneAbove, .focusPaneBelow,
+        case .focusPrevious, .focusNext,
              .shrinkWidth, .growWidth, .shrinkHeight, .growHeight: true
         default: false
         }

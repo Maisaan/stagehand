@@ -146,9 +146,11 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
 
 @Test func theShortcutRibbonListsTheTileShortcuts() {
     let hints = ShortcutHintSection.sections(for: ShortcutBinding.defaults).flatMap(\.hints)
-    #expect(hints.contains(ShortcutHint(title: "In tile", modifiers: "⌃ ⌥ ⇧", keys: ["↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Pane or space", modifiers: "⌃ ⌥", keys: ["↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Space", modifiers: "⌃ ⌥ ⇧", keys: ["↑", "↓"])))
     #expect(hints.contains(ShortcutHint(title: "Move in tile", modifiers: "⌃ ⌥ ⇧", keys: ["←", "→"])))
-    #expect(hints.contains(ShortcutHint(title: "Move in tile", modifiers: "⌃ ⌥ ⇧ ⌘", keys: ["↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Up or down", modifiers: "⌃ ⌥ ⌘", keys: ["↑", "↓"])))
+    #expect(hints.contains(ShortcutHint(title: "Space up or down", modifiers: "⌃ ⌥ ⇧ ⌘", keys: ["↑", "↓"])))
     #expect(hints.contains(ShortcutHint(title: "Layouts", modifiers: "⌃ ⌥", keys: ["U", "S", "T", "G", "W"])))
 }
 
@@ -386,7 +388,7 @@ struct TileShortcutScenarioTests {
         #expect(noPause(harness))
     }
 
-    @Test func paneFocusAtTheEndOfATileDoesNothing() async {
+    @Test func paneFocusAtTheEndOfATileWithNoOtherSpaceDoesNothing() async {
         let harness = await harness([["a", "b"]], focus: "b")
         defer { harness.cleanUp() }
         let writes = harness.windows.setFrameCalls.count
@@ -396,6 +398,53 @@ struct TileShortcutScenarioTests {
 
         #expect(harness.model.state.focusedWindowID == "b")
         #expect(harness.windows.setFrameCalls.count == writes)
+        #expect(harness.overlays.notices.isEmpty)
+        #expect(noPause(harness))
+    }
+
+    @Test func upAndDownPastATilesEdgeCrossIntoTheNeighboringSpace() async {
+        let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.windows.scansReportLiveFrames = true
+        harness.model.start()
+        await harness.settle()
+        harness.model.state = WorkspaceState(spaces: [
+            SpaceState(tiles: [Tile(stacking: ["a", "b"], widthFraction: 0.5)], focusedWindowID: "a"),
+            SpaceState(tiles: [Tile(stacking: ["c"], widthFraction: 0.5)], focusedWindowID: "c"),
+        ])
+        harness.model.enqueue(.refresh)
+        await harness.settle()
+
+        harness.model.navigate(.focusPaneAbove)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 0)
+        #expect(harness.model.state.focusedWindowID == "a")
+
+        harness.model.navigate(.focusPaneBelow)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 0)
+        #expect(harness.model.state.focusedWindowID == "b")
+
+        harness.model.navigate(.focusPaneBelow)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 1)
+        #expect(harness.model.state.focusedWindowID == "c")
+        #expect(harness.windows.focusedWindowID() == "c")
+
+        harness.model.navigate(.focusPaneAbove)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 0)
+        #expect(harness.model.state.focusedWindowID == "b")
+
+        harness.model.navigate(.moveWindowDownInTile)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 1)
+        #expect(harness.model.state.focusedWindowID == "b")
+        #expect(Set(harness.model.state.currentSpace.windowIDs) == ["b", "c"])
+        #expect(harness.model.state.spaces[0].windowIDs == ["a"])
+
+        let crossings = harness.events("tile_edge_crossed").compactMap { $0["details"] as? [String: String] }
+        #expect(crossings.map { $0["action"] } == ["nextSpace", "previousSpace", "moveWindowDownSpace"])
         #expect(harness.overlays.notices.isEmpty)
         #expect(noPause(harness))
     }
