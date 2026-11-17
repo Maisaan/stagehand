@@ -187,7 +187,7 @@ final class StagehandModel: ObservableObject {
     var gestureAxis: GestureAxis?
     var motionWrittenPositions: [String: CGPoint] = [:]
     var motionBackingScaleFactor: CGFloat = 1
-    let emptySpace: any EmptySpacePresenting
+    let emptySpace: any EmptySpaceKeyboardHolding
     var refreshTask: Task<Void, Never>?
     /// While paused with window recovery pending: notification tokens and a fallback
     /// timer that retry it when the user returns to the windows' Desktop.
@@ -413,7 +413,7 @@ final class StagehandModel: ObservableObject {
         diagnosticLogURL: URL = DiagnosticLogger.defaultLogURL,
         windowSystem injectedWindowSystem: (any WindowManaging)? = nil,
         input injectedInput: (any InputControlling)? = nil,
-        emptySpace injectedEmptySpace: (any EmptySpacePresenting)? = nil,
+        emptySpace injectedEmptySpace: (any EmptySpaceKeyboardHolding)? = nil,
         placeholders injectedPlaceholders: (any ContestedPlaceholderPresenting)? = nil,
         desktopScope: DesktopScope = DesktopScope(),
         focusGate: FocusInputGate = FocusInputGate(),
@@ -430,7 +430,7 @@ final class StagehandModel: ObservableObject {
         // unless given a store explicitly.
         self.layoutStore = layoutStore
             ?? (injectedWindowSystem == nil && persistence == .standard ? WorkspaceLayoutStore() : nil)
-        emptySpace = injectedEmptySpace ?? EmptySpaceWindow()
+        emptySpace = injectedEmptySpace ?? EmptySpaceKeyboardHolder()
         placeholders = injectedPlaceholders ?? ContestedWindowPlaceholders()
         self.desktopScope = desktopScope
         self.focusGate = focusGate
@@ -970,7 +970,7 @@ final class StagehandModel: ObservableObject {
         pointer.stop()
         focusBorder.reset()
         overlays.hide()
-        emptySpace.hide()
+        emptySpace.release()
         clearContestedWindows()
         windowSystem.stop(windowsReachable: windowsReachable)
         if windowSystem.hasPendingRecovery {
@@ -1349,7 +1349,7 @@ final class StagehandModel: ObservableObject {
                 focusBorder.reset()
                 // Resume returns to this Desktop; keep the panels instead of rebuilding them.
                 overlays.suspend()
-                emptySpace.hide()
+                emptySpace.release()
                 clearContestedWindows()
                 updateInputStatus()
                 onStateChange?()

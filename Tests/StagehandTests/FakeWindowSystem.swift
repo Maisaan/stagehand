@@ -62,6 +62,7 @@ final class FakeWindowSystem: WindowManaging {
     }
 
     func setFocus(_ id: String) { focused = id }
+    func clearFocus() { focused = nil }
 
     /// Minimizes without the AX notification some apps never post.
     func minimizeSilently(_ id: String) {
@@ -387,13 +388,17 @@ final class FakeInput: InputControlling {
 }
 
 @MainActor
-final class FakeEmptySpace: EmptySpacePresenting {
+final class FakeEmptySpace: EmptySpaceKeyboardHolding {
+    var activationRefused = false
     private(set) var isFocused = false
-    func show(space: Int, frame: CGRect) async -> Bool {
-        isFocused = true
-        return true
+    /// Stagehand taking the keyboard leaves no app window focused.
+    weak var windows: FakeWindowSystem?
+    func takeKeyboard(on frame: CGRect) async -> KeyboardHolderFocus {
+        isFocused = !activationRefused
+        if isFocused { windows?.clearFocus() }
+        return KeyboardHolderFocus(applicationActive: isFocused, windowKey: isFocused)
     }
-    func hide() { isFocused = false }
+    func release() { isFocused = false }
 }
 
 /// Records what the app bar and border would show without opening windows.
@@ -537,6 +542,7 @@ struct ModelHarness {
     let windows: FakeWindowSystem
     let overlays: FakeOverlays
     let placeholders = FakePlaceholders()
+    let emptySpace = FakeEmptySpace()
     let pointer = FakePointer()
     let logURL: URL
     let preferencesSuite = "stagehand-tests-\(UUID().uuidString)"
@@ -560,6 +566,7 @@ struct ModelHarness {
             ))
         }
         windows.setFocus(focused)
+        emptySpace.windows = windows
         logURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("stagehand-model-\(UUID().uuidString).log")
         var posted = 0
@@ -571,7 +578,7 @@ struct ModelHarness {
             diagnostics: DiagnosticLogger(logURL: logURL, enabled: true),
             windowSystem: windows,
             input: FakeInput(),
-            emptySpace: FakeEmptySpace(),
+            emptySpace: emptySpace,
             placeholders: placeholders,
             desktopScope: DesktopScope(currentDesktopID: { desktop.id }, displaySource: DisplaySpaceSource(
                 connectedDisplays: { desktop.displays }, screensHaveSeparateSpaces: { true },

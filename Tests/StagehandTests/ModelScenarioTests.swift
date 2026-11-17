@@ -457,6 +457,66 @@ struct ModelScenarioTests {
         #expect(harness.events("relaunched_window_placed").count == 1)
     }
 
+    @Test func switchingToAnEmptySpaceHandsTheKeyboardToStagehand() async {
+        let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        harness.model.navigate(.goToSpace(index: 2))
+        await harness.settle()
+
+        #expect(harness.model.state.activeSpaceIndex == 2)
+        #expect(harness.model.state.currentSpace.windowIDs.isEmpty)
+        #expect(harness.emptySpace.isFocused)
+        #expect(harness.events("automatic_pause").isEmpty)
+    }
+
+    /// Typing must never reach a parked app, so an empty space Stagehand could not
+    /// take the keyboard on still pauses, and the log says which half failed.
+    @Test func aRefusedEmptySpaceActivationPausesAndSaysWhy() async {
+        let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        harness.emptySpace.activationRefused = true
+        harness.model.navigate(.goToSpace(index: 2))
+        await harness.settle()
+
+        let failure = harness.events("layout_failed").last?["details"] as? [String: String]
+        #expect(failure?["reason"] == "empty_space_focus_failed")
+        #expect(failure?["applicationActive"] == "false")
+        #expect(failure?["windowKey"] == "false")
+        #expect(harness.events("automatic_pause").count == 1)
+    }
+
+    /// The owner opened the app on an empty space, so it lands there instead of
+    /// returning to the place its previous process left.
+    @Test func aRelaunchedAppOpenedOnAnEmptySpaceStaysThere() async {
+        let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        let updated = harness.model.state.currentSpace.windowIDs[1]
+        let pid = harness.windows.record(windowID: updated)!.pid
+        harness.windows.terminate(pid: pid)
+        await harness.settle()
+        #expect(harness.events("relaunch_places_remembered").count == 1)
+        harness.model.navigate(.goToSpace(index: 1))
+        await harness.settle()
+        #expect(harness.model.state.currentSpace.windowIDs.isEmpty)
+
+        harness.windows.addWindow("relaunched", pid: 900, frame: CGRect(x: 80, y: 60, width: 700, height: 500),
+                                  bundleIdentifier: "test.app\(pid)")
+        harness.windows.setFocus("relaunched")
+        harness.windows.onWindowCreated?()
+        await harness.settle()
+
+        #expect(harness.model.state.activeSpaceIndex == 1)
+        #expect(harness.model.state.currentSpace.windowIDs == ["relaunched"])
+        #expect(harness.events("relaunched_window_placed").isEmpty)
+        #expect(harness.events("relaunch_places_forgotten").count == 1)
+    }
+
     @Test(arguments: [true, false])
     func aNewlyOpenedAppJoinsAfterTheFocusedWindow(focusedAtScan: Bool) async {
         let harness = ModelHarness(windowIDs: ["a", "b", "c", "d", "e"], focused: "a")

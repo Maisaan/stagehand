@@ -618,7 +618,7 @@ extension StagehandModel {
             if let focusedID = state.focusedWindowID,
                let record = windows.first(where: { $0.id == focusedID }) {
                 lastLayoutMilliseconds = layoutStart.duration(to: .now).wholeMilliseconds
-                if request == .navigation { emptySpace.hide() }
+                if request == .navigation { emptySpace.release() }
                 if slideFrom == nil {
                     if request == .navigation, pass == 0 {
                         // Show the destination at once: raise it and clear the outgoing
@@ -714,23 +714,24 @@ extension StagehandModel {
                 }
             } else {
                 guard request == .navigation else { return .completed }
-                // An empty space owns a real blank window so typing cannot leak to a parked app.
                 guard desktopScope.refresh() == .home else {
                     nativeDesktopChanged()
                     return .interrupted
                 }
                 stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
-                let focused = await emptySpace.show(space: state.activeSpaceIndex + 1, frame: availableFrame)
-                if focused { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }
+                let focus = await emptySpace.takeKeyboard(on: availableFrame)
+                if focus.isConfirmed { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }
                 guard desktopScope.refresh() == .home else {
                     nativeDesktopChanged()
                     return .interrupted
                 }
-                guard focused, isRunning, !isSuspended, !Task.isCancelled else {
+                guard focus.isConfirmed, isRunning, !isSuspended, !Task.isCancelled else {
                     if let token { focusGate.cancelTransfer(token: token) }
                     warning = "Stagehand couldn't open the empty space. It paused and restored your windows."
                     return failLayout("empty_space_focus_failed", details: [
-                        "focusConfirmed": String(focused),
+                        "focusConfirmed": String(focus.isConfirmed),
+                        "applicationActive": String(focus.applicationActive),
+                        "windowKey": String(focus.windowKey),
                         "taskCancelled": String(Task.isCancelled)
                     ])
                 }

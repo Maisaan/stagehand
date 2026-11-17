@@ -100,6 +100,16 @@ struct RelaunchPlaces {
         return (bundleIdentifier, windows.count)
     }
 
+    /// A window opened while the active space is empty belongs there, so its
+    /// app's remembered places are dropped. Returns the forgotten apps.
+    mutating func forgetPlaces(ofAppsOpening windows: [WindowRecord], in state: WorkspaceState) -> [String] {
+        let members = Set(state.spaces.flatMap(\.windowIDs))
+        let opening = Set(windows.filter { !members.contains($0.id) }.map(\.bundleIdentifier))
+        let forgotten = departures.keys.filter(opening.contains).sorted()
+        for bundleIdentifier in forgotten { departures[bundleIdentifier] = nil }
+        return forgotten
+    }
+
     /// Puts windows that are not yet members back into the places their app's
     /// previous process left. Windows without a place are left for the usual
     /// placement. Spaces opened here go through `restoration` so remembered

@@ -324,6 +324,15 @@ extension StagehandModel {
         for window in current { knownFrames[window.id] = window.frame }
         // The active space before this scan, renumbered for spaces a relaunch reopened.
         var unchangedActiveSpaceIndex = oldState.activeSpaceIndex
+        if state.currentSpace.windowIDs.isEmpty {
+            let forgotten = relaunchPlaces.forgetPlaces(ofAppsOpening: current, in: state)
+            if !forgotten.isEmpty {
+                diagnostics.record("relaunch_places_forgotten", details: [
+                    "reason": "opened_on_empty_space",
+                    "bundleIdentifiers": forgotten.joined(separator: ",")
+                ])
+            }
+        }
         for placement in relaunchPlaces.place(current, state: &state, restoration: &workspaceRestoration,
                                               at: now()) {
             for opened in placement.openedSpaceIndices where opened <= unchangedActiveSpaceIndex {

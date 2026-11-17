@@ -118,9 +118,9 @@ Use ordinary apps with Diagnostic logging on and the Tile gap at your usual valu
 - Navigate away from a window that clamps fully offscreen moves, then return to it. Its parking and ribbon motion stay horizontal. An already visible shared window with unchanged geometry stays in place.
 - Close a shared window. It disappears from both spaces.
 - Remove one shared membership without closing the real window.
-- Switch to an empty space. Typing must not reach a parked app; a blank Stagehand placeholder is expected.
+- Switch to an empty space from another app, by shortcut and by swipe, with nothing visible appearing. Stagehand becomes the active app: typing, ⌘V, ⌘W and ⌘Q reach no app. Open and dismiss Spotlight and Raycast there; typing in them works, and afterwards still reaches no app. Open an app from Spotlight: its window lands on the empty space. No `empty_space_focus_failed` or `automatic_pause`.
 - Create a new window. It is inserted after the current window and receives focus.
-- Quit an app whose window sits between two others (in a space of its own, too) and reopen it, or let it relaunch for an update, while another window is focused. Its windows return to their old spaces, order, widths, and heights; a space it left empty reopens in its old place. The log shows `relaunch_places_remembered` and `relaunched_window_placed`.
+- Quit an app whose window sits between two others (in a space of its own, too) and reopen it, or let it relaunch for an update, while another window is focused. Its windows return to their old spaces, order, widths, and heights; a space it left empty reopens in its old place. The log shows `relaunch_places_remembered` and `relaunched_window_placed`. Reopened while an empty space is active, it lands on that space instead and the log shows `relaunch_places_forgotten`.
 
 ## Multiple displays
 
@@ -183,7 +183,7 @@ With only the built-in display, everything above behaves as before, the app bar 
 - With only one active or occupied space, open Settings and assign different colors to empty spaces. Close and reopen Settings and confirm the values remain. Move a window into each configured space and switch to it; the saved color appears on the focus border and app bar.
 - Neither bar nor border shifts or resizes any window.
 - In the App Store, click Get on a free app (or open Apple Pay in Safari). The sheet offers Touch ID with Stagehand running; cancel instead of buying. With Diagnostic logging, `/usr/bin/log show --last 2m --predicate 'process CONTAINS "PaymentAuthorization"' | grep occluded` ends in `occluded: false`.
-- The current application owns the macOS menu bar, except while Stagehand settings or an empty-space placeholder is active.
+- The current application owns the macOS menu bar, except while Stagehand settings are open or an empty space is active.
 - Open Settings and confirm Stagehand appears in the Dock. Close Settings and confirm its Dock icon disappears while the menu bar item remains.
 - Settings stay usable at the built-in display's current scaling.
 - Change display scaling, Dock position, and menu-bar visibility while Stagehand is running. The ribbon and parking bounds must use the new visible frame without restarting. The system stage of `run-acceptance.sh` automates the scaling change; Dock position, menu-bar visibility, and connecting or disconnecting an external display (see Multiple displays) stay manual.
