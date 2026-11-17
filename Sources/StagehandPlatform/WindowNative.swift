@@ -185,10 +185,7 @@ final class NativeWindowRegistry: NSObject {
               let entry = windows[windowID], !entry.closed, let window = entry.window,
               restore(windowID: windowID) else { return false }
         guard !Task.isCancelled else { return false }
-        // Cooperative activate() can be refused while another app owns focus.
-        // Use AppKit's AXFrontmost handler directly, without AX messaging to our own process.
-        NSApp.setAccessibilityFrontmost(true)
-        NSApp.activate()
+        OwnApplication.activate()
         window.makeKeyAndOrderFront(nil)
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(WindowTuning.nativeFocusDeadlineMilliseconds))
         repeat {
