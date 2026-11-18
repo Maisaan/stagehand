@@ -14,7 +14,8 @@ extension StagehandModel {
         var moment: String?
     }
 
-    func diagnoseAcceptance(probeURL: URL, switches: Int = 30, systemStage: Bool = false) async -> String {
+    func diagnoseAcceptance(probeURL: URL, switches: Int = 30, systemStage: Bool = false,
+                            hangStage: Bool = false) async -> String {
         guard Bundle(url: probeURL)?.bundleIdentifier == Self.acceptanceProbeID else {
             return "FAIL: expected dist/AcceptanceProbe.app. No windows were changed."
         }
@@ -181,12 +182,18 @@ extension StagehandModel {
             lines.append("Frame restored for \(titles[id] ?? id): \(restored ? "ok" : "FAIL")")
         }
         lines.append(contentsOf: acceptanceLogSummary(since: startedAt, failures: &failures))
+        let hangReport = hangStage ? await acceptanceHangStage(system: system, probeURL: probeURL, reports: reports) : nil
+        if let hangReport {
+            lines += hangReport.lines
+            failures += hangReport.failures
+        }
         let ownerInputReading = ownerInput.stop()
         lines.insert(Self.ownerInputLine(ownerInputReading), at: 0)
         lines.insert("\(Self.acceptanceVerdict(failures: failures, ownerInput: ownerInputReading)): "
             + "\(switches) switches, \(spaceSwitches) space switches, "
             + "\(tile.steps) tile steps, \(typed.count) typed checks, \(failures) failures"
-            + (systemReport.map { ", system stage: \($0.summary)" } ?? ""), at: 0)
+            + (systemReport.map { ", system stage: \($0.summary)" } ?? "")
+            + (hangReport.map { ", hang stage: \($0.summary)" } ?? ""), at: 0)
         return lines.joined(separator: "\n")
     }
 
@@ -314,7 +321,7 @@ extension StagehandModel {
         try? await Task.sleep(for: .milliseconds(30))
     }
 
-    private func waitUntilIdle(timeout: Duration = .seconds(6)) async {
+    func waitUntilIdle(timeout: Duration = .seconds(6)) async {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while (changes.isProcessing || ribbonMotion.isRunning), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))

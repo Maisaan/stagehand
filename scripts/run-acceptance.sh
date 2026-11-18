@@ -4,9 +4,11 @@ set -euo pipefail
 # Quit the normal Stagehand first. Do not type or click until it prints a result:
 # any real input makes the verdict INVALID. Exits 0 only when the report starts with PASS. STAGEHAND_APP selects the build;
 # it defaults to dist/Stagehand.app when present, otherwise /Applications.
-# STAGEHAND_ACCEPTANCE_TIMEOUT caps the run in seconds (default 180).
+# STAGEHAND_ACCEPTANCE_TIMEOUT caps the run in seconds (default 180, 300 with the hang stage).
 # ACCEPTANCE_SYSTEM=1 adds the system stage: a display scaling change and a native
 # Desktop switch (see docs/ACCEPTANCE.md). The screen flickers during it.
+# ACCEPTANCE_HANG=1 adds the hang stage: a third probe app stops answering while the
+# others are navigated, then answers again (see docs/ACCEPTANCE.md).
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -n "${STAGEHAND_APP:-}" ]]; then
     app="$STAGEHAND_APP"
@@ -15,7 +17,7 @@ elif [[ -d "$root/dist/Stagehand.app" ]]; then
 else
     app="/Applications/Stagehand.app"
 fi
-timeout_seconds="${STAGEHAND_ACCEPTANCE_TIMEOUT:-180}"
+timeout_seconds="${STAGEHAND_ACCEPTANCE_TIMEOUT:-$([[ "${ACCEPTANCE_HANG:-}" == 1 ]] && echo 300 || echo 180)}"
 if [[ ! -d "$app" ]]; then
     echo "Stagehand build not found at $app. Set STAGEHAND_APP or run scripts/build-app.sh." >&2
     exit 1
@@ -24,13 +26,20 @@ if pgrep -f "Stagehand.app/Contents/MacOS/Stagehand" >/dev/null; then
     echo "Quit Stagehand first so only one controller manages windows." >&2
     exit 1
 fi
-[[ -d "$root/dist/AcceptanceProbe.app" ]] || "$root/scripts/build-acceptance-probe.sh" >/dev/null
+probe_binary="$root/dist/AcceptanceProbe.app/Contents/MacOS/AcceptanceProbe"
+if [[ ! -x "$probe_binary" || "$root/scripts/AcceptanceProbe.swift" -nt "$probe_binary" ]]; then
+    "$root/scripts/build-acceptance-probe.sh" >/dev/null
+fi
 report="$(mktemp -t stagehand-acceptance)"
 stage_arguments=()
 stage_note=""
 if [[ "${ACCEPTANCE_SYSTEM:-}" == 1 ]]; then
     stage_arguments=(--acceptance-system)
     stage_note=", with the system stage: the screen will flicker"
+fi
+if [[ "${ACCEPTANCE_HANG:-}" == 1 ]]; then
+    stage_arguments+=(--acceptance-hang)
+    stage_note+=", with the hang stage"
 fi
 trap 'rm -f "$report"' EXIT
 echo "Running acceptance with $app (timeout ${timeout_seconds}s)$stage_note"
