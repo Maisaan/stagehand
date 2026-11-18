@@ -563,6 +563,7 @@ public final class WindowSystem {
     /// The window is back where it started, or macOS now owns it. Clear the record
     /// and any tracking left from this process so the next move captures afresh.
     private func forgetRecovery(windowID: String) {
+        if focusDiagnosticsEnabled { logger.notice("Recovery forgotten=\(windowID, privacy: .public)") }
         try? recoveryJournal.remove(windowID: windowID)
         interruptedWindowIDs.remove(windowID)
         deferredRecoveryWindowIDs.remove(windowID)
@@ -1115,6 +1116,7 @@ public final class WindowSystem {
     /// useless, and if the write fails the record stays and the ID is reported as
     /// pending so a later pass can retry.
     private func dropTrackedWindow(id: String) {
+        if focusDiagnosticsEnabled { logger.notice("Tracking dropped=\(id, privacy: .public) record=\(self.recoveryJournal.records[id] != nil, privacy: .public)") }
         defer { windows.removeValue(forKey: id) }
         guard let tracked = windows[id],
               tracked.parking.restoreFrame != nil || tracked.originalFrame != nil else { return }
@@ -1489,6 +1491,7 @@ public final class WindowSystem {
             logger.error("Window recovery save failed for \(windowID, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return false
         }
+        if focusDiagnosticsEnabled { logger.notice("Recovery recorded=\(windowID, privacy: .public) frame=\(String(describing: frame), privacy: .public)") }
         windows[windowID]?.originalFrame = frame
         return true
     }
@@ -1572,6 +1575,7 @@ public final class WindowSystem {
             }) else { return .failed }
             windows[id]?.originalFrame = nil
             try? recoveryJournal.remove(windowID: id)
+            if focusDiagnosticsEnabled { logger.notice("Recovery restored=\(id, privacy: .public) frame=\(String(describing: originalFrame), privacy: .public)") }
         }
         interruptedWindowIDs.remove(id)
         return .restored
