@@ -68,7 +68,7 @@ final class AcceptanceProbeDelegate: NSObject, NSApplicationDelegate, NSTextView
 
 /// The signal handlers run on their own queue, so release works while main is blocked.
 enum HangSwitch {
-    static let longestHold: Double = 30
+    static let longestHold: Double = 90
     private static let held = OSAllocatedUnfairLock(initialState: false)
     nonisolated(unsafe) private static var sources: [DispatchSourceSignal] = []
 
