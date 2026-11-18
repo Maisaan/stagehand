@@ -2436,9 +2436,11 @@ public final class WindowSystem {
     private func observeWindow(_ element: AXUIElement, observer: AXObserver) -> Bool {
         let context = Unmanaged.passUnretained(self).toOpaque()
         var complete = true
+        let pid = Self.pid(of: element)
         for name in Self.windowNotifications {
-            let status = MainThreadActivity.during("observe \(name) pid=\(Self.pid(of: element))") {
-                AXObserverAddNotification(observer, element, name as CFString, context)
+            // Not sent to an app that is not answering; the scan registers again once it answers.
+            let status = MainThreadActivity.during("observe \(name) pid=\(pid)") {
+                responsiveness.call(pid: pid, .read) { AXObserverAddNotification(observer, element, name as CFString, context) }
             }
             if status != .success, status != .notificationAlreadyRegistered { complete = false }
         }
