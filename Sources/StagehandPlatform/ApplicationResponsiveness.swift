@@ -132,30 +132,31 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         }
     }
 
+    /// A queue of its own: each probe of a hung app blocks its thread for the timeout.
+    private let probeQueue = DispatchQueue(label: "app.stagehand.responsiveness-probe", qos: .utility)
+
     private func probe(pid: pid_t) {
-        let interval = thresholds.probeInterval
-        Task.detached(priority: .utility) { [weak self] in
-            let app = AXUIElementCreateApplication(pid)
-            while true {
-                try? await Task.sleep(for: interval)
-                guard let self else { return }
-                guard kill(pid, 0) == 0 || errno == EPERM else {
-                    self.forget(pid)
-                    return
-                }
-                let began = self.now()
-                var value: CFTypeRef?
-                let result = AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &value)
-                self.record(pid: pid, result: result, elapsed: began.duration(to: self.now()))
-                let done = self.states.withLock { states -> Bool in
-                    guard var state = states[pid] else { return true }
-                    guard !state.marked, state.timeouts == 0 else { return false }
-                    state.probing = false
-                    states[pid] = state
-                    return true
-                }
-                if done { return }
-            }
+        let interval = thresholds.probeInterval.components
+        let delay = Double(interval.seconds) + Double(interval.attoseconds) / 1e18
+        probeQueue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.probeOnce(pid: pid) }
+    }
+
+    private func probeOnce(pid: pid_t) {
+        guard kill(pid, 0) == 0 || errno == EPERM else {
+            forget(pid)
+            return
         }
+        let began = now()
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXRoleAttribute as CFString, &value)
+        record(pid: pid, result: result, elapsed: began.duration(to: now()))
+        let done = states.withLock { states -> Bool in
+            guard var state = states[pid] else { return true }
+            guard !state.marked, state.timeouts == 0 else { return false }
+            state.probing = false
+            states[pid] = state
+            return true
+        }
+        if !done { probe(pid: pid) }
     }
 }

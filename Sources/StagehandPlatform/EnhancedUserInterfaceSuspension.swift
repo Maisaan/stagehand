@@ -87,16 +87,16 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
         }
     }
 
+    /// Keeps the obligation until the app answers the write, so a write not sent or
+    /// timed out is tried again; it ends with the process (`forget`).
     private func setEnabled(pid: pid_t) {
-        guard !responsiveness.isNotAnswering(pid) else {
-            lock.withLock {
-                bursts[pid] = Burst(suspended: true, lastWrite: ProcessInfo.processInfo.systemUptime)
-            }
-            scheduleRestore(pid: pid, after: quietPeriod)
-            return
-        }
-        responsiveness.call(pid: pid, .write) {
+        let result = responsiveness.call(pid: pid, .write) {
             AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), Self.attributeName as CFString, kCFBooleanTrue)
         }
+        guard result == .cannotComplete else { return }
+        lock.withLock {
+            if bursts[pid] == nil { bursts[pid] = Burst(suspended: true, lastWrite: ProcessInfo.processInfo.systemUptime) }
+        }
+        scheduleRestore(pid: pid, after: quietPeriod)
     }
 }

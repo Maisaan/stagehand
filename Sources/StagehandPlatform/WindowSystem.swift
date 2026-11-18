@@ -292,7 +292,17 @@ public final class WindowSystem {
         interruptedWindowIDs.filter { recoveryJournal.records[$0] != nil && !deferredRecoveryWindowIDs.contains($0) }
     }
     public var hasPendingRecovery: Bool { !pendingRecoveryWindowIDs.isEmpty }
-    public func recoveryPID(windowID: String) -> pid_t? { recoveryJournal.records[windowID]?.pid }
+    /// Nil for a record another live Stagehand owns: this process may not take its window.
+    public func recoveryPID(windowID: String) -> pid_t? {
+        guard let record = recoveryJournal.records[windowID] else { return nil }
+        if record.ownerPID != ProcessInfo.processInfo.processIdentifier,
+           let owner = NSRunningApplication(processIdentifier: record.ownerPID),
+           record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
+                                   launchDate: ProcessLaunchDate.launchDate(for: owner)) {
+            return nil
+        }
+        return record.pid
+    }
     public func isApplicationNotAnswering(pid: pid_t) -> Bool { responsiveness.isNotAnswering(pid) }
 
     public init() {
@@ -1441,6 +1451,22 @@ public final class WindowSystem {
            existing.matchesProcess(bundleIdentifier: app.bundleIdentifier, pid: app.resolvedProcessIdentifier,
                                    launchDate: ProcessLaunchDate.launchDate(for: app)),
            existing.windowNumber == tracked.windowNumber {
+            // Restoring removes the record by the current key; one left under the old key
+            // would later move the window back to this frame.
+            if existing.windowID != windowID, let rekeyed = Self.recoveryRecord(
+                windowID: windowID, bundleIdentifier: existing.bundleIdentifier, pid: existing.pid,
+                windowNumber: tracked.windowNumber, launchDate: existing.launchDate,
+                ownerPID: ProcessInfo.processInfo.processIdentifier,
+                ownerLaunchDate: ProcessLaunchDate.launchDate(for: .current), frame: existing.frame
+            ) {
+                do {
+                    try recoveryJournal.save(rekeyed)
+                    try recoveryJournal.remove(windowID: existing.windowID)
+                } catch {
+                    logger.error("Window recovery rekey failed for \(windowID, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                    return false
+                }
+            }
             windows[windowID]?.originalFrame = existing.frame
             return true
         }
@@ -1929,6 +1955,7 @@ public final class WindowSystem {
         private var canSetFocusedWindow = false
         private var focusBelongsToOwnedWindow = false
         private(set) var targetUnresponsive = false
+        var targetNotAnswering: Bool { context.system.responsiveness.isNotAnswering(targetPID) }
 
         init(system: WindowSystem, tracked: TrackedWindow, app: NSRunningApplication, recordsDiagnostics: Bool) {
             targetPID = tracked.record.pid
@@ -1985,7 +2012,7 @@ public final class WindowSystem {
         }
 
         func requestFocus(attempt: Int) async -> [WindowFocusReport.Operation] {
-            guard !focusBelongsToOwnedWindow else { return [] }
+            guard !focusBelongsToOwnedWindow, !targetNotAnswering else { return [] }
             let context = self.context
             let canSetFocusedWindow = self.canSetFocusedWindow
             return record(await Self.accessibility {

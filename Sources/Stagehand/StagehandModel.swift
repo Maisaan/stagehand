@@ -893,11 +893,8 @@ final class StagehandModel: ObservableObject {
                 "pids": waitingPIDs.map(String.init).sorted().joined(separator: ","),
                 "apps": names.joined(separator: ",")
             ])
-            let notice = "\(names.joined(separator: ", ")) isn't responding. Stagehand is managing your other apps "
-                + "and will bring its windows back when it responds."
-            setAsideNotice = notice
-            warning = notice
             setAsidePIDs = waitingPIDs
+            updateSetAsideNotice()
         }
         overlays.hide()
         windows = MainThreadActivity.during("start scan") { windowSystem.start() }
@@ -988,6 +985,7 @@ final class StagehandModel: ObservableObject {
         // journal and the recovery watch put them back on return.
         let windowsReachable = !isSuspended
         setAsidePIDs.removeAll()
+        updateSetAsideNotice()
         preferences.set(reason, forKey: Self.lastSessionEndKey)
         isRunning = false
         isSuspended = false

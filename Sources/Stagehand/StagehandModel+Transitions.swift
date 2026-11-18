@@ -302,7 +302,9 @@ extension StagehandModel {
             // other unavailable window; its removal layout is now pending and keeps
             // this transition's rollback.
             endActiveChange(.failed, reason: "focus_target_unavailable")
-            if dropUnavailableWindow(windowID, reason: reason, detectedBy: "focus") { return true }
+            // Parking in this pass may already have set the target's app aside.
+            if dropUnavailableWindow(windowID, reason: reason, detectedBy: "focus")
+                || !windows.contains(where: { $0.id == windowID }) { return true }
             failureReason = "focus_target_unavailable"
         case .failed(let reason):
             endActiveChange(.failed, reason: reason)
@@ -445,7 +447,8 @@ extension StagehandModel {
             unavailability: { windowSystem.unavailability(windowID: record.id) },
             isParked: { windowSystem.isParked(windowID: record.id) },
             mayHoldFocus: { windowSystem.mayHoldFocus(windowID: record.id) },
-            notResponding: { windowSystem.isApplicationNotAnswering(pid: record.pid) }
+            notResponding: { windowSystem.isApplicationNotAnswering(pid: record.pid) },
+            isWindowUserIsIn: { windowSystem.lastObservedFocusedWindowID == record.id }
         )
         let focused = confirmation == .focused
         if focused { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }

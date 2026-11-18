@@ -169,9 +169,12 @@ final class MotionPositionWriter: @unchecked Sendable {
                 var position = item.position
                 guard let value = AXValueCreate(.cgPoint, &position) else { continue }
                 let began = ProcessInfo.processInfo.systemUptime
+                var sent = false
                 let result = responsiveness.call(pid: pid, .write) {
-                    AXUIElementSetAttributeValue(item.element, kAXPositionAttribute as CFString, value)
+                    sent = true
+                    return AXUIElementSetAttributeValue(item.element, kAXPositionAttribute as CFString, value)
                 }
+                guard sent else { continue }
                 let finished = ProcessInfo.processInfo.systemUptime
                 lock.withLock {
                     guard item.generation == generation else { return }

@@ -10,6 +10,7 @@ private final class FocusDriverFixture: WindowFocusDriving {
     var observationMilliseconds: [Int] = []
     var cancelOnObservation = false
     var targetUnresponsive = false
+    var targetNotAnswering = false
     private(set) var requestTimes: [Int] = []
     var readings: [WindowFocusReport.Observation]
     private var readingIndex = 0
@@ -356,4 +357,15 @@ private func missingGlobalReading(
     #expect(WindowSystem.availability(minimizedStatus: .noValue, minimized: nil) == .unknown)
     #expect(WindowSystem.availability(minimizedStatus: .attributeUnsupported, minimized: nil) == .unknown)
     #expect(WindowSystem.availability(minimizedStatus: .apiDisabled, minimized: nil) == .unknown)
+}
+
+/// A focus attempt already under way when its app is marked as not answering sends
+/// nothing more: each request would only land whenever the app wakes.
+@Test @MainActor func aFocusAttemptStopsOnceItsAppIsMarkedNotAnswering() async {
+    let driver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    driver.targetNotAnswering = true
+    let report = await WindowFocusAttempt.run(driver: driver)
+    #expect(report.outcome != .focused)
+    #expect(driver.requests.isEmpty)
+    #expect(report.elapsedMilliseconds < 100)
 }

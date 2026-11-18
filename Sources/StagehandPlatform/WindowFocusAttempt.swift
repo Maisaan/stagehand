@@ -107,10 +107,16 @@ protocol WindowFocusDriving {
     var elapsedMilliseconds: Int { get }
     /// True after the target app let an Accessibility request time out.
     var targetUnresponsive: Bool { get }
+    /// The app is marked as not answering: a request would land whenever it wakes.
+    var targetNotAnswering: Bool { get }
     func prepare() async -> [WindowFocusReport.Operation]
     func requestFocus(attempt: Int) async -> [WindowFocusReport.Operation]
     func observe() async -> WindowFocusReport.Observation
     func wait(milliseconds: Int) async throws
+}
+
+extension WindowFocusDriving {
+    var targetNotAnswering: Bool { false }
 }
 
 @MainActor
@@ -147,6 +153,7 @@ enum WindowFocusAttempt {
                 outcome = .cancelled
                 break
             }
+            if driver.targetNotAnswering { break }
             let elapsed = driver.elapsedMilliseconds
             // Each request to a busy app blocks the main thread until AX times out.
             // Once it stops answering, let activation finish before asking again.
