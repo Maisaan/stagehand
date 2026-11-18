@@ -270,9 +270,12 @@ extension StagehandModel {
         }
 
         // 8. Pause restores the hung app's windows to where they were before Stagehand started.
+        // After flapping the app may still be marked: pause leaves its windows to recovery,
+        // which puts them back once it answers steadily.
         pause()
         try? await Task.sleep(for: .milliseconds(300))
-        var frameFailures: [String] = []
+        let recovered = await waitUntil(.seconds(10)) { system.pendingRecoveryWindowIDs.isDisjoint(with: hungIDs) }
+        var frameFailures: [String] = recovered ? [] : ["recovery had not put the hung app's windows back 10 s after pause"]
         for (id, original) in originalFrames.sorted(by: { $0.key < $1.key }) {
             let actual = system.observedFrame(windowID: id)
             if !(actual.map { framesMatch(observed: $0, target: original) } ?? false) {
