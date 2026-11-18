@@ -43,6 +43,10 @@ final class FakeWindowSystem: WindowManaging {
     var lastObservedFocusedWindowID: String? { focused }
     var hasPendingRecovery = false
     var pendingRecoveryWindowIDs: Set<String> = []
+    var recoveryPIDs: [String: pid_t] = [:]
+    var notAnsweringPIDs: Set<pid_t> = []
+    func recoveryPID(windowID: String) -> pid_t? { recoveryPIDs[windowID] }
+    func isApplicationNotAnswering(pid: pid_t) -> Bool { notAnsweringPIDs.contains(pid) }
     private(set) var windows: [String: Window] = [:]
     private(set) var focused: String?
     private(set) var started = false
@@ -222,6 +226,7 @@ final class FakeWindowSystem: WindowManaging {
 
     func unavailability(windowID: String) -> WindowUnavailability? {
         guard let window = windows[windowID] else { return .closed }
+        if notAnsweringPIDs.contains(window.record.pid) { return .notResponding }
         return window.minimized ? .minimized : nil
     }
 

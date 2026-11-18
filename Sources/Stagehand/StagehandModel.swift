@@ -278,6 +278,10 @@ final class StagehandModel: ObservableObject {
     /// Windows that left the ribbon by minimizing. When one returns, it joins next
     /// to the focused window instead of its old place in the ribbon.
     var minimizedWindowIDs: Set<String> = []
+    /// Apps whose windows left the layout because they stopped answering. Their
+    /// windows stay tracked, so they return to their places when the app answers.
+    var setAsidePIDs: Set<pid_t> = []
+    var setAsideNotice: String?
     var lastLayoutMilliseconds = 0
     var lastFocusTokenExpired = false
     var lastChangeID = 0
@@ -849,9 +853,24 @@ final class StagehandModel: ObservableObject {
         }
         guard !isRunning else { return }
         _ = windowSystem.recoverInterruptedSession()
-        guard !windowSystem.hasPendingRecovery else {
-            diagnostics.record("start_failed", details: ["reason": "window_recovery_pending"])
-            warning = "Stagehand couldn't restore every window from its interrupted session. Try Start again when their apps respond."
+        // Windows of an app that stopped answering stay journaled and come back when it
+        // answers; only other causes, such as another Stagehand or another Desktop, block.
+        let pendingPIDs = Dictionary(grouping: windowSystem.pendingRecoveryWindowIDs) {
+            windowSystem.recoveryPID(windowID: $0) ?? 0
+        }
+        let waitingPIDs = Set(pendingPIDs.keys.filter { $0 > 0 && windowSystem.isApplicationNotAnswering(pid: $0) })
+        let blockingPIDs = Set(pendingPIDs.keys).subtracting(waitingPIDs)
+        guard blockingPIDs.isEmpty else {
+            let names = Self.applicationNames(blockingPIDs)
+            diagnostics.record("start_failed", details: [
+                "reason": "window_recovery_pending",
+                "pendingIDs": pendingPIDs.filter { blockingPIDs.contains($0.key) }.values.flatMap { $0 }.sorted()
+                    .joined(separator: ","),
+                "apps": names.joined(separator: ",")
+            ])
+            warning = "Stagehand couldn't restore every window from its interrupted session"
+                + (names.isEmpty ? "" : " (\(names.joined(separator: ", ")))")
+                + ". Try Start again when their apps respond."
             return
         }
         let arrangement = displayArrangement
@@ -868,8 +887,21 @@ final class StagehandModel: ObservableObject {
             return
         }
         warning = nil
+        if !waitingPIDs.isEmpty {
+            let names = Self.applicationNames(waitingPIDs)
+            diagnostics.record("start_with_applications_set_aside", details: [
+                "pids": waitingPIDs.map(String.init).sorted().joined(separator: ","),
+                "apps": names.joined(separator: ",")
+            ])
+            let notice = "\(names.joined(separator: ", ")) isn't responding. Stagehand is managing your other apps "
+                + "and will bring its windows back when it responds."
+            setAsideNotice = notice
+            warning = notice
+            setAsidePIDs = waitingPIDs
+        }
         overlays.hide()
         windows = MainThreadActivity.during("start scan") { windowSystem.start() }
+            .filter { !setAsidePIDs.contains($0.pid) }
         if !savedLayoutConsidered {
             savedLayoutConsidered = true
             if state.spaces.allSatisfy(\.windowIDs.isEmpty), let layoutStore {
@@ -923,11 +955,22 @@ final class StagehandModel: ObservableObject {
         updateInputStatus()
         diagnostics.record("started", details: workspaceDetails())
         enqueue(.refresh)
+        // An app that answered after the check above sent its event while paused.
+        for pid in setAsidePIDs where !windowSystem.isApplicationNotAnswering(pid: pid) {
+            rejoinApplication(pid: pid)
+        }
         onStateChange?()
     }
 
     func pause() {
         stop(reason: "manual", automatic: false)
+    }
+
+    static func applicationNames(_ pids: Set<pid_t>) -> [String] {
+        pids.sorted().map { pid in
+            let app = NSRunningApplication(processIdentifier: pid)
+            return app?.localizedName ?? app?.bundleIdentifier ?? "pid \(pid)"
+        }
     }
 
     func stop(reason: String, automatic: Bool, details: [String: String] = [:]) {
@@ -944,6 +987,7 @@ final class StagehandModel: ObservableObject {
         // Away from this Desktop, no window can be read or moved: restore once and let the
         // journal and the recovery watch put them back on return.
         let windowsReachable = !isSuspended
+        setAsidePIDs.removeAll()
         preferences.set(reason, forKey: Self.lastSessionEndKey)
         isRunning = false
         isSuspended = false

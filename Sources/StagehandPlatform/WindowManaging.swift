@@ -41,6 +41,8 @@ public protocol WindowManaging: AnyObject {
     var trackedWindowIDs: Set<String> { get }
     var hasPendingRecovery: Bool { get }
     var pendingRecoveryWindowIDs: Set<String> { get }
+    func recoveryPID(windowID: String) -> pid_t?
+    func isApplicationNotAnswering(pid: pid_t) -> Bool
 
     @discardableResult func registerOwnWindow(window: NSWindow) -> String
     func requestAccessibilityPermission()

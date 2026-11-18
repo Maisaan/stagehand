@@ -101,8 +101,6 @@ extension StagehandModel {
         }
     }
 
-    /// Called for every process that ends, including one whose windows already
-    /// reported their destruction while it quit.
     func applicationResponsivenessChanged(pid: pid_t, change: ApplicationResponsiveness.Change, after duration: Duration) {
         diagnostics.record(change.rawValue, details: [
             "pid": String(pid),
@@ -110,12 +108,67 @@ extension StagehandModel {
             "milliseconds": String(duration.wholeMilliseconds),
             "running": String(isRunning)
         ])
-        if change == .answeringAgain, !isRunning, windowSystem.hasPendingRecovery {
-            retryRecovery(trigger: "application_answering")
+        switch change {
+        case .notAnswering:
+            // The app the user is in keeps its windows until navigation leaves it,
+            // so focus does not jump and keys typed during the hang stay with it.
+            guard isRunning, !isSuspended, windows.contains(where: { $0.pid == pid }),
+                  focusedWindow?.pid != pid else { return }
+            setApplicationAside(pid: pid, detectedBy: "responsiveness")
+        case .answeringAgain:
+            if isRunning {
+                rejoinApplication(pid: pid)
+            } else if windowSystem.hasPendingRecovery {
+                retryRecovery(trigger: "application_answering")
+            }
         }
     }
 
+    /// Takes every window of an app that stopped answering out of the layout, keeping
+    /// its memberships. Calls to it would only time out, and a pause would leave
+    /// every other app unmanaged until it answers.
+    @discardableResult
+    func setApplicationAside(pid: pid_t, detectedBy source: String) -> Bool {
+        let appName = windows.first { $0.pid == pid }?.appName
+        let removed = removeFromRibbon(forgetFocus: false, event: "application_set_aside", remove: {
+            removeApplicationWindows(
+                pid: pid, windows: &windows, state: &state,
+                restoration: &workspaceRestoration, trackedWindowIDs: windowSystem.trackedWindowIDs
+            )
+        }, details: { ["pid": String(pid), "detectedBy": source, "windowCount": String($0.count)] })
+        guard removed else { return false }
+        setAsidePIDs.insert(pid)
+        if let appName {
+            let notice = "\(appName) isn't responding. Stagehand set its windows aside and will bring them back when it responds."
+            setAsideNotice = notice
+            warning = notice
+        }
+        return true
+    }
+
+    /// An app that stopped answering while the user was in it, once focus has moved on.
+    func setAsideApplicationsLeftBehind() {
+        let focusedPID = focusedWindow?.pid
+        let left = Set(windows.map(\.pid)).filter { $0 != focusedPID && windowSystem.isApplicationNotAnswering(pid: $0) }
+        for pid in left.sorted() { setApplicationAside(pid: pid, detectedBy: "navigation") }
+    }
+
+    /// The next scan admits the app's windows again and restores their memberships,
+    /// without focusing them.
+    func rejoinApplication(pid: pid_t) {
+        guard setAsidePIDs.remove(pid) != nil else { return }
+        diagnostics.record("application_rejoined", details: ["pid": String(pid)])
+        if setAsidePIDs.isEmpty {
+            if warning != nil, warning == setAsideNotice { warning = nil }
+            setAsideNotice = nil
+        }
+        scheduleRefresh(immediately: true)
+    }
+
+    /// Called for every process that ends, including one whose windows already
+    /// reported their destruction while it quit.
     func applicationTerminated(pid: Int32) {
+        setAsidePIDs.remove(pid)
         guard isRunning, !isSuspended else { return }
         if windows.contains(where: { $0.pid == pid }) {
             removeFromRibbon(forgetFocus: true, event: "application_removed", remove: {
@@ -201,6 +254,9 @@ extension StagehandModel {
         switch reason {
         case .minimized: return windowMiniaturized(windowID: windowID)
         case .closed: return windowDestroyed(windowID: windowID)
+        case .notResponding:
+            guard let pid = windows.first(where: { $0.id == windowID })?.pid else { return false }
+            return setApplicationAside(pid: pid, detectedBy: source)
         }
     }
 
@@ -324,8 +380,9 @@ extension StagehandModel {
     /// returning to the Desktop, instead of only redrawing the border.
     /// `observedFocusedWindowID` is the focus read with the scan; nil reads it now, on
     /// the main thread, for the synchronous callers (resume, launch, fallbacks).
-    func applyRefresh(_ current: [WindowRecord], forceLayout: Bool = false,
+    func applyRefresh(_ scanned: [WindowRecord], forceLayout: Bool = false,
                       observedFocusedWindowID observed: String?? = nil) {
+        let current = scanned.filter { !setAsidePIDs.contains($0.pid) }
         let motionStart = navigationFrames()
         let oldState = state
         let currentIDs = Set(current.map(\.id))

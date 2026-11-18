@@ -295,6 +295,7 @@ extension StagehandModel {
                 diagnostics.record("automatic_resume_succeeded")
             }
             workspaceRestoration.endTransition()
+            setAsideApplicationsLeftBehind()
             return true
         case .targetUnavailable(let windowID, let reason):
             // The destination disappeared without a notification. Drop it like any
@@ -443,7 +444,8 @@ extension StagehandModel {
             activate: { await windowSystem.focus(windowID: record.id) },
             unavailability: { windowSystem.unavailability(windowID: record.id) },
             isParked: { windowSystem.isParked(windowID: record.id) },
-            mayHoldFocus: { windowSystem.mayHoldFocus(windowID: record.id) }
+            mayHoldFocus: { windowSystem.mayHoldFocus(windowID: record.id) },
+            notResponding: { windowSystem.isApplicationNotAnswering(pid: record.pid) }
         )
         let focused = confirmation == .focused
         if focused { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }

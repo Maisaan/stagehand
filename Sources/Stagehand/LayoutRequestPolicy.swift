@@ -40,9 +40,13 @@ enum LayoutRequestPolicy: Equatable {
         activate: () async -> Bool,
         unavailability: () -> WindowUnavailability? = { nil },
         isParked: () -> Bool = { false },
-        mayHoldFocus: () -> Bool = { true }
+        mayHoldFocus: () -> Bool = { true },
+        notResponding: () -> Bool = { false }
     ) async -> FocusConfirmation {
         guard self == .navigation else { return currentFocus() == windowID ? .focused : .failed }
+        // Activating would only queue requests in the app, to take effect whenever it wakes.
+        // The frontmost app keeps focus: the user is in it.
+        if notResponding() { return mayHoldFocus() ? .focused : .unavailable(.notResponding) }
         // A visible window that already holds focus needs no activation.
         // Re-activating its app costs AX round trips on every refresh and takes
         // key status away from a panel another process has just presented for

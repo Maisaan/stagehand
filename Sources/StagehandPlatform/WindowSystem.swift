@@ -84,6 +84,8 @@ public struct WindowRecord: Identifiable, Equatable, Sendable {
 public enum WindowUnavailability: String, Sendable {
     case minimized
     case closed
+    /// Its app stopped answering Accessibility; the window is still there.
+    case notResponding = "not_responding"
 }
 
 func canManageWindows(
@@ -290,6 +292,8 @@ public final class WindowSystem {
         interruptedWindowIDs.filter { recoveryJournal.records[$0] != nil && !deferredRecoveryWindowIDs.contains($0) }
     }
     public var hasPendingRecovery: Bool { !pendingRecoveryWindowIDs.isEmpty }
+    public func recoveryPID(windowID: String) -> pid_t? { recoveryJournal.records[windowID]?.pid }
+    public func isApplicationNotAnswering(pid: pid_t) -> Bool { responsiveness.isNotAnswering(pid) }
 
     public init() {
         let responsiveness = ApplicationResponsiveness()
@@ -1270,6 +1274,7 @@ public final class WindowSystem {
         guard let tracked = windows[windowID],
               let app = NSRunningApplication(processIdentifier: tracked.record.pid),
               !app.isTerminated else { return .closed }
+        if responsiveness.isNotAnswering(tracked.record.pid) { return .notResponding }
         let minimized = copyAttribute(tracked.element, kAXMinimizedAttribute)
         switch Self.availability(minimizedStatus: minimized.error, minimized: minimized.value as? Bool) {
         case .closed: return .closed
@@ -1428,7 +1433,10 @@ public final class WindowSystem {
         guard tracked.originalFrame == nil else { return true }
         // A record for this window already on disk predates the current position,
         // which may be a parking spot left by an earlier pass or a dropped tracking.
-        if let existing = recoveryJournal.records[windowID],
+        // A window first tracked under a fallback key keeps that key in the journal.
+        if let existing = recoveryJournal.records[windowID] ?? tracked.windowNumber.flatMap({ number in
+               recoveryJournal.records.values.first { $0.pid == tracked.record.pid && $0.windowNumber == number }
+           }),
            let app = NSRunningApplication(processIdentifier: tracked.record.pid),
            existing.matchesProcess(bundleIdentifier: app.bundleIdentifier, pid: app.resolvedProcessIdentifier,
                                    launchDate: ProcessLaunchDate.launchDate(for: app)),

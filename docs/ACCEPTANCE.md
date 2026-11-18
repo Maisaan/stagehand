@@ -59,7 +59,7 @@ Run this on the build before and after a cleanup that touches focus, input, gest
    ' ~/Library/Logs/Stagehand/stagehand.log
    ```
 
-Record the app pairs, pass/fail result, and any relevant log timestamps in the commit message or handoff. A blocked app or modal dialog should still cause a safe pause; this check uses ordinary responsive windows.
+Record the app pairs, pass/fail result, and any relevant log timestamps in the commit message or handoff. A modal dialog should still cause a safe pause, and an app that stopped answering is set aside (see the hang stage); this check uses ordinary responsive windows.
 
 ## Start and stop
 
@@ -70,7 +70,7 @@ Record the app pairs, pass/fail result, and any relevant log timestamps in the c
 - Repeatedly pause/start during navigation. No stale operation should move windows after pause.
 - Arrange and share windows across several numbered spaces, with different orders and widths. Pause, close one shared window, and resume. Preserve the surviving memberships, orders, and widths; omit the closed window from every space.
 - Repeat after an automatic pause caused by failed focus or parking. Resume should use the layout before an interrupted transition. If an app is still busy at resume, verify its windows regain their saved memberships when discovery recovers, including after another pause/resume.
-- Cause one automatic pause with a temporarily blocked app. After 100 ms, Stagehand should try to resume once. If the same failure persists, it must stay paused, restore the original frames, and offer Start for a manual retry. Manual Pause and Quit must cancel a pending retry. Switch native Desktops before the retry and verify it does not bind to the new Desktop.
+- Cause one automatic pause with an app that answers but refuses focus, such as one with a modal dialog. After 100 ms, Stagehand should try to resume once. If the same failure persists, it must stay paused, restore the original frames, and offer Start for a manual retry. Manual Pause and Quit must cancel a pending retry. Switch native Desktops before the retry and verify it does not bind to the new Desktop.
 - With disposable windows, force-quit Stagehand while a window is parked and another is in the ribbon. Relaunch it. Both windows should return to their pre-Start frames, and Stagehand should remain paused until Start. Close one window or quit its app before relaunch; recovery must leave unrelated and replacement windows alone. Repeat with Accessibility revoked; no recovery move should occur until permission returns.
 - Quit an unrelated app during ribbon motion. Stagehand should cancel the stale motion and reconcile without pausing or sending buffered input to the terminated process.
 - Open two same-size windows from one app, close one, and immediately create a replacement at the same frame. The survivor and replacement must keep distinct identities and memberships.
@@ -160,7 +160,7 @@ With only the built-in display, everything above behaves as before, the app bar 
 - Repeat with the navigation overlay visible. App menus and input remain with the active real app.
 - Open a confirmation dialog on a managed window. Switch away and back: the dialog stays with its owning window, does not get a tile, and keeps keyboard focus when that window is active. Repeat with two windows from the same app to check that the dialog follows the one that opened it.
 - Open a dialog from an app with no other window, such as an app-modal alert or Xcode's component installer. It joins the ribbon and can be focused like a window. To reproduce one, run `open -n dist/DiscoveryProbe.app --args --standalone-dialog`.
-- Exercise a blocked/slow app or modal dialog. Failed focus must pause/restore and visibly report withheld input.
+- Exercise a modal dialog: failed focus must pause/restore and visibly report withheld input. Exercise an app that stops answering (spinning cursor): after about 1.5 s Stagehand sets its windows aside with a notice, keeps managing the others, discards input aimed at it, and brings its windows back to their places without taking focus once it answers. Start succeeds while it is still hung.
 - Minimize a ribbon window with Command-M, then immediately navigate onto and past its place in the ribbon. Stagehand must skip it without pausing (`window_unavailable` or `window_unavailable_detected` in the log, no `automatic_pause`) and return it to its membership when restored.
 - Switch to a slow-activating app such as an Electron editor while the gesture or ribbon is moving. Focus may take longer, but the ribbon, app bar, and typing must not freeze while it activates.
 - Revoke Accessibility while Stagehand is running, then trigger navigation. It must stop moving windows and report the unavailable protection instead of assuming permission remains valid.

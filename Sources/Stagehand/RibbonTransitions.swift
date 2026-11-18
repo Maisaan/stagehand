@@ -279,6 +279,22 @@ func removeTerminatedApplication(
     return removedIDs
 }
 
+/// The app's windows leave the layout but stay tracked, so their memberships are
+/// remembered for when it answers again.
+func removeApplicationWindows(
+    pid: Int32,
+    windows: inout [WindowRecord],
+    state: inout WorkspaceState,
+    restoration: inout WorkspaceRestoration,
+    trackedWindowIDs: Set<String>
+) -> Set<String> {
+    let removedIDs = Set(windows.lazy.filter { $0.pid == pid }.map(\.id))
+    guard !removedIDs.isEmpty else { return [] }
+    windows.removeAll { removedIDs.contains($0.id) }
+    restoration.reconcile(state: &state, windowIDs: windows.map(\.id), trackedWindowIDs: trackedWindowIDs)
+    return removedIDs
+}
+
 @discardableResult
 func removeDestroyedWindow(
     windowID: String,

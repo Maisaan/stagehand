@@ -133,6 +133,7 @@ Logs written before 2026-11-13 have no session: the analyzer splits them at each
 ## Traps
 
 - **Probe windows did not appear**: the screen is locked. Check `ioreg -n Root -d1 -a | grep CGSSessionScreenIsLocked`.
+- **An app that stops answering costs one marking, not every call.** Each Accessibility call to an app that is not answering waits the 0.1 s messaging timeout. `ApplicationResponsiveness` marks an app after three timeouts over at least 1.5 s; from then on main-thread calls and all writes to it return at once, and `application_not_answering` / `application_answering_again` are logged. Stalls naming one pid for longer than about 1.5 s in total per episode mean a path bypasses it.
 - **`sample` works on the signed build** (checked 2026-10-26; it used to show an empty call graph). It only shows where threads are at that moment; for stalls, use `main_thread_stall` activity and the benchmark's stalls by phase.
 - **`NSLog` output is missing**: an app launched through LaunchServices does not show it in `log show`. Append to a file under `/tmp` for temporary timing.
 - **"Quit Stagehand first" when nothing is running**: `pgrep -f` matched your own shell command, which contained the app path. Build the pattern from pieces.
