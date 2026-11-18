@@ -27,20 +27,19 @@ private func tracker(clock: TestClock, onMain: Bool = true) -> (ApplicationRespo
 private let timeout = Duration.milliseconds(100)
 private let pid: pid_t = 4242
 
-/// The benchmark's busy probe spins 150 ms on activation; Terminal at 11:37Z confirmed
-/// focus after 1,324 ms. Neither is an app that stopped answering.
-@Test func aBusyAppThatAnswersAgainIsNeverMarked() {
+/// The benchmark's busy probe spins 150 ms on each activation, about once a second, and
+/// answers in between; the background probe asks it every 300 ms after a timeout.
+@Test func aBusyAppThatAnswersBetweenActivationsIsNeverMarked() {
     let clock = TestClock()
     let (responsiveness, changes) = tracker(clock: clock)
-    for _ in 0..<5 {
+    for _ in 0..<8 {
         responsiveness.record(pid: pid, result: .cannotComplete, elapsed: timeout)
-        clock.advance(.milliseconds(250))
+        for _ in 0..<3 {
+            clock.advance(.milliseconds(300))
+            responsiveness.record(pid: pid, result: .success, elapsed: .milliseconds(2))
+        }
+        clock.advance(.milliseconds(100))
     }
-    responsiveness.record(pid: pid, result: .success, elapsed: .milliseconds(2))
-    clock.advance(.milliseconds(400))
-    responsiveness.record(pid: pid, result: .cannotComplete, elapsed: timeout)
-    clock.advance(.milliseconds(1_000))
-    responsiveness.record(pid: pid, result: .cannotComplete, elapsed: timeout)
     #expect(!responsiveness.isNotAnswering(pid))
     #expect(changes.all.isEmpty)
 }
@@ -122,4 +121,21 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(WindowSystem.batchedStatus(status: .success, values: [timedOut!, timedOut!], count: 2) == .cannotComplete)
     #expect(WindowSystem.batchedStatus(status: .success, values: [timedOut!, fine], count: 2) == .success)
     #expect(WindowSystem.batchedStatus(status: .cannotComplete, values: nil, count: 2) == .cannotComplete)
+}
+
+/// Frozen 400 ms, answering 400 ms: one answering stretch is too short to forgive the
+/// timeouts, so the app is marked instead of costing every switch a stall.
+@Test func anAppThatFreezesAndAnswersInTurnIsMarked() {
+    let clock = TestClock()
+    let (responsiveness, changes) = tracker(clock: clock)
+    for _ in 0..<4 {
+        responsiveness.record(pid: pid, result: .cannotComplete, elapsed: timeout)
+        clock.advance(.milliseconds(400))
+        responsiveness.record(pid: pid, result: .success, elapsed: .milliseconds(2))
+        clock.advance(.milliseconds(300))
+        responsiveness.record(pid: pid, result: .success, elapsed: .milliseconds(2))
+        clock.advance(.milliseconds(100))
+    }
+    #expect(responsiveness.isNotAnswering(pid))
+    #expect(changes.all == [.notAnswering])
 }

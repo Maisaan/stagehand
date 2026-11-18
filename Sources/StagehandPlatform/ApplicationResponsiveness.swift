@@ -4,10 +4,9 @@ import os
 
 /// Remembers which apps stopped answering Accessibility, so the main thread stops
 /// paying the messaging timeout on every call to them. An app is marked after
-/// repeated timeouts over `silenceToMark`, longer than a busy app's activation; a
-/// background probe keeps asking it, and it is unmarked only after answering
-/// `answersToUnmark` times over `spanToUnmark`, because a beach-balling app answers
-/// between spins (Terminal, 2026-11-18).
+/// repeated timeouts over `silenceToMark`, longer than a busy app's activation. A
+/// beach-balling app answers between spins (Terminal, 2026-11-18), so a single answer
+/// neither clears its timeouts nor unmarks it; answers must last a while.
 public final class ApplicationResponsiveness: @unchecked Sendable {
     public enum Change: String, Sendable {
         case notAnswering = "application_not_answering"
@@ -21,6 +20,10 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         var silenceToMark: Duration = .milliseconds(1_500)
         var answersToUnmark = 3
         var spanToUnmark: Duration = .seconds(1)
+        /// Answers that clear timeouts before an app is marked. Longer than one
+        /// answering stretch of an app that freezes and answers in turn.
+        var answersToForgive = 2
+        var spanToForgive: Duration = .milliseconds(500)
         var probeInterval: Duration = .milliseconds(300)
         /// A `.cannotComplete` returned sooner did not wait for the app.
         var timedOutAfter: Duration = .milliseconds(80)
@@ -110,9 +113,13 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
                     state = State(probing: state.probing)
                     change = .answeringAgain
                 }
-            } else {
-                state.timeouts = 0
-                state.firstTimeout = nil
+            } else if state.timeouts > 0 {
+                state.answers += 1
+                let first = state.firstAnswer ?? instant
+                state.firstAnswer = first
+                if state.answers >= thresholds.answersToForgive, first.duration(to: instant) >= thresholds.spanToForgive {
+                    state = State(probing: state.probing)
+                }
             }
             let startProbe = !state.probing && (state.marked || state.timeouts > 0)
             if startProbe { state.probing = true }

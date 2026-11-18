@@ -82,7 +82,7 @@ extension StagehandModel {
 
         // The model's own watchdog runs only in the normal app, not in a diagnostic run.
         let stalls = StallCollector()
-        let watchdog = MainThreadWatchdog { waited, _, _ in stalls.add(waited) }
+        let watchdog = MainThreadWatchdog { waited, activity, _ in stalls.add(waited, activity: activity) }
         watchdog.setEnabled(true)
         defer { watchdog.setEnabled(false) }
         func mark() -> (String, ContinuousClock.Instant) { (Self.acceptanceTimestamp(), .now) }
@@ -90,6 +90,7 @@ extension StagehandModel {
             var events = hangLogEvents(since: mark.0)
             if focusRejectionExpected { events.problems.removeAll { $0.hasSuffix("focus rejected") } }
             events.stalls = stalls.since(mark.1)
+            events.longestStallActivity = stalls.longestActivity(since: mark.1)
             return events
         }
         let hungIDs: Set<String> = [neighborID, parkedID]
@@ -330,6 +331,15 @@ extension StagehandModel {
             navigate(.moveToSpace(index: 0, follow: true))
             await waitUntilIdle()
         }
+        // Moving a window into a space puts it next to that space's focused window.
+        await hangFocus(parkedID)
+        for _ in 0..<8 {
+            let order = state.currentSpace.windowIDs
+            guard state.focusedWindowID == parkedID, let a = order.firstIndex(of: neighborID),
+                  let b = order.firstIndex(of: parkedID), abs(a - b) > 1 else { break }
+            navigate(b < a ? .reorderNext : .reorderPrevious)
+            await waitUntilIdle()
+        }
         await hangFocus(neighborID)
         let order = state.currentSpace.windowIDs
         guard state.focusedWindowID == neighborID, let a = order.firstIndex(of: neighborID),
@@ -385,17 +395,22 @@ extension StagehandModel {
     }
 
     @MainActor final class StallCollector {
-        private var stalls: [(at: ContinuousClock.Instant, milliseconds: Int)] = []
-        func add(_ milliseconds: Int) { stalls.append((.now, milliseconds)) }
+        private var stalls: [(at: ContinuousClock.Instant, milliseconds: Int, activity: String)] = []
+        func add(_ milliseconds: Int, activity: String) { stalls.append((.now, milliseconds, activity)) }
         func since(_ instant: ContinuousClock.Instant) -> [Int] { stalls.filter { $0.at >= instant }.map(\.milliseconds) }
+        func longestActivity(since instant: ContinuousClock.Instant) -> String? {
+            stalls.filter { $0.at >= instant }.max { $0.milliseconds < $1.milliseconds }?.activity
+        }
     }
 
     struct HangLogEvents {
         var stalls: [Int] = []
+        var longestStallActivity: String?
         var problems: [String] = []
 
         var stallSummary: String {
             "main-thread stalls n=\(stalls.count) max=\(stalls.max() ?? 0) ms total=\(stalls.reduce(0, +)) ms"
+                + (longestStallActivity.map { " (longest: \($0))" } ?? "")
         }
 
         func episodeFailures(_ limit: Int) -> [String] {
