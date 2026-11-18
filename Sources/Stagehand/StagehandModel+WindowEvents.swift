@@ -103,6 +103,18 @@ extension StagehandModel {
 
     /// Called for every process that ends, including one whose windows already
     /// reported their destruction while it quit.
+    func applicationResponsivenessChanged(pid: pid_t, change: ApplicationResponsiveness.Change, after duration: Duration) {
+        diagnostics.record(change.rawValue, details: [
+            "pid": String(pid),
+            "bundleIdentifier": NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "",
+            "milliseconds": String(duration.wholeMilliseconds),
+            "running": String(isRunning)
+        ])
+        if change == .answeringAgain, !isRunning, windowSystem.hasPendingRecovery {
+            retryRecovery(trigger: "application_answering")
+        }
+    }
+
     func applicationTerminated(pid: Int32) {
         guard isRunning, !isSuspended else { return }
         if windows.contains(where: { $0.pid == pid }) {

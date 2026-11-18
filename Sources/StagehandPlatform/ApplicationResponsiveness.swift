@@ -1,0 +1,161 @@
+import ApplicationServices
+import Foundation
+import os
+
+/// Remembers which apps stopped answering Accessibility, so the main thread stops
+/// paying the messaging timeout on every call to them. An app is marked after
+/// repeated timeouts over `silenceToMark`, longer than a busy app's activation; a
+/// background probe keeps asking it, and it is unmarked only after answering
+/// `answersToUnmark` times over `spanToUnmark`, because a beach-balling app answers
+/// between spins (Terminal, 2026-11-18).
+public final class ApplicationResponsiveness: @unchecked Sendable {
+    public enum Change: String, Sendable {
+        case notAnswering = "application_not_answering"
+        case answeringAgain = "application_answering_again"
+    }
+
+    public enum Access: Sendable { case read, write }
+
+    struct Thresholds: Sendable {
+        var timeoutsToMark = 3
+        var silenceToMark: Duration = .milliseconds(1_500)
+        var answersToUnmark = 3
+        var spanToUnmark: Duration = .seconds(1)
+        var probeInterval: Duration = .milliseconds(300)
+        /// A `.cannotComplete` returned sooner did not wait for the app.
+        var timedOutAfter: Duration = .milliseconds(80)
+    }
+
+    private struct State {
+        var timeouts = 0
+        var firstTimeout: ContinuousClock.Instant?
+        var marked = false
+        var markedAt: ContinuousClock.Instant?
+        var answers = 0
+        var firstAnswer: ContinuousClock.Instant?
+        var probing = false
+    }
+
+    /// Called off the main thread, outside the lock.
+    public var onChange: (@Sendable (pid_t, Change, Duration) -> Void)?
+
+    private let thresholds: Thresholds
+    private let now: @Sendable () -> ContinuousClock.Instant
+    private let isMainThread: @Sendable () -> Bool
+    private let probesInBackground: Bool
+    private let states = OSAllocatedUnfairLock(initialState: [pid_t: State]())
+
+    public convenience init() {
+        self.init(thresholds: Thresholds(), now: { .now }, isMainThread: { Thread.isMainThread },
+                  probesInBackground: true)
+    }
+
+    init(thresholds: Thresholds, now: @escaping @Sendable () -> ContinuousClock.Instant,
+         isMainThread: @escaping @Sendable () -> Bool, probesInBackground: Bool) {
+        self.thresholds = thresholds
+        self.now = now
+        self.isMainThread = isMainThread
+        self.probesInBackground = probesInBackground
+    }
+
+    public func isNotAnswering(_ pid: pid_t) -> Bool {
+        states.withLock { $0[pid]?.marked == true }
+    }
+
+    /// Makes an Accessibility call to `pid` and learns from how it ended. To a marked
+    /// app, main-thread calls and all writes are not sent: they would wait the full
+    /// timeout, and a write would queue in the app and land whenever it wakes.
+    /// Background reads still go out and act as probes.
+    @discardableResult
+    public func call(pid: pid_t, _ access: Access, _ body: () -> AXError) -> AXError {
+        guard pid > 0 else { return body() }
+        if isNotAnswering(pid), access == .write || isMainThread() { return .cannotComplete }
+        let began = now()
+        let result = body()
+        record(pid: pid, result: result, elapsed: began.duration(to: now()))
+        return result
+    }
+
+    public func forget(_ pid: pid_t) {
+        _ = states.withLock { $0.removeValue(forKey: pid) }
+    }
+
+    func record(pid: pid_t, result: AXError, elapsed: Duration) {
+        let timedOut = result == .cannotComplete && elapsed >= thresholds.timedOutAfter
+        guard timedOut || Self.answered(result) else { return }
+        let instant = now()
+        let (change, startProbe, markedFor): (Change?, Bool, Duration) = states.withLock { states in
+            var state = states[pid] ?? State()
+            var change: Change?
+            var markedFor = Duration.zero
+            if timedOut {
+                state.answers = 0
+                state.firstAnswer = nil
+                state.timeouts += 1
+                let first = state.firstTimeout ?? instant
+                state.firstTimeout = first
+                if !state.marked, state.timeouts >= thresholds.timeoutsToMark,
+                   first.duration(to: instant) >= thresholds.silenceToMark {
+                    state.marked = true
+                    state.markedAt = instant
+                    change = .notAnswering
+                    markedFor = first.duration(to: instant)
+                }
+            } else if state.marked {
+                state.answers += 1
+                let first = state.firstAnswer ?? instant
+                state.firstAnswer = first
+                if state.answers >= thresholds.answersToUnmark, first.duration(to: instant) >= thresholds.spanToUnmark {
+                    markedFor = state.markedAt.map { $0.duration(to: instant) } ?? .zero
+                    state = State(probing: state.probing)
+                    change = .answeringAgain
+                }
+            } else {
+                state.timeouts = 0
+                state.firstTimeout = nil
+            }
+            let startProbe = !state.probing && (state.marked || state.timeouts > 0)
+            if startProbe { state.probing = true }
+            states[pid] = state
+            return (change, startProbe, markedFor)
+        }
+        if let change { onChange?(pid, change, markedFor) }
+        if startProbe, probesInBackground { probe(pid: pid) }
+    }
+
+    /// Answers that needed the app: anything but a timeout or a refusal made locally.
+    static func answered(_ result: AXError) -> Bool {
+        switch result {
+        case .success, .noValue, .attributeUnsupported, .actionUnsupported,
+             .parameterizedAttributeUnsupported, .invalidUIElement: true
+        default: false
+        }
+    }
+
+    private func probe(pid: pid_t) {
+        let interval = thresholds.probeInterval
+        Task.detached(priority: .utility) { [weak self] in
+            let app = AXUIElementCreateApplication(pid)
+            while true {
+                try? await Task.sleep(for: interval)
+                guard let self else { return }
+                guard kill(pid, 0) == 0 || errno == EPERM else {
+                    self.forget(pid)
+                    return
+                }
+                let began = self.now()
+                var value: CFTypeRef?
+                let result = AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &value)
+                self.record(pid: pid, result: result, elapsed: began.duration(to: self.now()))
+                let done = self.states.withLock { states -> Bool in
+                    guard var state = states[pid] else { return true }
+                    guard !state.marked, state.timeouts == 0 else { return false }
+                    state.probing = false
+                    states[pid] = state
+                    return true
+                }
+                if done { return }
+            }
+        }
+    }
+}

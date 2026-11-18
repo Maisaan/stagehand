@@ -125,6 +125,7 @@ public final class WindowSystem {
     public var onNativeDesktopChange: (() -> Void)?
     public var onScreenParametersChange: (() -> Void)?
     public var onAccessoryActivation: ((pid_t) -> Void)?
+    public var onApplicationResponsivenessChange: ((pid_t, ApplicationResponsiveness.Change, Duration) -> Void)?
     public var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
     public var focusDiagnosticsEnabled = false
     /// Restricts management to these apps, excluding Stagehand's own windows. The
@@ -238,8 +239,10 @@ public final class WindowSystem {
     private var windows: [String: TrackedWindow] = [:]
     private var ownedWindows: [OwnedWindow] = []
     private var observers: [pid_t: AXObserver] = [:]
-    private let enhancedUserInterface = EnhancedUserInterfaceSuspension()
-    private lazy var motionWriter = MotionPositionWriter(enhancedUserInterface: enhancedUserInterface)
+    nonisolated let responsiveness: ApplicationResponsiveness
+    private let enhancedUserInterface: EnhancedUserInterfaceSuspension
+    private lazy var motionWriter = MotionPositionWriter(enhancedUserInterface: enhancedUserInterface,
+                                                         responsiveness: responsiveness)
     private var focusReportInFlight = false
     private var focusReportPending = false
     /// Answers whether an observed focus change would be used now. Reads nobody
@@ -289,8 +292,19 @@ public final class WindowSystem {
     public var hasPendingRecovery: Bool { !pendingRecoveryWindowIDs.isEmpty }
 
     public init() {
+        let responsiveness = ApplicationResponsiveness()
+        self.responsiveness = responsiveness
+        enhancedUserInterface = EnhancedUserInterfaceSuspension(responsiveness: responsiveness)
         interruptedWindowIDs = Set(recoveryJournal.records.keys)
         AXUIElementSetMessagingTimeout(systemElement, WindowTuning.accessibilityMessagingTimeoutSeconds)
+        responsiveness.onChange = { [weak self] pid, change, duration in
+            Task { @MainActor in
+                guard let self else { return }
+                let app = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "?"
+                logger.notice("Responsiveness pid=\(pid, privacy: .public) app=\(app, privacy: .public) \(change.rawValue, privacy: .public) after=\(duration.wholeMilliseconds, privacy: .public)ms")
+                self.onApplicationResponsivenessChange?(pid, change, duration)
+            }
+        }
         nativeWindows.onChange = { [weak self] in
             guard let self, self.started else { return }
             self.onChange?()
@@ -640,6 +654,7 @@ public final class WindowSystem {
         trackedStateGeneration &+= 1
         motionWriter.forget(pid: pid)
         enhancedUserInterface.forget(pid: pid)
+        responsiveness.forget(pid)
         removeObserver(pid: pid)
         let removedIDs = windows.compactMap { $0.value.record.pid == pid ? $0.key : nil }
         for id in removedIDs {
@@ -801,6 +816,8 @@ public final class WindowSystem {
     }
 
     nonisolated private func readApplication(pid: pid_t, identities: IdentitySnapshot) -> ApplicationRead {
+        // Read like a busy app's list, so its windows keep their places; the probe asks it instead.
+        guard !responsiveness.isNotAnswering(pid) else { return ApplicationRead(windowsStatus: .cannotComplete, candidates: nil) }
         let appElement = AXUIElementCreateApplication(pid)
         let windowList = copyAttribute(appElement, kAXWindowsAttribute)
         guard let elements = windowList.value as? [AXUIElement] else {
@@ -842,7 +859,9 @@ public final class WindowSystem {
                 (metadata.frame.map { $0.width > 1 && $0.height > 1 } ?? false)
             func settable(_ name: String) -> (status: AXError, value: Bool) {
                 var value: DarwinBoolean = false
-                let status = AXUIElementIsAttributeSettable(candidate.element, name as CFString, &value)
+                let status = responsiveness.call(pid: pid, .read) {
+                    AXUIElementIsAttributeSettable(candidate.element, name as CFString, &value)
+                }
                 return (status, value.boolValue)
             }
             let movable = eligible ? settable(kAXPositionAttribute) : nil
@@ -1464,14 +1483,20 @@ public final class WindowSystem {
             failed.insert(id)
         }
         // A busy app answers a later request; a bounded retry covers the common
-        // case without holding pause or quit for long.
-        for delay in WindowTuning.restoreRetryDelaysMilliseconds where retrying && !failed.isEmpty {
+        // case without holding pause or quit for long. An app that is not answering
+        // is left to the recovery watch, which retries once it answers.
+        for delay in WindowTuning.restoreRetryDelaysMilliseconds
+        where retrying && failed.contains(where: { !isNotAnswering(windowID: $0) }) {
             MainThreadActivity.during("restoreAll wait") { Thread.sleep(forTimeInterval: Double(delay) / 1_000) }
             failed = failed.filter { returnToOriginalFrame(windowID: $0) == .failed }
         }
         for id in failed where recoveryJournal.records[id] != nil {
             interruptedWindowIDs.insert(id)
         }
+    }
+
+    private func isNotAnswering(windowID: String) -> Bool {
+        windows[windowID].map { responsiveness.isNotAnswering($0.record.pid) } ?? false
     }
 
     private enum RestoreOutcome {
@@ -1580,7 +1605,9 @@ public final class WindowSystem {
                 var status = AXError.success
                 if !Self.samePosition(origin, frame.origin), let position = AXValueCreate(.cgPoint, &point) {
                     enhancedUserInterface.prepareForFrameWrite(pid: pid)
-                    status = AXUIElementSetAttributeValue(panel, kAXPositionAttribute as CFString, position)
+                    status = responsiveness.call(pid: pid, .write) {
+                        AXUIElementSetAttributeValue(panel, kAXPositionAttribute as CFString, position)
+                    }
                 }
                 if diagnostics {
                     logger.notice("Companion panel pid=\(pid, privacy: .public) level=\(level ?? -1, privacy: .public) from=\(String(describing: frame.origin), privacy: .public) to=\(String(describing: origin), privacy: .public) status=\(status.rawValue, privacy: .public)")
@@ -2397,8 +2424,9 @@ public final class WindowSystem {
 
     nonisolated private func copyAttribute(_ element: AXUIElement, _ name: String) -> (value: CFTypeRef?, error: AXError) {
         var value: CFTypeRef?
-        let error = MainThreadActivity.during("read \(name) pid=\(Self.pid(of: element))") {
-            AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        let pid = Self.pid(of: element)
+        let error = MainThreadActivity.during("read \(name) pid=\(pid)") {
+            responsiveness.call(pid: pid, .read) { AXUIElementCopyAttributeValue(element, name as CFString, &value) }
         }
         return (error == .success ? value : nil, error)
     }
@@ -2653,12 +2681,24 @@ public final class WindowSystem {
     /// so callers never multiply the wait with individual reads.
     nonisolated private func copyAttributes(_ element: AXUIElement, _ names: [String]) -> [(value: CFTypeRef?, error: AXError)]? {
         var raw: CFArray?
-        let status = MainThreadActivity.during("read \(names.joined(separator: ",")) pid=\(Self.pid(of: element))") {
-            AXUIElementCopyMultipleAttributeValues(
-                element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &raw
-            )
+        var status = AXError.cannotComplete
+        let pid = Self.pid(of: element)
+        _ = MainThreadActivity.during("read \(names.joined(separator: ",")) pid=\(pid)") {
+            responsiveness.call(pid: pid, .read) {
+                status = AXUIElementCopyMultipleAttributeValues(
+                    element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &raw
+                )
+                return Self.batchedStatus(status: status, values: raw as? [AnyObject], count: names.count)
+            }
         }
         return Self.batchedAttributes(status: status, values: raw as? [AnyObject], count: names.count)
+    }
+
+    /// A busy app answers a batch with a timeout per attribute inside a successful reply.
+    nonisolated static func batchedStatus(status: AXError, values: [AnyObject]?, count: Int) -> AXError {
+        guard status == .success, let attributes = batchedAttributes(status: status, values: values, count: count),
+              !attributes.isEmpty, attributes.allSatisfy({ $0.error == .cannotComplete }) else { return status }
+        return .cannotComplete
     }
 
     nonisolated static func batchedAttributes(status: AXError, values: [AnyObject]?,
@@ -2734,7 +2774,9 @@ public final class WindowSystem {
         let pid = Self.pid(of: element)
         return MainThreadActivity.during("write position pid=\(pid)") {
             enhancedUserInterface.prepareForFrameWrite(pid: pid)
-            return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+            return responsiveness.call(pid: pid, .write) {
+                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+            }
         } == .success
     }
 
@@ -2947,7 +2989,9 @@ public final class WindowSystem {
             let pid = Self.pid(of: element)
             return MainThreadActivity.during("write size pid=\(pid)") {
                 self.enhancedUserInterface.prepareForFrameWrite(pid: pid)
-                return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
+                return self.responsiveness.call(pid: pid, .write) {
+                    AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
+                }
             } == .success
         }, setPosition: { self.writePosition(element, position: $0) })
     }

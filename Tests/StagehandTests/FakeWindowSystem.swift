@@ -31,6 +31,7 @@ final class FakeWindowSystem: WindowManaging {
     var onNativeDesktopChange: (() -> Void)?
     var onScreenParametersChange: (() -> Void)?
     var onAccessoryActivation: ((pid_t) -> Void)?
+    var onApplicationResponsivenessChange: ((pid_t, ApplicationResponsiveness.Change, Duration) -> Void)?
     var companionPanelRequests: [(pid: pid_t, anchor: CGRect, bounds: CGRect)] = []
     func centerCompanionPanel(pid: pid_t, over anchor: CGRect, within bounds: CGRect) {
         companionPanelRequests.append((pid, anchor, bounds))

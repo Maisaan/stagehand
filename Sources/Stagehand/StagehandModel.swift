@@ -530,6 +530,9 @@ final class StagehandModel: ObservableObject {
         windowSystem.onWindowDeminiaturized = { [weak self] id in
             self?.windowDeminiaturized(windowID: id)
         }
+        windowSystem.onApplicationResponsivenessChange = { [weak self] pid, change, duration in
+            self?.applicationResponsivenessChanged(pid: pid, change: change, after: duration)
+        }
         windowSystem.onFocusedWindowChange = { [weak self] id in self?.observedFocusChanged(windowID: id) }
         windowSystem.onTitleChange = { [weak self] id, title in self?.windowTitleChanged(windowID: id, title: title) }
         windowSystem.wantsObservedFocus = { [weak self] in

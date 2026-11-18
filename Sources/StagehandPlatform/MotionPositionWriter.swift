@@ -45,6 +45,7 @@ final class MotionPositionWriter: @unchecked Sendable {
     }
 
     private let enhancedUserInterface: EnhancedUserInterfaceSuspension
+    private let responsiveness: ApplicationResponsiveness
     private let lock = NSLock()
     private var pending: [pid_t: [String: Pending]] = [:]
     /// Apps with a drain queued or running.
@@ -62,8 +63,9 @@ final class MotionPositionWriter: @unchecked Sendable {
     private var largestGap: [String: Double] = [:]
     private var enhancedUserInterfacePIDs: Set<pid_t> = []
 
-    init(enhancedUserInterface: EnhancedUserInterfaceSuspension) {
+    init(enhancedUserInterface: EnhancedUserInterfaceSuspension, responsiveness: ApplicationResponsiveness) {
         self.enhancedUserInterface = enhancedUserInterface
+        self.responsiveness = responsiveness
     }
 
     func resetStatistics() {
@@ -108,7 +110,9 @@ final class MotionPositionWriter: @unchecked Sendable {
     /// idle; activation, which also raises, is what keeps an app busy.
     func raise(pid: pid_t, element: AXUIElement) {
         let queue = lock.withLock { queueLocked(pid: pid) }
-        queue.async { _ = AXUIElementPerformAction(element, kAXRaiseAction as CFString) }
+        queue.async { [responsiveness] in
+            responsiveness.call(pid: pid, .write) { AXUIElementPerformAction(element, kAXRaiseAction as CFString) }
+        }
     }
 
     /// Drops queued writes for the app and waits for one already in progress.
@@ -165,7 +169,9 @@ final class MotionPositionWriter: @unchecked Sendable {
                 var position = item.position
                 guard let value = AXValueCreate(.cgPoint, &position) else { continue }
                 let began = ProcessInfo.processInfo.systemUptime
-                let result = AXUIElementSetAttributeValue(item.element, kAXPositionAttribute as CFString, value)
+                let result = responsiveness.call(pid: pid, .write) {
+                    AXUIElementSetAttributeValue(item.element, kAXPositionAttribute as CFString, value)
+                }
                 let finished = ProcessInfo.processInfo.systemUptime
                 lock.withLock {
                     guard item.generation == generation else { return }

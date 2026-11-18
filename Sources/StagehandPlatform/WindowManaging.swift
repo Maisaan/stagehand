@@ -29,6 +29,8 @@ public protocol WindowManaging: AnyObject {
     /// A process without a Dock presence became active, usually to present a
     /// panel on behalf of the focused window.
     var onAccessoryActivation: ((pid_t) -> Void)? { get set }
+    /// Delivered whether or not Stagehand is running.
+    var onApplicationResponsivenessChange: ((pid_t, ApplicationResponsiveness.Change, Duration) -> Void)? { get set }
 
     var isAccessibilityTrusted: Bool { get }
     var focusDiagnosticsEnabled: Bool { get set }

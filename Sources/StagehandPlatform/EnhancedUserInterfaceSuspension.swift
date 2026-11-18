@@ -16,12 +16,14 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
     private static let attributeName = "AXEnhancedUserInterface"
 
     private let quietPeriod: TimeInterval
+    private let responsiveness: ApplicationResponsiveness
     private let lock = NSLock()
     private var bursts: [pid_t: Burst] = [:]
     private let restoreQueue = DispatchQueue(label: "app.stagehand.enhanced-user-interface", qos: .utility)
 
-    init(quietPeriod: TimeInterval = 1) {
+    init(quietPeriod: TimeInterval = 1, responsiveness: ApplicationResponsiveness) {
         self.quietPeriod = quietPeriod
+        self.responsiveness = responsiveness
     }
 
     /// Call before writing a frame to one of the app's windows. The first write
@@ -35,18 +37,24 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
             return bursts[pid]
         }
         if let existing { return existing.suspended }
+        // The frame write that follows is not sent either.
+        guard !responsiveness.isNotAnswering(pid) else { return false }
         lock.withLock { bursts[pid] = Burst(suspended: false, lastWrite: now) }
         let app = AXUIElementCreateApplication(pid)
         var value: CFTypeRef?
-        let enabled = AXUIElementCopyAttributeValue(app, Self.attributeName as CFString, &value) == .success
-            && (value as? Bool) == true
-        let suspended = enabled && AXUIElementSetAttributeValue(app, Self.attributeName as CFString, kCFBooleanFalse) == .success
+        let enabled = responsiveness.call(pid: pid, .read) {
+            AXUIElementCopyAttributeValue(app, Self.attributeName as CFString, &value)
+        } == .success && (value as? Bool) == true
+        let suspended = enabled && responsiveness.call(pid: pid, .write) {
+            AXUIElementSetAttributeValue(app, Self.attributeName as CFString, kCFBooleanFalse)
+        } == .success
         lock.withLock { bursts[pid]?.suspended = suspended }
         scheduleRestore(pid: pid, after: quietPeriod)
         return suspended
     }
 
-    /// Turns the attribute back on for every app now; for Stop and quit.
+    /// Turns the attribute back on for every app now; for Stop and quit. An app that
+    /// is not answering keeps its obligation and is turned back on once it answers.
     func restoreAll() {
         let pids: [pid_t] = lock.withLock {
             let suspended = bursts.filter(\.value.suspended).map(\.key)
@@ -80,6 +88,15 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
     }
 
     private func setEnabled(pid: pid_t) {
-        _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), Self.attributeName as CFString, kCFBooleanTrue)
+        guard !responsiveness.isNotAnswering(pid) else {
+            lock.withLock {
+                bursts[pid] = Burst(suspended: true, lastWrite: ProcessInfo.processInfo.systemUptime)
+            }
+            scheduleRestore(pid: pid, after: quietPeriod)
+            return
+        }
+        responsiveness.call(pid: pid, .write) {
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), Self.attributeName as CFString, kCFBooleanTrue)
+        }
     }
 }
