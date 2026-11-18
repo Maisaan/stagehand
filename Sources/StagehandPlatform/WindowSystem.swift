@@ -442,16 +442,20 @@ public final class WindowSystem {
     nonisolated static var windowIdentityAvailable: Bool { AccessibilityWindowNumber.function != nil }
 
     /// `targetPlacement` is asked only when the window is missing from the list. A window
-    /// WindowServer cannot place, or places on the current Space, stays `.absent`.
+    /// WindowServer cannot place, or places on the current Space, stays `.absent` unless an
+    /// element's number was unreadable: that element may be the window. Only WindowServer
+    /// knowing no such window (`.nowhere`) still establishes absence then.
     nonisolated static func recoveryMatch(_ elements: [AXUIElement], numbers: [CGWindowID?],
                                           target: CGWindowID, identityAvailable: Bool,
                                           targetPlacement: () -> NativeSpaces.Placement = { .unknown }) -> RecoverySearch {
         guard identityAvailable else { return .unavailable }
         guard let index = numbers.firstIndex(where: { $0 == target }) else {
+            let everyIdentityRead = !numbers.contains(nil)
             switch targetPlacement() {
             case .fullScreen: return .fullScreen
             case .otherSpace: return .onOtherSpace
-            case .currentSpace, .nowhere, .unknown: return .absent
+            case .nowhere: return .absent
+            case .currentSpace, .unknown: return everyIdentityRead ? .absent : .unavailable
             }
         }
         return .found(elements[index])

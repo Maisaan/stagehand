@@ -179,6 +179,22 @@ import Testing
     }
 }
 
+/// A flapping app can answer its window list and time out on one window's number.
+/// Two such passes read the parked window as closed and deleted its only record.
+@Test func anUnreadableWindowNumberKeepsTheRecordUnlessWindowServerKnowsNoSuchWindow() {
+    let elements = [AXUIElementCreateApplication(1), AXUIElementCreateApplication(2)]
+    func search(_ placement: NativeSpaces.Placement) -> WindowSystem.RecoverySearch {
+        WindowSystem.recoveryMatch(elements, numbers: [5, nil], target: 9, identityAvailable: true,
+                                   targetPlacement: { placement })
+    }
+    for placement in [NativeSpaces.Placement.currentSpace, .unknown] {
+        if case .unavailable = search(placement) {} else { Issue.record("\(placement) must keep the record") }
+    }
+    if case .absent = search(.nowhere) {} else { Issue.record("WindowServer knows no such window") }
+    if case .fullScreen = search(.fullScreen) {} else { Issue.record("Full screen") }
+    if case .onOtherSpace = search(.otherSpace) {} else { Issue.record("On another Space") }
+}
+
 /// Accessibility lists only the current Space's windows, so a window in native full
 /// screen, or on a Desktop the user is not on, is missing from its app's list. It read as
 /// "maybe published late": a full-screen window blocked every Start until its app quit
