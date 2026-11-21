@@ -151,6 +151,20 @@ struct ModelScenarioTests {
         #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
     }
 
+    /// An app's observer registration or focus change right after its new window used to
+    /// restart the 100 ms debounce and delay the window's scan (2026-11-21 09:45:20 local).
+    @Test func aChangeRightAfterAWindowIsCreatedDoesNotDelayItsScan() async throws {
+        let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        _ = harness.windows.addWindow("new", pid: 300, frame: CGRect(x: 80, y: 60, width: 700, height: 500))
+        harness.windows.onWindowCreated?()
+        harness.windows.onChange?()
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
+    }
+
     /// Holding a file and switching windows to drop it: the held button was taken for a
     /// title-bar drag, so the slide stopped on its first frame and layout waited for the
     /// drop (2026-10-25T12:30:37Z, 2026-10-26T03:29:45Z). A title-bar drag still stops it.

@@ -28,11 +28,18 @@ extension StagehandModel {
             refreshRescanRequested = true
             return
         }
+        // A scan due at once already covers a later change; restarting the debounce
+        // delayed a new window's scan 100 ms (observer registration, 2026-11-21 09:45:20 local).
+        if !immediately, refreshImmediateGeneration == refreshGeneration, refreshTask?.isCancelled == false {
+            return
+        }
         refreshTask?.cancel()
         refreshGeneration &+= 1
         let generation = refreshGeneration
         refreshRescanRequested = false
+        refreshImmediateGeneration = immediately ? generation : nil
         refreshTask = Task { [weak self] in
+            defer { self?.endImmediateRefreshWait(generation) }
             var attempts = 0
             var staleScans = 0
             var delay: Duration = immediately ? .zero : .milliseconds(100)
@@ -65,6 +72,7 @@ extension StagehandModel {
                     return
                 }
                 let current: [WindowRecord]
+                self.endImmediateRefreshWait(generation)
                 self.refreshScanningGeneration = generation
                 defer { if self.refreshScanningGeneration == generation { self.refreshScanningGeneration = nil } }
                 if staleScans >= self.refreshStaleScanFallback {
@@ -99,6 +107,10 @@ extension StagehandModel {
                 delay = .zero
             }
         }
+    }
+
+    private func endImmediateRefreshWait(_ generation: Int) {
+        if refreshImmediateGeneration == generation { refreshImmediateGeneration = nil }
     }
 
     func applicationResponsivenessChanged(pid: pid_t, change: ApplicationResponsiveness.Change, after duration: Duration) {

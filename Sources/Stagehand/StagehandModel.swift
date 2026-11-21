@@ -205,6 +205,8 @@ final class StagehandModel: ObservableObject {
     var refreshGeneration = 0
     var refreshScanningGeneration: Int?
     var refreshRescanRequested = false
+    /// The refresh task that was asked to scan at once and has not started reading yet.
+    var refreshImmediateGeneration: Int?
     /// Refresh attempts (busy waits and stale scans together) before the loop
     /// gives up and logs refresh_starved.
     var refreshRetryLimit = 60
