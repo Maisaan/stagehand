@@ -997,24 +997,43 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return true
     }
 
-    /// How many tiles the active ribbon's focus moved since `previous`; nil when
-    /// focus changed space or stayed on the same tile.
-    public func ribbonStep(since previous: WorkspaceState) -> Int? {
+    /// A focus step left (`direction` < 0) or right. With `visibleTiles`, keys at
+    /// the ribbon's end cross displays as `focusWindowCrossingDisplays` does. With
+    /// `linked`, every other space on any display takes the active ribbon's tile
+    /// step, each stopping at its own end, and still steps when the active ribbon
+    /// cannot. True when any space's focus moved.
+    @discardableResult
+    public mutating func stepRibbon(by direction: Int, linked: Bool,
+                                    crossingDisplays visibleTiles: ((Int) -> ClosedRange<Int>?)? = nil) -> Bool {
+        guard direction != 0 else { return false }
+        let before = self
+        if apply(direction > 0 ? .focusNext : .focusPrevious) {
+            if linked, let step = ribbonStep(since: before) { stepOtherRibbons(by: step) }
+            return true
+        }
+        if let visibleTiles, focusWindowCrossingDisplays(by: direction, visibleTiles: visibleTiles) { return true }
+        return linked && stepOtherRibbons(by: direction.signum())
+    }
+
+    /// Nil when focus changed space or stayed on the same tile.
+    private func ribbonStep(since previous: WorkspaceState) -> Int? {
         guard previous.activeSpaceIndex == activeSpaceIndex,
               let before = previous.currentSpace.focusedTileIndex,
               let after = currentSpace.focusedTileIndex, after != before else { return nil }
         return after - before
     }
 
-    /// Linked ribbons: every space but the active one, on any display, moves its
-    /// focus `steps` tiles too, each stopping at its own end.
-    public mutating func stepOtherRibbons(by steps: Int) {
+    @discardableResult
+    private mutating func stepOtherRibbons(by steps: Int) -> Bool {
+        var moved = false
         for index in spaces.indices where index != activeSpaceIndex {
             guard let current = spaces[index].focusedTileIndex else { continue }
             let target = min(max(current + steps, 0), spaces[index].tiles.count - 1)
             guard target != current else { continue }
             spaces[index].setFocus(windowID: spaces[index].tiles[target].activeWindowID)
+            moved = true
         }
+        return moved
     }
 
     /// ⌃⌥←/→ from the keyboard: the ribbon step, and at the ribbon's end, the

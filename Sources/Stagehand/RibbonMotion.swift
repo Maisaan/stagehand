@@ -264,27 +264,34 @@ final class RibbonMotion {
 
     static func horizontalCompletionAction(state: WorkspaceState, from: [String: CGRect], availableFrame: CGRect,
                                            gap: CGFloat, paneGap: CGFloat = 8, displacement: Double,
-                                           velocity: Double,
+                                           velocity: Double, linkedRibbons: Bool = false,
                                            configuration: RibbonAnimationConfiguration = .default) -> NavigationAction? {
-        guard displacement.isFinite, velocity.isFinite,
-              let transition = horizontalTransition(state: state, from: from, availableFrame: availableFrame,
-                                                    gap: gap, paneGap: paneGap,
-                                                    displacement: displacement) else { return nil }
-        let progress = transitionProgress(displacement: displacement, distance: transition.distance,
+        guard displacement.isFinite, velocity.isFinite, displacement != 0 else { return nil }
+        let action: NavigationAction = displacement < 0 ? .focusNext : .focusPrevious
+        let distance: CGFloat
+        if let transition = horizontalTransition(state: state, from: from, availableFrame: availableFrame,
+                                                 gap: gap, paneGap: paneGap, displacement: displacement) {
+            distance = transition.distance
+        } else {
+            // At the active ribbon's end, linked ribbons elsewhere may still step.
+            var destination = state
+            guard linkedRibbons, destination.stepRibbon(by: displacement < 0 ? 1 : -1, linked: true) else { return nil }
+            distance = 0
+        }
+        let progress = transitionProgress(displacement: displacement, distance: distance,
                                           availableWidth: availableFrame.width,
                                           tracking: configuration.tracking)
         let flick = abs(displacement) >= configuration.flickDistance
             && abs(velocity) >= configuration.flickVelocity
             && displacement * velocity > 0
-        return progress >= configuration.commitProgress || flick ? transition.action : nil
+        return progress >= configuration.commitProgress || flick ? action : nil
     }
 
     private static func horizontalTransition(state: WorkspaceState, from: [String: CGRect],
                                              availableFrame: CGRect, gap: CGFloat, paneGap: CGFloat,
-                                             displacement: Double) -> (action: NavigationAction, frames: [String: CGRect], distance: CGFloat)? {
-        let action: NavigationAction = displacement < 0 ? .focusNext : .focusPrevious
+                                             displacement: Double) -> (frames: [String: CGRect], distance: CGFloat)? {
         var destination = state
-        guard destination.apply(action) else { return nil }
+        guard destination.apply(displacement < 0 ? .focusNext : .focusPrevious) else { return nil }
         var observedWidths: [String: CGFloat] = [:]
         var observedHeights: [String: CGFloat] = [:]
         observedWidths.reserveCapacity(from.count)
@@ -310,7 +317,7 @@ final class RibbonMotion {
                 distance = max(distance, abs(placement.frame.minX - start.minX))
             }
         }
-        return (action, frames, distance)
+        return (frames, distance)
     }
 
     private static func transitionProgress(displacement: Double, distance: CGFloat,

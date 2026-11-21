@@ -170,14 +170,9 @@ extension StagehandModel {
         case .action(let action) where action == .shrinkHeight || action == .growHeight:
             return adjustFocusedWindowHeight(growing: action == .growHeight) ? .applied : .unchanged
         case .action(let action) where action == .focusNext || action == .focusPrevious:
-            let before = state
-            let stepped = crossingDisplays
-                ? state.focusWindowCrossingDisplays(by: action == .focusNext ? 1 : -1,
-                                                    visibleTiles: visibleTileRange(ofSpace:))
-                : state.apply(action, widthPresets: widthPresets)
-            guard stepped else { return .unchanged }
-            if linkedRibbons, let step = state.ribbonStep(since: before) { state.stepOtherRibbons(by: step) }
-            return .applied
+            let visibleTiles: ((Int) -> ClosedRange<Int>?)? = crossingDisplays ? { self.visibleTileRange(ofSpace: $0) } : nil
+            return state.stepRibbon(by: action == .focusNext ? 1 : -1, linked: linkedRibbons,
+                                    crossingDisplays: visibleTiles) ? .applied : .unchanged
         case .action(let action):
             let sourceSpaceIndex = state.activeSpaceIndex
             guard state.apply(action, widthPresets: widthPresets) else { return .unchanged }

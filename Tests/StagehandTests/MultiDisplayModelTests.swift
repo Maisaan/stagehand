@@ -121,6 +121,16 @@ struct MultiDisplayModelTests {
         #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a2", "c"])
         #expect(harness.model.state.activeSpaceIndex == 0)
         #expect(harness.windows.focusedWindowID() == "a2")
+
+        harness.model.linkedRibbons = false
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a", "c"])
+        harness.model.linkedRibbons = true
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a", "b"])
+        #expect(harness.windows.focusedWindowID() == "a")
         #expect(harness.events("automatic_pause").isEmpty)
     }
 

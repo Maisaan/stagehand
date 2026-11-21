@@ -66,6 +66,9 @@ enum TileChangeOutcome: Equatable {
 extension StagehandModel {
     func wouldChangeState(_ action: NavigationAction) -> Bool {
         var destination = state
+        if action == .focusNext || action == .focusPrevious {
+            return destination.stepRibbon(by: action == .focusNext ? 1 : -1, linked: linkedRibbons)
+        }
         if destination.apply(action) { return true }
         guard let pastEdge = TileChange(action)?.actionPastTileEdge else { return false }
         return destination.apply(pastEdge)

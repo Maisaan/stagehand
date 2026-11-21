@@ -124,6 +124,7 @@ extension StagehandModel {
                 paneGap: paneGap,
                 displacement: displacement,
                 velocity: velocity,
+                linkedRibbons: linkedRibbons,
                 configuration: ribbonAnimationConfiguration
             )
         } else {

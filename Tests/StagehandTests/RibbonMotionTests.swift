@@ -122,6 +122,25 @@ private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplaySh
     ) == .focusNext)
 }
 
+@MainActor @Test func aSwipePastTheRibbonsEndCommitsOnlyWhenLinkedRibbonsCanStep() {
+    let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
+    let state = WorkspaceState(spaces: [
+        SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a"),
+        SpaceState(windowIDs: ["c", "d"], focusedWindowID: "d")
+    ])
+    let base = Dictionary(uniqueKeysWithValues: WindowLayout.placements(for: state, availableFrame: viewport)
+        .map { ($0.windowID, $0.frame) })
+    func action(displacement: Double, linked: Bool) -> NavigationAction? {
+        RibbonMotion.horizontalCompletionAction(state: state, from: base, availableFrame: viewport, gap: 8,
+                                                displacement: displacement, velocity: 0, linkedRibbons: linked)
+    }
+    #expect(action(displacement: 0.25, linked: false) == nil)
+    #expect(action(displacement: 0.25, linked: true) == .focusPrevious)
+    #expect(action(displacement: 0.01, linked: true) == nil)
+    #expect(RibbonMotion.dragFrames(state: state, from: base, availableFrame: viewport, gap: 8,
+                                    displacement: 0.25)["a"]?.minX ?? 0 > base["a"]?.minX ?? 0)
+}
+
 @MainActor @Test func interpolationMovesPositionWithoutInventingGeometry() throws {
     let from = ["a": CGRect(x: 500, y: 10, width: 800, height: 500)]
     let to = ["a": CGRect(x: 0, y: 40, width: 900, height: 700)]
