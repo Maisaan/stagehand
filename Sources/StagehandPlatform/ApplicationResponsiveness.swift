@@ -52,6 +52,7 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         var timedOut: Set<pid_t> = []
     }
     private let layoutScope = OSAllocatedUnfairLock(initialState: LayoutScope())
+    private let afterMainThreadTurn: @Sendable (@escaping @Sendable () -> Void) -> Void
 
     public convenience init() {
         self.init(thresholds: Thresholds(), now: { .now }, isMainThread: { Thread.isMainThread },
@@ -59,11 +60,15 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
     }
 
     init(thresholds: Thresholds, now: @escaping @Sendable () -> ContinuousClock.Instant,
-         isMainThread: @escaping @Sendable () -> Bool, probesInBackground: Bool) {
+         isMainThread: @escaping @Sendable () -> Bool, probesInBackground: Bool,
+         afterMainThreadTurn: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = {
+             DispatchQueue.main.async(execute: $0)
+         }) {
         self.thresholds = thresholds
         self.now = now
         self.isMainThread = isMainThread
         self.probesInBackground = probesInBackground
+        self.afterMainThreadTurn = afterMainThreadTurn
     }
 
     public func isNotAnswering(_ pid: pid_t) -> Bool {
@@ -85,13 +90,21 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         let elapsed = began.duration(to: now())
         record(pid: pid, result: result, elapsed: elapsed)
         if onMain, timedOut(result, after: elapsed) {
-            layoutScope.withLock { if $0.depth > 0 { $0.timedOut.insert(pid) } }
+            let firstInTurn = layoutScope.withLock { scope -> Bool in
+                guard scope.depth > 0 else { return false }
+                defer { scope.timedOut.insert(pid) }
+                return scope.timedOut.isEmpty
+            }
+            if firstInTurn {
+                afterMainThreadTurn { [weak self] in self?.layoutScope.withLock { $0.timedOut.removeAll() } }
+            }
         }
         return result
     }
 
-    /// Inside a layout, an app that timed out on main gets no more main-thread calls until it
-    /// ends: one layout waited out up to 16 timeouts to a not-yet-marked app (2026-11-21).
+    /// Inside a layout, an app that timed out on main gets no more main-thread calls until the
+    /// main thread next yields: one layout waited out up to 16 timeouts in a row (2026-11-21).
+    /// Retries that wait between attempts, such as restoring the focus target, still reach it.
     public func beginLayout() {
         layoutScope.withLock { $0.depth += 1 }
     }

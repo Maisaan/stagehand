@@ -16,9 +16,17 @@ private final class Changes: @unchecked Sendable {
     func append(_ change: ApplicationResponsiveness.Change) { list.withLock { $0.append(change) } }
 }
 
-private func tracker(clock: TestClock, onMain: Bool = true) -> (ApplicationResponsiveness, Changes) {
+/// Work queued for when the main thread next yields, run only when a test says so.
+private final class MainThreadTurns: @unchecked Sendable {
+    private let pending = OSAllocatedUnfairLock(initialState: [@Sendable () -> Void]())
+    func enqueue(_ work: @escaping @Sendable () -> Void) { pending.withLock { $0.append(work) } }
+    func yield() { for work in pending.withLock({ list in defer { list.removeAll() }; return list }) { work() } }
+}
+
+private func tracker(clock: TestClock, onMain: Bool = true,
+                     turns: MainThreadTurns = MainThreadTurns()) -> (ApplicationResponsiveness, Changes) {
     let tracker = ApplicationResponsiveness(thresholds: .init(), now: { clock.now }, isMainThread: { onMain },
-                                            probesInBackground: false)
+                                            probesInBackground: false, afterMainThreadTurn: { turns.enqueue($0) })
     let changes = Changes()
     tracker.onChange = { _, change, _ in changes.append(change) }
     return (tracker, changes)
@@ -144,7 +152,8 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
 /// AXMinimized from it, each waiting out the timeout, before it could be marked.
 @Test func insideALayoutAnAppThatTimedOutIsNotCalledAgainFromMain() {
     let clock = TestClock()
-    let (main, _) = tracker(clock: clock)
+    let turns = MainThreadTurns()
+    let (main, _) = tracker(clock: clock, turns: turns)
     var sent = 0
     let timingOut: () -> AXError = {
         sent += 1
@@ -162,6 +171,27 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(main.call(pid: pid, .read) { sent += 1; return .success } == .success)
     #expect(sent == 3)
     #expect(!main.isNotAnswering(pid))
+    turns.yield()
+}
+
+/// Restoring the focus target retries every 40 ms for 1.5 s while its app is busy; each
+/// retry follows a yield of the main thread, so the scope must not refuse it.
+@Test func insideALayoutAnAppIsCalledAgainOnceTheMainThreadYields() {
+    let clock = TestClock()
+    let turns = MainThreadTurns()
+    let (main, _) = tracker(clock: clock, turns: turns)
+    var sent = 0
+    main.beginLayout()
+    _ = main.call(pid: pid, .write) {
+        sent += 1
+        clock.advance(timeout)
+        return .cannotComplete
+    }
+    #expect(main.call(pid: pid, .write) { sent += 1; return .success } == .cannotComplete)
+    turns.yield()
+    #expect(main.call(pid: pid, .write) { sent += 1; return .success } == .success)
+    #expect(sent == 2)
+    main.endLayout()
 }
 
 @Test func outsideALayoutAndOffTheMainThreadTimedOutAppsAreStillCalled() {

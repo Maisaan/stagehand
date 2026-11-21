@@ -66,7 +66,7 @@ public protocol WindowManaging: AnyObject {
     func windowNumber(for windowID: String) -> CGWindowID?
     func isParked(windowID: String) -> Bool
     /// Brackets one change's layout: an app that times out on the main thread inside it
-    /// is not called again from the main thread until it ends.
+    /// is not called again from the main thread until the main thread next yields.
     func beginLayout()
     func endLayout()
     func unavailability(windowID: String) -> WindowUnavailability?
