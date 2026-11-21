@@ -815,7 +815,7 @@ extension StagehandModel {
             }
             var focusOutcome = LayoutOutcome.completed
             let focus = {
-                if self.state.focusedWindowID == nil, self.state.focusedEdge != nil {
+                if self.state.focusedEdge != nil {
                     focusOutcome = await self.takeKeyboardForDesktop(on: availableFrame, token: token,
                                                                      changeID: changeID)
                     guard focusOutcome == .completed else { return false }

@@ -1098,10 +1098,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return moved
     }
 
-    /// ⌃⌥←/→ from the keyboard: the ribbon step, and at the ribbon's end, the
-    /// space shown on the neighboring display that way. Focus enters it at the
-    /// facing edge of `visibleTiles(space)` (its tile indices on screen; nil
-    /// means its focused tile), then by the pane entry rule. Swipes never cross.
+    /// ⌃⌥←/→ from the keyboard: the ribbon step, and past the ribbon's desktop
+    /// panel, the space shown on the neighboring display that way. Focus enters
+    /// it at the facing edge of `visibleTiles(space)` (its tile indices on screen;
+    /// nil means its focused tile or panel), then by the pane entry rule. Swipes never cross.
     @discardableResult
     public mutating func focusWindowCrossingDisplays(
         by direction: Int,
