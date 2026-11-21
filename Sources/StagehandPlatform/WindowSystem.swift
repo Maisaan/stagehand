@@ -823,11 +823,17 @@ public final class WindowSystem {
                                                identities: identitySnapshot()))
     }
 
+    /// Apps are read in parallel: each slow app waits out the messaging timeout, and read
+    /// one after another those waits added up (three at once made a 330 ms scan, 2026-11-21).
     nonisolated private static func readApplications(_ request: ScanReadRequest) -> [pid_t: ApplicationRead] {
-        // A pid listed twice must not trap mid-scan with windows parked; the last read wins.
-        Dictionary(request.pids.map {
-            ($0, request.system.readApplication(pid: $0, identities: request.identities))
-        }, uniquingKeysWith: { _, last in last })
+        // A pid listed twice must not trap mid-scan with windows parked: it is read once.
+        let pids = Array(Set(request.pids))
+        let reads = OSAllocatedUnfairLock(initialState: [pid_t: ApplicationRead]())
+        DispatchQueue.concurrentPerform(iterations: pids.count) { index in
+            let read = request.system.readApplication(pid: pids[index], identities: request.identities)
+            reads.withLock { $0[pids[index]] = read }
+        }
+        return reads.withLock { $0 }
     }
 
     nonisolated private func readApplication(pid: pid_t, identities: IdentitySnapshot) -> ApplicationRead {
