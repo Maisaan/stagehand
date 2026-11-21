@@ -223,6 +223,13 @@ final class FakeWindowSystem: WindowManaging {
     }
     func windowNumber(for windowID: String) -> CGWindowID? { nil }
     func isParked(windowID: String) -> Bool { windows[windowID]?.restoreFrame != nil }
+    private(set) var layoutDepth = 0
+    private(set) var layoutsBegun = 0
+    func beginLayout() {
+        layoutDepth += 1
+        layoutsBegun += 1
+    }
+    func endLayout() { layoutDepth -= 1 }
 
     func unavailability(windowID: String) -> WindowUnavailability? {
         guard let window = windows[windowID] else { return .closed }

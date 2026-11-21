@@ -65,6 +65,10 @@ public protocol WindowManaging: AnyObject {
     func sheetFrame(windowID: String, over frame: CGRect) -> CGRect?
     func windowNumber(for windowID: String) -> CGWindowID?
     func isParked(windowID: String) -> Bool
+    /// Brackets one change's layout: an app that times out on the main thread inside it
+    /// is not called again from the main thread until it ends.
+    func beginLayout()
+    func endLayout()
     func unavailability(windowID: String) -> WindowUnavailability?
     @discardableResult func setPosition(windowID: String, position: CGPoint) -> Bool
     /// Ribbon motion: moves without waiting for the app; finishMotionWrites() waits for the last write.

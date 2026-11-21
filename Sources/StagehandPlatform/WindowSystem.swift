@@ -1383,6 +1383,9 @@ public final class WindowSystem {
         windows[windowID]?.parkReadDisplayGeneration == displayGeneration
     }
 
+    public func beginLayout() { responsiveness.beginLayout() }
+    public func endLayout() { responsiveness.endLayout() }
+
     public func isParked(windowID: String) -> Bool {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.isParked(windowID: windowID) }
         return windows[windowID]?.parking.isParked == true

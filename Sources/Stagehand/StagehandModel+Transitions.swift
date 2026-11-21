@@ -144,10 +144,12 @@ extension StagehandModel {
         recordMotionPlan(change: change, changeID: pendingChange.id, previousState: previousState,
                          hadPreview: hadPreview, motionStartCount: motionStart.count,
                          reduceMotion: reduceMotion, canSlide: canSlide)
+        windowSystem.beginLayout()
         let outcome = await applyLayout(token: token, request: change.policy,
                                         operation: change.diagnosticName,
                                         slideFrom: canSlide ? motionStart : nil,
                                         focusAlongsideSlide: change.focusesAlongsideRibbon)
+        windowSystem.endLayout()
         // A stale worker's change was already ended by cancelChanges.
         guard changes.isCurrent(generation) else { return false }
         if outcome == .completed, case .tiles(let tileChange) = change,

@@ -139,3 +139,47 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(responsiveness.isNotAnswering(pid))
     #expect(changes.all == [.notAnswering])
 }
+
+/// System Settings flapping under load (2026-11-21): one layout wrote, read back and read
+/// AXMinimized from it, each waiting out the timeout, before it could be marked.
+@Test func insideALayoutAnAppThatTimedOutIsNotCalledAgainFromMain() {
+    let clock = TestClock()
+    let (main, _) = tracker(clock: clock)
+    var sent = 0
+    let timingOut: () -> AXError = {
+        sent += 1
+        clock.advance(timeout)
+        return .cannotComplete
+    }
+    main.beginLayout()
+    #expect(main.call(pid: pid, .write, timingOut) == .cannotComplete)
+    #expect(main.call(pid: pid, .read, timingOut) == .cannotComplete)
+    #expect(main.call(pid: pid, .write, timingOut) == .cannotComplete)
+    #expect(sent == 1)
+    #expect(main.call(pid: pid + 1, .read) { sent += 1; return .success } == .success)
+    #expect(sent == 2)
+    main.endLayout()
+    #expect(main.call(pid: pid, .read) { sent += 1; return .success } == .success)
+    #expect(sent == 3)
+    #expect(!main.isNotAnswering(pid))
+}
+
+@Test func outsideALayoutAndOffTheMainThreadTimedOutAppsAreStillCalled() {
+    let clock = TestClock()
+    let (main, _) = tracker(clock: clock)
+    var sent = 0
+    let timingOut: () -> AXError = {
+        sent += 1
+        clock.advance(timeout)
+        return .cannotComplete
+    }
+    _ = main.call(pid: pid, .read, timingOut)
+    _ = main.call(pid: pid, .read, timingOut)
+    #expect(sent == 2)
+    let (background, _) = tracker(clock: clock, onMain: false)
+    background.beginLayout()
+    _ = background.call(pid: pid, .read, timingOut)
+    _ = background.call(pid: pid, .read, timingOut)
+    background.endLayout()
+    #expect(sent == 4)
+}

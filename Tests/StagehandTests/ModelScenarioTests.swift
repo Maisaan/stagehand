@@ -42,6 +42,22 @@ struct ModelScenarioTests {
         #expect(harness.events("automatic_pause").isEmpty)
     }
 
+    /// The scope that stops calling a timed-out app ends with each layout, so an app is
+    /// only skipped within the change that saw it time out.
+    @Test func everyLayoutOpensAndClosesItsTimeoutScope() async {
+        let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        let begunBefore = harness.windows.layoutsBegun
+        harness.model.navigate(.focusNext)
+        await harness.settle()
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.windows.layoutsBegun - begunBefore >= 2)
+        #expect(harness.windows.layoutDepth == 0)
+    }
+
     @Test func navigationMovesFocusAndParksTheRibbonsHiddenWindows() async {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
         defer { harness.cleanUp() }

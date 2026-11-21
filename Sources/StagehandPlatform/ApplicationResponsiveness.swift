@@ -47,6 +47,11 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
     private let isMainThread: @Sendable () -> Bool
     private let probesInBackground: Bool
     private let states = OSAllocatedUnfairLock(initialState: [pid_t: State]())
+    private struct LayoutScope {
+        var depth = 0
+        var timedOut: Set<pid_t> = []
+    }
+    private let layoutScope = OSAllocatedUnfairLock(initialState: LayoutScope())
 
     public convenience init() {
         self.init(thresholds: Thresholds(), now: { .now }, isMainThread: { Thread.isMainThread },
@@ -72,11 +77,34 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
     @discardableResult
     public func call(pid: pid_t, _ access: Access, _ body: () -> AXError) -> AXError {
         guard pid > 0 else { return body() }
-        if isNotAnswering(pid), access == .write || isMainThread() { return .cannotComplete }
+        let onMain = isMainThread()
+        if isNotAnswering(pid), access == .write || onMain { return .cannotComplete }
+        if onMain, layoutScope.withLock({ $0.timedOut.contains(pid) }) { return .cannotComplete }
         let began = now()
         let result = body()
-        record(pid: pid, result: result, elapsed: began.duration(to: now()))
+        let elapsed = began.duration(to: now())
+        record(pid: pid, result: result, elapsed: elapsed)
+        if onMain, timedOut(result, after: elapsed) {
+            layoutScope.withLock { if $0.depth > 0 { $0.timedOut.insert(pid) } }
+        }
         return result
+    }
+
+    /// Inside a layout, an app that timed out on main gets no more main-thread calls until it
+    /// ends: one layout waited out up to 16 timeouts to a not-yet-marked app (2026-11-21).
+    public func beginLayout() {
+        layoutScope.withLock { $0.depth += 1 }
+    }
+
+    public func endLayout() {
+        layoutScope.withLock { scope in
+            scope.depth = max(0, scope.depth - 1)
+            if scope.depth == 0 { scope.timedOut.removeAll() }
+        }
+    }
+
+    private func timedOut(_ result: AXError, after elapsed: Duration) -> Bool {
+        result == .cannotComplete && elapsed >= thresholds.timedOutAfter
     }
 
     public func forget(_ pid: pid_t) {
@@ -84,7 +112,7 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
     }
 
     func record(pid: pid_t, result: AXError, elapsed: Duration) {
-        let timedOut = result == .cannotComplete && elapsed >= thresholds.timedOutAfter
+        let timedOut = timedOut(result, after: elapsed)
         guard timedOut || Self.answered(result) else { return }
         let instant = now()
         let (change, startProbe, markedFor): (Change?, Bool, Duration) = states.withLock { states in
