@@ -27,6 +27,10 @@ public enum WindowTuning {
     public static let observationRetryDelaysMilliseconds = [100, 200, 400, 800, 1600, 3200, 5000, 10_000, 20_000, 30_000]
     /// Waits before each further restoreAll attempt for a window that failed to restore.
     public static let restoreRetryDelaysMilliseconds = [50, 100]
+    /// How long a window AX reported as created may take to reach the on-screen window
+    /// list, and how often the list is read meanwhile.
+    public static let createdWindowVisibilityWait: Duration = .seconds(2)
+    public static let createdWindowVisibilityPoll: Duration = .milliseconds(50)
     /// Rechecks after an app launches or activates before a usable window appears.
     public static let launchDiscoveryDelays: [Duration] = [
         .milliseconds(100), .milliseconds(250), .milliseconds(500),
@@ -694,6 +698,10 @@ public final class WindowSystem {
         inventoryPaused = false
         lastApplicationInventory = nil
         launchDiscovery.cancelAll()
+        visibilityWatch?.cancel()
+        visibilityWatch = nil
+        awaitedWindows.removeAll()
+        windowCreatedAt.removeAll()
         restoreAll(retrying: windowsReachable)
         enhancedUserInterface.restoreAll()
         // A subsequent Start can happen on a different native Desktop. Keep
@@ -722,6 +730,7 @@ public final class WindowSystem {
             for retry in observationRetries.values { retry.cancel() }
             applicationInventoryTask?.cancel()
             deferredRecoveryTask?.cancel()
+            visibilityWatch?.cancel()
             let center = NSWorkspace.shared.notificationCenter
             for token in workspaceTokens { center.removeObserver(token) }
             for token in applicationTokens { NotificationCenter.default.removeObserver(token) }
@@ -758,6 +767,10 @@ public final class WindowSystem {
     /// whose reads predate the change must not apply them, or it could restore a
     /// window that was just closed or minimized.
     private var trackedStateGeneration = 0
+    /// When each app last reported a new window, for the visibility watch.
+    private var windowCreatedAt: [pid_t: ContinuousClock.Instant] = [:]
+    private var awaitedWindows: [AwaitedWindow] = []
+    private var visibilityWatch: Task<Void, Never>?
     /// Windows each app lists without the metadata a scan needs, as last reported.
     /// Finder lists one such window permanently; report it once, not every scan.
     private var reportedMissingMetadata: [pid_t: Set<String>] = [:]
@@ -912,6 +925,8 @@ public final class WindowSystem {
         var seen = Set<String>()
         var result: [WindowRecord] = []
         var ownedWindows: [OwnedWindow] = []
+        var awaited: [AwaitedWindow] = []
+        defer { awaitVisibility(of: awaited) }
         for app in plan.apps {
             let appPID = app.resolvedProcessIdentifier
             guard let read = reads[appPID] else { continue }
@@ -1013,6 +1028,11 @@ public final class WindowSystem {
                         $0.metadata.frame.map { sameBounds($0, currentFrame) } == true
                     }).count
                     guard visibleMatch, candidate.windowNumber != nil || geometryMatches == 1 else {
+                        if !visibleMatch, let created = windowCreatedAt[appPID],
+                           created.duration(to: .now) < WindowTuning.createdWindowVisibilityWait {
+                            awaited.append(AwaitedWindow(pid: appPID, windowNumber: candidate.windowNumber,
+                                                         frame: currentFrame, deadline: created + WindowTuning.createdWindowVisibilityWait))
+                        }
                         if focusDiagnosticsEnabled {
                             logger.notice("Scan pid=\(appPID, privacy: .public) rejected=desktopAdmission visibleMatch=\(visibleMatch, privacy: .public) sameGeometryCount=\(geometryMatches, privacy: .public)")
                         }
@@ -1117,6 +1137,45 @@ public final class WindowSystem {
         }
         if focusDiagnosticsEnabled { logger.notice("Scan admittedExternal=\(result.count, privacy: .public) registeredNative=\(self.nativeWindows.records.count, privacy: .public)") }
         return result + (managedBundleIdentifiers == nil ? nativeWindows.records : [])
+    }
+
+    private struct AwaitedWindow {
+        let pid: pid_t
+        let windowNumber: CGWindowID?
+        let frame: CGRect
+        let deadline: ContinuousClock.Instant
+    }
+
+    /// AX reports a new window before the window server shows it, so the scan that
+    /// AXWindowCreated starts can reject it as not on this Desktop, and no notification
+    /// says when it appears: a new Terminal window waited 155 ms and System Settings 891 ms
+    /// for an unrelated scan (2026-11-21). Watch the window list until it shows up.
+    private func awaitVisibility(of awaited: [AwaitedWindow]) {
+        awaitedWindows = awaited
+        guard !awaited.isEmpty, visibilityWatch == nil else { return }
+        visibilityWatch = Task { @MainActor [weak self] in
+            defer { if !Task.isCancelled { self?.visibilityWatch = nil } }
+            while true {
+                do { try await Task.sleep(for: WindowTuning.createdWindowVisibilityPoll) }
+                catch { return }
+                guard let self, self.started else { return }
+                self.awaitedWindows.removeAll { $0.deadline < .now }
+                guard !self.awaitedWindows.isEmpty else { return }
+                let visible = await Self.onScreenWindowsOffMain(includingModalPanels: true)
+                guard self.started else { return }
+                let appeared = self.awaitedWindows.contains { awaited in
+                    visible.contains { window in
+                        window.pid == awaited.pid &&
+                        (awaited.windowNumber.map { $0 == window.windowNumber } ?? self.sameBounds(window.frame, awaited.frame))
+                    }
+                }
+                if appeared {
+                    self.awaitedWindows.removeAll()
+                    if let created = self.onWindowCreated { created() } else { self.onChange?() }
+                    return
+                }
+            }
+        }
     }
 
     /// Stops tracking a window that left the scan or became a child. A window
@@ -2200,6 +2259,9 @@ public final class WindowSystem {
                        let frame = owner.readFrame(changedWindow) {
                         MainThreadActivity.during("frame change consumer") { owner.onFrameChange?(id, frame) }
                     }
+                    if name == kAXWindowCreatedNotification {
+                        owner.windowCreatedAt[WindowSystem.pid(of: changedWindow)] = .now
+                    }
                     if name == kAXWindowCreatedNotification, let created = owner.onWindowCreated {
                         created()
                     } else {
@@ -2384,6 +2446,7 @@ public final class WindowSystem {
 
     private func removeObserver(pid: pid_t) {
         launchDiscovery.cancel(pid: pid)
+        windowCreatedAt.removeValue(forKey: pid)
         observationRetries.removeValue(forKey: pid)?.cancel()
         let queue = observationQueues.removeValue(forKey: pid)
         let registration = applicationObservations.removeValue(forKey: pid)
