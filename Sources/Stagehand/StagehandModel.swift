@@ -13,6 +13,7 @@ enum PreferenceKey {
     // The stored key keeps its old name, so saved gaps carry over.
     static let tileGap = "windowGap"
     static let paneGap = "paneGap"
+    static let linkedRibbons = "linkedRibbons"
     static let diagnosticLoggingEnabled = "diagnosticLoggingEnabled"
     static let legacyFocusBorderColor = "focusBorderColor"
     static let focusBorderColors = "focusBorderColors"
@@ -75,6 +76,10 @@ final class StagehandModel: ObservableObject {
             preferences.set(paneGap, forKey: PreferenceKey.paneGap)
             if isRunning && !isSuspended { enqueue(.preferences) }
         }
+    }
+    /// A step left or right in the active space steps every other space's ribbon too.
+    @Published var linkedRibbons: Bool {
+        didSet { preferences.set(linkedRibbons, forKey: PreferenceKey.linkedRibbons) }
     }
     /// Width fractions the preset shortcuts step through; see `SpaceState.normalizedWidthPresets`.
     @Published var widthPresets: [Double] {
@@ -459,6 +464,7 @@ final class StagehandModel: ObservableObject {
         gap = GapInput.clamped(preferences.object(forKey: PreferenceKey.tileGap) as? Double ?? 8)
         paneGap = GapInput.clamped(preferences.object(forKey: PreferenceKey.paneGap) as? Double ?? 8,
                                    to: GapInput.paneGapBounds)
+        linkedRibbons = preferences.bool(forKey: PreferenceKey.linkedRibbons)
         widthPresets = SpaceState.normalizedWidthPresets(
             preferences.array(forKey: PreferenceKey.widthPresets) as? [Double] ?? SpaceState.defaultWidthPresets
         )

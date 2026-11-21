@@ -89,6 +89,41 @@ struct MultiDisplayModelTests {
         #expect(harness.events("automatic_pause").isEmpty)
     }
 
+    @Test func linkedRibbonsStepTheSpaceOnTheOtherDisplayToo() async throws {
+        let arrangement = DisplayArrangement.builtInBesideExternal
+        let harness = ModelHarness(windowIDs: ["a", "a2", "b", "c"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.displayArrangementProvider = { arrangement }
+        harness.model.start()
+        await harness.settle()
+        let externalID = try external(arrangement).id
+        func space(_ ids: [String], anchor: DisplayID? = nil) -> SpaceState {
+            SpaceState(tiles: ids.map { Tile(windowID: $0, widthFraction: 0.4) }, focusedWindowID: ids.first,
+                       displayAnchor: anchor)
+        }
+        var state = WorkspaceState(spaces: [space(["a", "a2"]), space(["b", "c"], anchor: externalID)],
+                                   shownSpaceIndices: [externalID: 1])
+        state.setDisplays(arrangement.ids, fallback: arrangement.fallback)
+        harness.model.state = state
+        harness.model.refreshWindows(forceLayout: true)
+        await harness.settle()
+
+        harness.model.navigate(.focusNext)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a2", "b"])
+
+        harness.model.linkedRibbons = true
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a", "b"])
+        harness.model.navigate(.focusNext)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a2", "c"])
+        #expect(harness.model.state.activeSpaceIndex == 0)
+        #expect(harness.windows.focusedWindowID() == "a2")
+        #expect(harness.events("automatic_pause").isEmpty)
+    }
+
     @Test func moveSpaceToDisplayReanchorsTheSpaceAndFocusFollows() async throws {
         let (harness, arrangement) = try await twoDisplayHarness()
         defer { harness.cleanUp() }

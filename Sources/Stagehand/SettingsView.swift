@@ -420,6 +420,15 @@ struct SettingsView: View {
 
             SettingsSection("Spaces") {
                 SettingsCard {
+                    SettingsRow("Linked ribbons") {
+                        Toggle("Linked ribbons", isOn: $model.linkedRibbons)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .help("Moving left or right in one space moves every space's ribbon the same number of tiles, on every display. Each stops at its own end.")
+                    }
+
+                    Divider()
+
                     SettingsRow("Space") {
                         Picker("Space", selection: $selectedSpaceIndex) {
                             ForEach(model.state.spaces.indices, id: \.self) { index in
