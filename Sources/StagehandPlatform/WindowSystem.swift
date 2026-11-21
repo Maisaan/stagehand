@@ -761,6 +761,8 @@ public final class WindowSystem {
     /// Windows each app lists without the metadata a scan needs, as last reported.
     /// Finder lists one such window permanently; report it once, not every scan.
     private var reportedMissingMetadata: [pid_t: Set<String>] = [:]
+    private var titleReadsInFlight: Set<String> = []
+    private var titleRereadsPending: Set<String> = []
 
     private struct ScanPlan: @unchecked Sendable {
         let apps: [NSRunningApplication]
@@ -2187,11 +2189,7 @@ public final class WindowSystem {
                        let tracked = owner.windows[id], tracked.isAdmitted {
                         // Terminals and browsers retitle often. Update the one record
                         // instead of rescanning every window of every app.
-                        if let title = owner.attribute(changedWindow, kAXTitleAttribute) as? String,
-                           title != tracked.record.title {
-                            owner.windows[id]?.record = tracked.record.withTitle(title)
-                            MainThreadActivity.during("title change consumer") { owner.onTitleChange?(id, title) }
-                        }
+                        owner.readTitleOffMain(windowID: id, element: changedWindow)
                         return
                     }
                     if name == kAXFocusedWindowChangedNotification { owner.reportCurrentFocus() }
@@ -2518,7 +2516,8 @@ public final class WindowSystem {
     nonisolated private func windowNumber(_ element: AXUIElement) -> CGWindowID? {
         guard let axWindowID = AccessibilityWindowNumber.function else { return nil }
         var identifier = CGWindowID(0)
-        return axWindowID(element, &identifier) == .success && identifier != 0 ? identifier : nil
+        let status = responsiveness.call(pid: Self.pid(of: element), .read) { axWindowID(element, &identifier) }
+        return status == .success && identifier != 0 ? identifier : nil
     }
 
     private func directTrackedWindowID(matching element: AXUIElement) -> String? {
@@ -2553,10 +2552,15 @@ public final class WindowSystem {
         )
     }
 
+    /// Element identity is compared first: it is local, while the window number is a round
+    /// trip to the app, paid on the main thread for every notification it sends.
     nonisolated private func directTrackedWindowID(matching element: AXUIElement,
                                                    in snapshot: IdentitySnapshot) -> String? {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        if let same = snapshot.windows.first(where: { $0.pid == pid && CFEqual($0.element, element) }) {
+            return same.id
+        }
         return Self.trackedWindowID(pid: pid, number: windowNumber(element), element: element, in: snapshot)
     }
 
@@ -2871,6 +2875,38 @@ public final class WindowSystem {
               let sheetFrame = readFrame(element), sheetFrame.width > 1, sheetFrame.height > 1,
               let ownerFrame = readFrame(owner) else { return SheetRead(element: element, placement: nil) }
         return SheetRead(element: element, placement: SheetPlacement(sheet: sheetFrame, owner: ownerFrame))
+    }
+
+    /// A terminal retitles several times a second while a command runs; read on the main
+    /// thread, each title waited on the app (up to 175 ms under load, 2026-11-21). One read
+    /// per window is in flight at a time, and changes during it are read once after it.
+    private func readTitleOffMain(windowID id: String, element: AXUIElement) {
+        guard titleReadsInFlight.insert(id).inserted else {
+            titleRereadsPending.insert(id)
+            return
+        }
+        let request = TitleReadRequest(element: element)
+        observationQueue(pid: Self.pid(of: element)).async { [weak self] in
+            let title = self?.attribute(request.element, kAXTitleAttribute) as? String
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.applyTitleRead(title, windowID: id, element: request.element) }
+            }
+        }
+    }
+
+    private func applyTitleRead(_ title: String?, windowID id: String, element: AXUIElement) {
+        titleReadsInFlight.remove(id)
+        let reread = titleRereadsPending.remove(id) != nil
+        guard started, let tracked = windows[id], tracked.isAdmitted else { return }
+        if let title, title != tracked.record.title {
+            windows[id]?.record = tracked.record.withTitle(title)
+            MainThreadActivity.during("title change consumer") { onTitleChange?(id, title) }
+        }
+        if reread { readTitleOffMain(windowID: id, element: element) }
+    }
+
+    private struct TitleReadRequest: @unchecked Sendable {
+        let element: AXUIElement
     }
 
     private func windowID(owningSheet element: AXUIElement) -> String? {
