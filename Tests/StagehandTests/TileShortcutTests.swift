@@ -388,17 +388,38 @@ struct TileShortcutScenarioTests {
         #expect(noPause(harness))
     }
 
-    @Test func paneFocusAtTheEndOfATileWithNoOtherSpaceDoesNothing() async {
-        let harness = await harness([["a", "b"]], focus: "b")
+    @Test func paneFocusAboveTheTopOfTheFirstSpaceDoesNothing() async {
+        let harness = await harness([["a", "b"]], focus: "a")
         defer { harness.cleanUp() }
         let writes = harness.windows.setFrameCalls.count
 
-        harness.model.navigate(.focusPaneBelow)
+        harness.model.navigate(.focusPaneAbove)
         await harness.settle()
 
-        #expect(harness.model.state.focusedWindowID == "b")
+        #expect(harness.model.state.focusedWindowID == "a")
         #expect(harness.windows.setFrameCalls.count == writes)
         #expect(harness.overlays.notices.isEmpty)
+        #expect(noPause(harness))
+    }
+
+    @Test func paneFocusPastTheBottomOfTheLastSpaceOpensTheEmptySpaceBelow() async {
+        let harness = await harness([["a", "b"]], focus: "b")
+        defer { harness.cleanUp() }
+
+        harness.model.navigate(.focusPaneBelow)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 1)
+        #expect(harness.model.state.focusedWindowID == nil)
+        #expect(harness.emptySpace.isFocused)
+
+        harness.model.navigate(.focusPaneBelow)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 1)
+
+        harness.model.navigate(.focusPaneAbove)
+        await harness.settle()
+        #expect(harness.model.state.activeSpaceIndex == 0)
+        #expect(harness.model.state.focusedWindowID == "b")
         #expect(noPause(harness))
     }
 

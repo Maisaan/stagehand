@@ -157,8 +157,9 @@ private func applyRandomOperation(_ current: inout WorkspaceState, _ legacy: ino
     case 19:
         let direction = [-1, 1].randomElement(using: &rng)!
         return ("focus crossing displays \(direction)",
-                current.focusWindowCrossingDisplays(by: direction, visibleTiles: { _ in 0...0 })
-                    == legacy.apply(direction > 0 ? .focusNext : .focusPrevious))
+                stepUnlessOntoDesktop(&current, &legacy, direction > 0 ? .focusNext : .focusPrevious) {
+                    $0.focusWindowCrossingDisplays(by: direction, visibleTiles: { _ in 0...0 })
+                })
     case 20:
         let live = pool.filter { _ in Int.random(in: 0..<4, using: &rng) != 0 }.shuffled(using: &rng)
         let hint = displayPool.randomElement(using: &rng)!
@@ -167,13 +168,31 @@ private func applyRandomOperation(_ current: inout WorkspaceState, _ legacy: ino
         return ("reconcile \(live) on \(hint)", true)
     case 21:
         let action = displayActions.randomElement(using: &rng)!
-        return ("apply \(action)", current.apply(action) == legacy.apply(action))
+        return ("apply \(action)", stepUnlessOntoDesktop(&current, &legacy, action) { $0.apply(action) })
     default:
         let action = actions.randomElement(using: &rng)!
         let presets = Bool.random(using: &rng) ? SpaceState.defaultWidthPresets : [0.4, .nan, 0.9, 0.4]
         return ("apply \(action) presets \(presets)",
-                current.apply(action, widthPresets: presets) == legacy.apply(action, widthPresets: presets))
+                stepUnlessOntoDesktop(&current, &legacy, action, presets: presets) {
+                    $0.apply(action, widthPresets: presets)
+                })
     }
+}
+
+/// Desktop panels and the empty space below the last one came after the flat
+/// model. A step onto either must be one the flat model refuses; it is then
+/// left out so the two models stay comparable.
+private func stepUnlessOntoDesktop(_ current: inout WorkspaceState, _ legacy: inout LegacyWorkspace,
+                                   _ action: NavigationAction,
+                                   presets: [Double] = SpaceState.defaultWidthPresets,
+                                   step: (inout WorkspaceState) -> Bool) -> Bool {
+    var next = current
+    let applied = step(&next)
+    let ontoDesktop = next.focusedEdge != nil
+        || (action == .nextSpace && next.currentSpace.windowIDs.isEmpty && !current.currentSpace.windowIDs.isEmpty)
+    if applied, ontoDesktop { return !legacy.apply(action, widthPresets: presets) }
+    current = next
+    return applied == legacy.apply(action, widthPresets: presets)
 }
 
 private func observablyEqual(_ current: WorkspaceState, _ legacy: LegacyWorkspace) -> Bool {
@@ -229,8 +248,11 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
             } else {
                 problems.append("space \(index): focus \(focused) not a member")
             }
-        } else if !flat.isEmpty {
+        } else if !flat.isEmpty, space.focusedEdge == nil {
             problems.append("space \(index): occupied without focus")
+        }
+        if space.focusedEdge != nil, flat.isEmpty || space.focusedWindowID != nil {
+            problems.append("space \(index): desktop panel focused beside \(flat) with focus \(space.focusedWindowID ?? "none")")
         }
     }
     return problems
@@ -378,8 +400,14 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
             }
             let problems = invariantViolations(state)
             #expect(problems.isEmpty, "seed \(seed) step \(step) \(operation): \(problems)\n\(state)")
-            let decoded = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
-            #expect(decoded == state, "seed \(seed) step \(step) \(operation): round trip")
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let encoded = try encoder.encode(state)
+            let decoded = try JSONDecoder().decode(WorkspaceState.self, from: encoded)
+            // A focused desktop panel is not saved; it comes back as the window beside it.
+            let sameSaved = try encoder.encode(decoded) == encoded
+            #expect(decoded == state || (state.spaces.contains { $0.focusedEdge != nil } && sameSaved),
+                    "seed \(seed) step \(step) \(operation): round trip")
             let placements = WindowLayout.placements(for: state, availableFrame: CGRect(x: 0, y: 0, width: 1_000, height: 700))
             #expect(placements.map(\.windowID) == state.currentSpace.windowIDs)
             #expect(placements.filter(\.isFocused).map(\.windowID) == state.focusedWindowID.map { [$0] } ?? [])

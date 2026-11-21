@@ -186,7 +186,7 @@ extension StagehandModel {
                                                   measuresStacking: measuresStacking, monitor: monitor,
                                                   frameInterval: frameInterval, stallKinds: stallKinds) {
             var predicted = state
-            if !predicted.apply(forward ? .focusNext : .focusPrevious) { forward.toggle() }
+            if !predicted.applyStepToWindow(forward ? .focusNext : .focusPrevious) { forward.toggle() }
             return forward ? .focusNext : .focusPrevious
         }
         record.phases.sequential = sequential
@@ -208,7 +208,7 @@ extension StagehandModel {
         var predicted = state
         for index in 0..<switches {
             let action: NavigationAction = index % 7 == 3 || index % 11 == 5 ? .focusPrevious : .focusNext
-            if !predicted.apply(action) {
+            if !predicted.applyStepToWindow(action) {
                 let reverse: NavigationAction = action == .focusNext ? .focusPrevious : .focusNext
                 predicted.apply(reverse)
                 navigate(reverse)

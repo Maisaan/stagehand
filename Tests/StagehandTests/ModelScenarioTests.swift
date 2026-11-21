@@ -32,13 +32,12 @@ struct ModelScenarioTests {
         harness.model.start()
         await harness.settle()
 
-        harness.model.navigate(.focusNext)
-        harness.model.navigate(.focusNext)
-        harness.model.navigate(.focusNext)
+        for _ in 0..<4 { harness.model.navigate(.focusNext) }
         await harness.settle()
 
-        #expect(harness.model.state.focusedWindowID == "c")
-        #expect(harness.windows.focusedWindowID() == "c")
+        #expect(harness.model.state.focusedEdge == .end)
+        #expect(harness.emptySpace.isFocused)
+        #expect(harness.windows.focusedWindowID() == nil)
         #expect(harness.events("automatic_pause").isEmpty)
     }
 
@@ -56,6 +55,34 @@ struct ModelScenarioTests {
         await harness.settle()
         #expect(harness.windows.layoutsBegun - begunBefore >= 2)
         #expect(harness.windows.layoutDepth == 0)
+    }
+
+    @Test func aStepPastTheLastWindowShowsTheDesktopAndAnOpenedWindowTakesThatPlace() async {
+        let harness = ModelHarness(windowIDs: ["a", "b"], focused: "b")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+
+        harness.model.navigate(.focusNext)
+        await harness.settle()
+        #expect(harness.model.state.focusedEdge == .end)
+        #expect(harness.emptySpace.isFocused)
+        #expect(harness.windows.focusedWindowID() == nil)
+        #expect(harness.windows.isParked(windowID: "a") && harness.windows.isParked(windowID: "b"))
+
+        harness.windows.addWindow("new", pid: 300, frame: CGRect(x: 80, y: 60, width: 700, height: 500))
+        harness.windows.setFocus("new")
+        harness.windows.onWindowCreated?()
+        await harness.settle()
+        #expect(harness.model.state.currentSpace.windowIDs == ["a", "b", "new"])
+        #expect(harness.model.state.focusedWindowID == "new")
+        #expect(harness.events("automatic_pause").isEmpty)
+
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.focusedWindowID == "b")
+        #expect(harness.windows.focusedWindowID() == "b")
+        #expect(!harness.emptySpace.isFocused)
     }
 
     @Test func navigationMovesFocusAndParksTheRibbonsHiddenWindows() async {

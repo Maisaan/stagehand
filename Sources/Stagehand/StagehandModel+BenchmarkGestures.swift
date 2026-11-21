@@ -80,7 +80,7 @@ extension StagehandModel {
             for scenario in GestureScenario.all {
                 _ = await benchmarkWaitUntilIdle()
                 var predicted = state
-                if !predicted.apply(towardNext ? .focusNext : .focusPrevious) { towardNext.toggle() }
+                if !predicted.applyStepToWindow(towardNext ? .focusNext : .focusPrevious) { towardNext.toggle() }
                 let action: NavigationAction = towardNext ? .focusNext : .focusPrevious
                 var gesture = await replayGesture(scenario, towardNext: towardNext, action: action, recorder: recorder)
                 gesture.follow = follows.last { $0.gestureID == gesture.gestureID }.map(BenchmarkRecord.Follow.init)

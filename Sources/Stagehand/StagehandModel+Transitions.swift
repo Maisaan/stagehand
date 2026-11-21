@@ -508,6 +508,34 @@ extension StagehandModel {
         return .completed
     }
 
+    /// Gives the keyboard to the invisible holder on an empty space or a desktop panel.
+    private func takeKeyboardForDesktop(on availableFrame: CGRect, token: UInt64?,
+                                        changeID: Int?) async -> LayoutOutcome {
+        guard desktopScope.refresh() == .home else {
+            nativeDesktopChanged()
+            return .interrupted
+        }
+        stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
+        let focus = await emptySpace.takeKeyboard(on: availableFrame)
+        if focus.isConfirmed { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }
+        guard desktopScope.refresh() == .home else {
+            nativeDesktopChanged()
+            return .interrupted
+        }
+        guard focus.isConfirmed, isRunning, !isSuspended, !Task.isCancelled else {
+            if let token { focusGate.cancelTransfer(token: token) }
+            warning = "Stagehand couldn't show the desktop. It paused and restored your windows."
+            return failLayout("empty_space_focus_failed", details: [
+                "focusConfirmed": String(focus.isConfirmed),
+                "applicationActive": String(focus.applicationActive),
+                "windowKey": String(focus.windowKey),
+                "taskCancelled": String(Task.isCancelled),
+                "desktopPanel": state.focusedEdge.map { String(describing: $0) } ?? "none"
+            ])
+        }
+        return .completed
+    }
+
     func applyLayout(token: UInt64?, request: LayoutRequestPolicy, operation: String,
                              slideFrom: [String: CGRect]? = nil,
                              focusAlongsideSlide: Bool = false) async -> LayoutOutcome {
@@ -722,28 +750,12 @@ extension StagehandModel {
                 }
             } else {
                 guard request == .navigation else { return .completed }
-                guard desktopScope.refresh() == .home else {
-                    nativeDesktopChanged()
-                    return .interrupted
+                // A slide to a desktop panel takes the keyboard once the windows are out of the way.
+                if slideFrom == nil {
+                    let focus = await takeKeyboardForDesktop(on: availableFrame, token: token, changeID: changeID)
+                    guard focus == .completed else { return focus }
+                    destinationPID = ProcessInfo.processInfo.processIdentifier
                 }
-                stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
-                let focus = await emptySpace.takeKeyboard(on: availableFrame)
-                if focus.isConfirmed { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }
-                guard desktopScope.refresh() == .home else {
-                    nativeDesktopChanged()
-                    return .interrupted
-                }
-                guard focus.isConfirmed, isRunning, !isSuspended, !Task.isCancelled else {
-                    if let token { focusGate.cancelTransfer(token: token) }
-                    warning = "Stagehand couldn't open the empty space. It paused and restored your windows."
-                    return failLayout("empty_space_focus_failed", details: [
-                        "focusConfirmed": String(focus.isConfirmed),
-                        "applicationActive": String(focus.applicationActive),
-                        "windowKey": String(focus.windowKey),
-                        "taskCancelled": String(Task.isCancelled)
-                    ])
-                }
-                destinationPID = ProcessInfo.processInfo.processIdentifier
             }
             break
         }
@@ -803,6 +815,13 @@ extension StagehandModel {
             }
             var focusOutcome = LayoutOutcome.completed
             let focus = {
+                if self.state.focusedWindowID == nil, self.state.focusedEdge != nil {
+                    focusOutcome = await self.takeKeyboardForDesktop(on: availableFrame, token: token,
+                                                                     changeID: changeID)
+                    guard focusOutcome == .completed else { return false }
+                    destinationPID = ProcessInfo.processInfo.processIdentifier
+                    return true
+                }
                 guard let focusedID = self.state.focusedWindowID,
                       let record = self.windows.first(where: { $0.id == focusedID }) else {
                     focusOutcome = self.failLayout("focus_target_missing")

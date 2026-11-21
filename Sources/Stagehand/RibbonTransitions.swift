@@ -15,13 +15,15 @@ func shouldSlideRibbon(from previousState: WorkspaceState, to state: WorkspaceSt
     guard source != .observedFocus,
           !reduceMotion,
           previousState.activeSpaceIndex == state.activeSpaceIndex,
-          state.focusedWindowID != nil else { return false }
+          state.focusedWindowID != nil || state.focusedEdge != nil else { return false }
     if source == .windowRemoval {
         return previousState.currentSpace.windowIDs != state.currentSpace.windowIDs
     }
     if hadPreview { return true }
     guard let previous = previousState.focusedWindowID, let next = state.focusedWindowID,
-          previous != next else { return previousState.focusedWindowID != state.focusedWindowID }
+          previous != next else {
+        return previousState.focusedWindowID != state.focusedWindowID || previousState.focusedEdge != state.focusedEdge
+    }
     // Focus moving within one tile keeps the tile's place, so the ribbon stays.
     return !focusStaysInTile(from: previous, to: next, previousState: previousState, state: state)
 }

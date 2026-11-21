@@ -80,3 +80,22 @@ private let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
         availableFrame: CGRect(x: CGFloat.nan, y: 0, width: 100, height: 100)
     ).isEmpty)
 }
+
+@Test func aFocusedDesktopPanelScrollsEveryTileOffScreen() {
+    var state = WorkspaceState(spaces: [
+        SpaceState(windowIDs: ["a", "b", "c"], focusedWindowID: "c", widthFractions: ["a": 0.5, "b": 0.5, "c": 0.5])
+    ])
+    for gap: CGFloat in [8, -140] {
+        state.apply(.focusNext)
+        let end = WindowLayout.placements(for: state, availableFrame: viewport, gap: gap)
+        #expect(end.allSatisfy { !$0.isVisible && !$0.isFocused && $0.frame.maxX < viewport.minX })
+        state.apply(.focusPrevious)
+        state.apply(.focusPrevious)
+        state.apply(.focusPrevious)
+        state.apply(.focusPrevious)
+        #expect(state.focusedEdge == .start)
+        let start = WindowLayout.placements(for: state, availableFrame: viewport, gap: gap)
+        #expect(start.allSatisfy { !$0.isVisible && $0.frame.minX > viewport.maxX })
+        state.focus(windowID: "c")
+    }
+}

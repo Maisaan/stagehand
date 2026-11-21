@@ -85,7 +85,10 @@ struct ChangeTraceTests {
 
         harness.model.navigate(.focusPrevious)
         await harness.settle()
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
 
+        #expect(harness.model.state.focusedEdge == .start)
         #expect(ended(harness, outcome: "noEffect").map { $0["operation"] } == ["action.focusPrevious"])
         #expect(ended(harness, outcome: "noEffect").first?["reason"] == "state_unchanged")
         expectOneTerminalPerQueuedChange(harness)

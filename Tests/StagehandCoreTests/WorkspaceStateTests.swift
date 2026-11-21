@@ -103,15 +103,22 @@ import Testing
     #expect(state == snapshot)
 }
 
-@Test func navigationStopsAtBoundariesAndRemembersFocus() {
+@Test func navigationStopsAtTheDesktopPanelsAndRemembersFocus() {
     var state = WorkspaceState()
     #expect(state.apply(.previousSpace) == false)
     #expect(state.apply(.focusNext) == false)
     state.reconcile(windowIDs: ["a", "b"])
+    #expect(state.apply(.focusNext) == true)
+    #expect(state.focusedEdge == .end && state.focusedWindowID == nil)
     #expect(state.apply(.focusNext) == false)
     #expect(state.apply(.reorderNext) == false)
     #expect(state.apply(.focusPrevious) == true)
+    #expect(state.focusedWindowID == "b" && state.focusedEdge == nil)
+    #expect(state.apply(.focusPrevious) == true)
+    #expect(state.apply(.focusPrevious) == true)
+    #expect(state.focusedEdge == .start && state.focusedWindowID == nil)
     #expect(state.apply(.focusPrevious) == false)
+    #expect(state.apply(.focusNext) == true)
     state.apply(.goToSpace(index: 8))
     #expect(state.apply(.nextSpace) == false)
     #expect(state.apply(.goToSpace(index: -1)) == false)
@@ -407,4 +414,83 @@ import Testing
     #expect(state.apply(.shareWindowDownSpace) == false)
     state.apply(.goToSpace(index: 1))
     #expect(state.apply(.shareWindowUpSpace) == false)
+}
+
+// MARK: - Desktop panels
+
+@Test func aWindowOpenedOnADesktopPanelTakesThatEndOfTheRibbon() {
+    var state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b")])
+    state.apply(.focusNext)
+    state.reconcile(windowIDs: ["a", "b", "end"])
+    #expect(state.currentSpace.windowIDs == ["a", "b", "end"])
+    #expect(state.focusedWindowID == "end" && state.focusedEdge == nil)
+
+    state.focus(windowID: "a")
+    state.apply(.focusPrevious)
+    #expect(state.focusedEdge == .start)
+    state.reconcile(windowIDs: ["a", "b", "end", "start"])
+    #expect(state.currentSpace.windowIDs == ["start", "a", "b", "end"])
+    #expect(state.focusedWindowID == "start")
+}
+
+@Test func aWindowRestoredFromTheDockOnADesktopPanelTakesThatEnd() {
+    var state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b", "c"], focusedWindowID: "a")])
+    state.apply(.focusPrevious)
+    let stepped1 = state.placeAfterFocused(windowID: "b", inSpace: 0)
+    #expect(stepped1)
+    #expect(state.currentSpace.windowIDs == ["b", "a", "c"])
+    #expect(state.focusedWindowID == "b")
+}
+
+@Test func aDesktopPanelKeepsFocusWhileWindowsComeAndGoUntilTheSpaceEmpties() {
+    var state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b"),
+                                        SpaceState(windowIDs: ["c"])])
+    state.apply(.focusNext)
+    state.share(windowID: "c", fromSpace: 1, toSpace: 0)
+    #expect(state.currentSpace.windowIDs == ["a", "b", "c"])
+    #expect(state.focusedEdge == .end)
+    state.reconcile(windowIDs: ["b", "c"])
+    #expect(state.focusedEdge == .end && state.focusedWindowID == nil)
+    state.reconcile(windowIDs: [])
+    #expect(state.currentSpace.windowIDs.isEmpty && state.focusedEdge == nil)
+}
+
+@Test func aDesktopPanelIsSavedAsTheWindowBesideIt() throws {
+    var state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b")])
+    state.apply(.focusNext)
+    let decoded = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
+    #expect(decoded.focusedWindowID == "b" && decoded.focusedEdge == nil)
+}
+
+@Test func steppingDownPastTheLastOccupiedSpaceOpensOneEmptySpace() {
+    var state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a"]), SpaceState(), SpaceState(windowIDs: ["b"])])
+    let stepped2 = state.apply(.nextSpace)
+    #expect(stepped2 && state.activeSpaceIndex == 2)
+    let stepped3 = state.apply(.nextSpace)
+    #expect(stepped3 && state.activeSpaceIndex == 3)
+    #expect(state.currentSpace.windowIDs.isEmpty)
+    let stepped4 = state.apply(.nextSpace)
+    #expect(stepped4 == false)
+    let stepped5 = state.apply(.previousSpace)
+    #expect(stepped5 && state.activeSpaceIndex == 2)
+    #expect(state.displayedSpaceIndices == [0, 2])
+
+    var full = WorkspaceState(spaces: (0..<WorkspaceState.spaceCount).map { SpaceState(windowIDs: ["w\($0)"]) },
+                              activeSpaceIndex: WorkspaceState.spaceCount - 1)
+    let stepped6 = full.apply(.nextSpace)
+    #expect(stepped6 == false)
+}
+
+@Test func enteringATileFromTheEndPanelTakesItsFacingPane() {
+    var state = WorkspaceState(spaces: [SpaceState(tiles: [
+        Tile(windowID: "a", widthFraction: 0.5),
+        Tile(panes: .h(.v(.p("b"), .p("c")), .p("d")), activeWindowID: "c")
+    ], focusedWindowID: "d")])
+    let stepped7 = state.apply(.focusNext)
+    #expect(stepped7 && state.focusedEdge == .end)
+    let steppedUp = state.apply(.focusPaneAbove)
+    let steppedDown = state.apply(.focusPaneBelow)
+    #expect(!steppedUp && !steppedDown)
+    let stepped9 = state.apply(.focusPrevious)
+    #expect(stepped9 && state.focusedWindowID == "d")
 }

@@ -539,3 +539,17 @@ func theAppBarShowsTheDestinationWhileTheSlideRuns() async {
     driver.emit(at: CACurrentMediaTime() + 1)
     await harness.settle()
 }
+
+@MainActor @Test func aSwipePastTheLastWindowSlidesItOffAndCommitsToTheDesktopPanel() throws {
+    let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
+    let state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b")])
+    let base = Dictionary(uniqueKeysWithValues: WindowLayout.placements(for: state, availableFrame: viewport)
+        .map { ($0.windowID, $0.frame) })
+    let dragged = RibbonMotion.dragFrames(state: state, from: base, availableFrame: viewport, gap: 8,
+                                          displacement: -0.25)
+    #expect(try #require(dragged["b"]).maxX <= viewport.minX)
+    #expect(RibbonMotion.horizontalCompletionAction(state: state, from: base, availableFrame: viewport, gap: 8,
+                                                    displacement: -0.25, velocity: 0) == .focusNext)
+    #expect(shouldSlideRibbon(from: state, to: { var next = state; next.apply(.focusNext); return next }(),
+                              source: .managed, hadPreview: false, reduceMotion: false))
+}

@@ -85,7 +85,7 @@ extension StagehandModel {
         var lines0: [String] = []
         for index in 0..<switches {
             let action: NavigationAction = index % 7 == 3 || index % 11 == 5 ? .focusPrevious : .focusNext
-            if !predicted.apply(action) {
+            if !predicted.applyStepToWindow(action) {
                 // At an end of the ribbon; turn around.
                 let reverse: NavigationAction = action == .focusNext ? .focusPrevious : .focusNext
                 predicted.apply(reverse)
@@ -357,5 +357,16 @@ extension StagehandModel {
         let percentile = { (p: Double) in focusTimes.isEmpty ? 0 : focusTimes[min(focusTimes.count - 1, Int(Double(focusTimes.count) * p))] }
         return ["Focus confirmation ms: n=\(focusTimes.count) p50=\(percentile(0.5)) p90=\(percentile(0.9)) max=\(focusTimes.last ?? 0)"]
             + (pauses.isEmpty ? ["Pauses, layout failures, rejected focus: none"] : pauses.map { "FAIL: \($0)" })
+    }
+}
+
+extension WorkspaceState {
+    /// A step that lands on a window. Probe runs turn around at the last window
+    /// instead of stepping onto a desktop panel.
+    mutating func applyStepToWindow(_ action: NavigationAction) -> Bool {
+        var next = self
+        guard next.apply(action), next.focusedWindowID != nil else { return false }
+        self = next
+        return true
     }
 }

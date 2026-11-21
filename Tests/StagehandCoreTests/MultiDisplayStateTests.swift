@@ -113,7 +113,11 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     #expect(state.displayedSpaceIndices(on: external) == [1, 3])
     #expect(state.apply(.nextSpace) == true)
     #expect(state.activeSpaceIndex == 2)
+    #expect(state.apply(.nextSpace) == true)
+    #expect(state.activeSpaceIndex == 4 && state.focusedDisplay == builtIn)
     #expect(state.apply(.nextSpace) == false)
+    #expect(state.apply(.previousSpace) == true)
+    #expect(state.activeSpaceIndex == 2)
     #expect(state.apply(.previousSpace) == true)
     #expect(state.activeSpaceIndex == 0)
     #expect(state.apply(.previousSpace) == false)
@@ -260,11 +264,15 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     state.focus(windowID: "d", inSpace: 1)
     state.focus(windowID: "a", inSpace: 0)
 
+    #expect(state.focusWindowCrossingDisplays(by: -1) == true)
+    #expect(state.activeSpaceIndex == 0 && state.focusedEdge == .start)
     #expect(state.focusWindowCrossingDisplays(by: -1) == false)
     #expect(state.focusWindowCrossingDisplays(by: 1) == true)
+    #expect(state.focusWindowCrossingDisplays(by: 1) == true)
     #expect(state.focusedWindowID == "b")
+    #expect(state.apply(.focusNext) == true)
+    #expect(state.activeSpaceIndex == 0 && state.focusedEdge == .end)
     #expect(state.apply(.focusNext) == false)
-    #expect(state.activeSpaceIndex == 0)
 
     #expect(state.focusWindowCrossingDisplays(by: 1) == true)
     #expect(state.activeSpaceIndex == 1 && state.focusedWindowID == "d" && state.focusedDisplay == external)
@@ -274,13 +282,17 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
 
     state.focus(windowID: "c", inSpace: 1)
     #expect(state.focusWindowCrossingDisplays(by: -1, visibleTiles: { _ in 0...1 }) == true)
+    #expect(state.activeSpaceIndex == 1 && state.focusedEdge == .start)
+    #expect(state.focusWindowCrossingDisplays(by: -1, visibleTiles: { _ in 0...1 }) == true)
     #expect(state.activeSpaceIndex == 0 && state.focusedWindowID == "b")
 
+    #expect(state.focusWindowCrossingDisplays(by: 1, visibleTiles: { _ in 1...2 }) == true)
+    #expect(state.focusedEdge == .end)
     #expect(state.focusWindowCrossingDisplays(by: 1, visibleTiles: { _ in 1...2 }) == true)
     #expect(state.focusedWindowID == "d")
 }
 
-@Test func crossingIntoATileEntersThePaneFacingTheOneLeft() {
+@Test func crossingFromADesktopPanelEntersTheTopPaneOnTheFacingEdge() {
     var state = WorkspaceState(spaces: [
         SpaceState(tiles: [Tile(panes: .stack(["a", "b"]))], focusedWindowID: "b"),
         SpaceState(tiles: [Tile(panes: .v(.h(.p("c"), .p("d")), .h(.p("e"), .p("f"))), activeWindowID: "f")],
@@ -288,20 +300,27 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     ])
     state.setDisplays([builtIn, external], fallback: builtIn)
     #expect(state.focusWindowCrossingDisplays(by: 1) == true)
-    #expect(state.focusedWindowID == "e")
+    #expect(state.focusedEdge == .end)
+    #expect(state.focusWindowCrossingDisplays(by: 1) == true)
+    #expect(state.focusedWindowID == "c")
 }
 
 @Test func crossingReachesAnEmptyShownSpaceButNotAnUnmanagedDisplay() {
     var state = twoDisplays(workspace([["a"]]))
     #expect(state.focusWindowCrossingDisplays(by: 1) == true)
-    #expect(state.focusedDisplay == external && state.focusedWindowID == nil)
+    #expect(state.focusedEdge == .end)
+    #expect(state.focusWindowCrossingDisplays(by: 1) == true)
+    #expect(state.focusedDisplay == external && state.focusedWindowID == nil && state.focusedEdge == nil)
+    #expect(state.focusWindowCrossingDisplays(by: -1) == true)
+    #expect(state.focusedDisplay == builtIn && state.focusedEdge == .end)
     #expect(state.focusWindowCrossingDisplays(by: -1) == true)
     #expect(state.focusedWindowID == "a")
 
     var full = workspace((0..<WorkspaceState.spaceCount).map { ["w\($0)"] })
     full.setDisplays([builtIn, external], fallback: builtIn)
+    #expect(full.focusWindowCrossingDisplays(by: 1) == true)
     #expect(full.focusWindowCrossingDisplays(by: 1) == false)
-    #expect(full.activeSpaceIndex == 0)
+    #expect(full.activeSpaceIndex == 0 && full.focusedEdge == .end)
 }
 
 @Test func withOneDisplayKeyNavigationStopsAtTheRibbonEnd() {
@@ -309,8 +328,9 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     state.setDisplays([builtIn], fallback: builtIn)
     #expect(state.focusWindowCrossingDisplays(by: 1) == true)
     #expect(state.focusedWindowID == "b")
+    #expect(state.focusWindowCrossingDisplays(by: 1) == true)
     #expect(state.focusWindowCrossingDisplays(by: 1) == false)
-    #expect(state.activeSpaceIndex == 0 && state.focusedWindowID == "b")
+    #expect(state.activeSpaceIndex == 0 && state.focusedEdge == .end)
 }
 
 // MARK: - Invariants and persistence
@@ -366,12 +386,18 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
             }
             let problems = displayViolations(state)
             #expect(problems.isEmpty, "seed \(seed) step \(step) \(operation): \(problems)\n\(state)")
-            var decoded = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
-            #expect(decoded.spaces == state.spaces && decoded.shownSpaceIndices == state.shownSpaceIndices
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let encoded = try encoder.encode(state)
+            var decoded = try JSONDecoder().decode(WorkspaceState.self, from: encoded)
+            // A focused desktop panel is not saved; it comes back as the window beside it.
+            let onPanel = state.spaces.contains { $0.focusedEdge != nil }
+            #expect((decoded.spaces == state.spaces || onPanel) && decoded.shownSpaceIndices == state.shownSpaceIndices
                 && decoded.activeSpaceIndex == state.activeSpaceIndex && decoded.displays.ids.isEmpty)
             decoded.setDisplays(state.displays.ids, fallback: state.displays.fallback)
-            #expect(decoded == state, "seed \(seed) step \(step) \(operation): round trip")
-            if !problems.isEmpty || decoded != state { return }
+            let sameSaved = try encoder.encode(decoded) == encoded
+            #expect(decoded == state || (onPanel && sameSaved), "seed \(seed) step \(step) \(operation): round trip")
+            if !problems.isEmpty || !(decoded == state || (onPanel && sameSaved)) { return }
         }
     }
 }

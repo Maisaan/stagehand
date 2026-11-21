@@ -61,8 +61,9 @@ struct MultiDisplayModelTests {
         let externalID = try external(arrangement).id
 
         harness.model.navigate(.focusNext)
+        harness.model.navigate(.focusNext)
         await harness.settle()
-        #expect(harness.model.state.focusedWindowID == "a")
+        #expect(harness.model.state.focusedEdge == .end)
         #expect(harness.model.state.activeSpaceIndex == 0)
 
         harness.model.navigateFromKeyboard(.focusNext)
@@ -77,11 +78,12 @@ struct MultiDisplayModelTests {
         #expect(harness.model.state.focusedWindowID == "c")
 
         harness.model.navigateFromKeyboard(.focusNext)
+        harness.model.navigateFromKeyboard(.focusNext)
         await harness.settle()
-        #expect(harness.model.state.focusedWindowID == "c")
+        #expect(harness.model.state.focusedEdge == .end)
+        #expect(harness.model.state.activeSpaceIndex == 1)
 
-        harness.model.navigateFromKeyboard(.focusPrevious)
-        harness.model.navigateFromKeyboard(.focusPrevious)
+        for _ in 0..<5 { harness.model.navigateFromKeyboard(.focusPrevious) }
         await harness.settle()
         #expect(harness.model.state.activeSpaceIndex == 0)
         #expect(harness.model.state.focusedWindowID == "a")
