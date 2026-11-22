@@ -67,13 +67,15 @@ struct WorkspaceLayoutStore {
         saved.isPaused = false
         saved.reconcile(windowIDs: saved.spaces.flatMap(\.windowIDs).filter { launchDates[$0] != nil })
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
+                                                withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
         let data = try JSONEncoder().encode(
             SavedLayout(version: Self.currentVersion, state: saved, processLaunchDates: launchDates,
                         preferredHeights: preferredHeights.filter { launchDates[$0.key] != nil }
                             .mapValues(Double.init))
         )
         try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
     enum LoadResult: Equatable {

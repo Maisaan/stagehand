@@ -44,8 +44,9 @@ extension StagehandModel {
             return report
         }
         let pid = probe.processIdentifier
-        func hold() { kill(pid, SIGUSR1) }
-        func release() { kill(pid, SIGUSR2) }
+        func signalProbe(_ signal: Int32) { if !probe.isTerminated { kill(pid, signal) } }
+        func hold() { signalProbe(SIGUSR1) }
+        func release() { signalProbe(SIGUSR2) }
         defer {
             release()
             probe.terminate()

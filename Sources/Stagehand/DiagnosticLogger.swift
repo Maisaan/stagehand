@@ -254,7 +254,7 @@ final class DiagnosticLogger {
         )
         // O_APPEND makes every write land at the current end even if another
         // handle or a prune touched the file; the mode applies only on creation.
-        let descriptor = open(logURL.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        let descriptor = open(logURL.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw Self.posixError() }
         // Logs written by earlier versions were world-readable.
         _ = fchmod(descriptor, 0o600)
@@ -333,7 +333,8 @@ final class DiagnosticLogger {
     private static func replaceLog(at url: URL, with data: Data) throws {
         let temporary = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).prune-\(getpid())")
-        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o600)
+        unlink(temporary.path)
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw posixError() }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         do {
