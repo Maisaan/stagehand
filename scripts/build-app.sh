@@ -57,10 +57,14 @@ strip -x "$stagehand_bundle/Contents/MacOS/Stagehand"
 
 # Accessibility permission follows the code signature. A stable identity keeps the
 # grant across rebuilds; an ad-hoc signature changes every time. Prefer an explicit
-# STAGEHAND_SIGNING_IDENTITY, then the self-signed identity from
-# scripts/create-signing-identity.sh, then a local Apple Development certificate,
-# then ad-hoc. None of these produce a notarized distribution build.
+# STAGEHAND_SIGNING_IDENTITY, then a Developer ID Application certificate, then the
+# self-signed identity from scripts/create-signing-identity.sh, then a local Apple
+# Development certificate, then ad-hoc. None of these notarize the build.
 stagehand_signing_identity="${STAGEHAND_SIGNING_IDENTITY:-}"
+if [[ -z "$stagehand_signing_identity" ]]; then
+    stagehand_signing_identity="$(security find-identity -v -p codesigning 2>/dev/null \
+        | awk -F'"' '/"Developer ID Application: / { print $2; exit }')"
+fi
 if [[ -z "$stagehand_signing_identity" ]] &&
     security find-identity -v -p codesigning | grep -qF '"Stagehand Local Code Signing"'; then
     stagehand_signing_identity="Stagehand Local Code Signing"
@@ -70,8 +74,14 @@ if [[ -z "$stagehand_signing_identity" ]]; then
         | awk -F'"' '/"Apple Development: / { print $2; exit }')"
 fi
 stagehand_signing_identity="${stagehand_signing_identity:--}"
-codesign --force --sign "$stagehand_signing_identity" "$stagehand_bundle"
+# Hardened Runtime keeps injected libraries and debuggers from borrowing the Accessibility grant.
+codesign --force --options runtime --sign "$stagehand_signing_identity" "$stagehand_bundle"
 codesign --verify --deep --strict "$stagehand_bundle"
+stagehand_signature="$(codesign -dvv "$stagehand_bundle" 2>&1)"
+if [[ "$stagehand_signature" != *"(runtime)"* ]]; then
+    printf 'Error: %s is signed without Hardened Runtime.\n' "$stagehand_bundle" >&2
+    exit 1
+fi
 printf 'Built %s\nVersion: %s (%s)\nSigned with: %s\n' \
     "$stagehand_bundle" "$stagehand_short_version" "$stagehand_build_number" "$stagehand_signing_identity"
 if [[ "$stagehand_signing_identity" == "-" ]]; then
