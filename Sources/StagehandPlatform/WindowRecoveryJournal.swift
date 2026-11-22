@@ -20,10 +20,9 @@ struct WindowRecoveryRecord: Codable, Equatable {
         pid > 0 && windowNumber > 0 && ownerPID > 0 &&
         (windowID == "\(pid):\(windowNumber)" || windowID.hasPrefix("\(pid):fallback:")) &&
         !bundleIdentifier.isEmpty &&
-        frame.minX.isFinite && frame.minY.isFinite && frame.width.isFinite && frame.height.isFinite &&
-        abs(frame.minX) < WindowTuning.recoveryFrameBound && abs(frame.minY) < WindowTuning.recoveryFrameBound &&
-        frame.width > 0 && frame.height > 0 &&
-        frame.width < WindowTuning.recoveryFrameBound && frame.height < WindowTuning.recoveryFrameBound
+        WindowSystem.isPlausibleCoordinate(frame.minX) && WindowSystem.isPlausibleCoordinate(frame.minY) &&
+        WindowSystem.isPlausibleCoordinate(frame.width) && WindowSystem.isPlausibleCoordinate(frame.height) &&
+        frame.width > 0 && frame.height > 0
     }
 
     func matchesProcess(bundleIdentifier: String?, pid: Int32, launchDate: Date?) -> Bool {

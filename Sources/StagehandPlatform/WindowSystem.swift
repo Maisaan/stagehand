@@ -50,7 +50,7 @@ public enum WindowTuning {
     /// The widest strip a user may allow for an app that clamps its windows onscreen.
     public static let maximumParkedRemnantWidth: CGFloat = 600
     /// A journaled coordinate or size beyond this is treated as corrupt rather than restored.
-    public static let recoveryFrameBound: CGFloat = 100_000
+    public static let plausibleCoordinateBound: CGFloat = 100_000
     /// Cadence of the poll that writes a deferred recovery frame once its window
     /// is no longer minimized. Runs only while such records exist, even when stopped.
     public static let deferredRecoveryPollSeconds: Int = 5
@@ -950,8 +950,7 @@ public final class WindowSystem {
             }
             let missingMetadata = Set(candidates.filter { !$0.isChild }.compactMap { candidate -> String? in
                 guard let missing = candidate.metadata.missing else { return nil }
-                return "window=\(candidate.windowNumber.map(String.init) ?? "nil") " +
-                    "title=\(candidate.metadata.title.map { "\"\($0)\"" } ?? "nil") missing: \(missing)"
+                return "window=\(candidate.windowNumber.map(String.init) ?? "nil") missing: \(missing)"
             })
             if focusDiagnosticsEnabled {
                 for description in missingMetadata.subtracting(reportedMissingMetadata[appPID] ?? []) {
@@ -2874,7 +2873,9 @@ public final class WindowSystem {
         let value = unsafeDowncast(raw, to: AXValue.self)
         guard AXValueGetType(value) == .cgPoint else { return nil }
         var point = CGPoint.zero
-        return AXValueGetValue(value, .cgPoint, &point) ? point : nil
+        guard AXValueGetValue(value, .cgPoint, &point),
+              isPlausibleCoordinate(point.x), isPlausibleCoordinate(point.y) else { return nil }
+        return point
     }
 
     nonisolated static func size(_ raw: CFTypeRef?) -> CGSize? {
@@ -2882,7 +2883,13 @@ public final class WindowSystem {
         let value = unsafeDowncast(raw, to: AXValue.self)
         guard AXValueGetType(value) == .cgSize else { return nil }
         var size = CGSize.zero
-        return AXValueGetValue(value, .cgSize, &size) ? size : nil
+        guard AXValueGetValue(value, .cgSize, &size),
+              isPlausibleCoordinate(size.width), isPlausibleCoordinate(size.height) else { return nil }
+        return size
+    }
+
+    nonisolated static func isPlausibleCoordinate(_ value: CGFloat) -> Bool {
+        value.isFinite && abs(value) < WindowTuning.plausibleCoordinateBound
     }
 
     private func writePosition(_ element: AXUIElement, position: CGPoint) -> Bool {

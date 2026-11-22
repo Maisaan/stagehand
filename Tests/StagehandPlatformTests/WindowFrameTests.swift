@@ -300,3 +300,21 @@ struct WindowFrameTests {
     #expect(!WindowSystem.isCompanionPanel(level: 0))
     #expect(!WindowSystem.isCompanionPanel(level: nil))
 }
+
+@Test(arguments: [CGFloat.nan, .infinity, -.infinity, 1e300])
+func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat) throws {
+    var point = CGPoint(x: bad, y: 10)
+    var size = CGSize(width: 800, height: bad)
+    let position = try #require(AXValueCreate(.cgPoint, &point))
+    let extent = try #require(AXValueCreate(.cgSize, &size))
+
+    #expect(WindowSystem.point(position) == nil)
+    #expect(WindowSystem.size(extent) == nil)
+}
+
+@Test func offscreenParkingCoordinatesStillDecode() throws {
+    var point = CGPoint(x: -12_000, y: 4_000)
+    let position = try #require(AXValueCreate(.cgPoint, &point))
+
+    #expect(WindowSystem.point(position) == point)
+}
