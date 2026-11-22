@@ -249,6 +249,6 @@ private func waitUntil(
 /// bundle, and must pass a path with spaces or quotes as one shell argument.
 @Test func onboardingRelaunchScriptWaitsForThePidAndQuotesThePath() {
     let script = OnboardingRelaunch.script(pid: 4242, bundlePath: "/Apps/It's here/Stagehand.app")
-    #expect(script.hasPrefix("while kill -0 4242 2>/dev/null; do sleep 0.2; done; open -n "))
+    #expect(script.hasPrefix("while kill -0 4242 2>/dev/null; do sleep 0.2; done; /usr/bin/open -n "))
     #expect(script.hasSuffix("open -n '/Apps/It'\\''s here/Stagehand.app'"))
 }

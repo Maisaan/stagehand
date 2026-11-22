@@ -447,7 +447,7 @@ enum OnboardingRelaunch {
     /// and reopened so `sh` sees one literal argument.
     static func script(pid: pid_t, bundlePath: String) -> String {
         let quoted = "'" + bundlePath.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        return "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; open -n \(quoted)"
+        return "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; /usr/bin/open -n \(quoted)"
     }
 
     @MainActor

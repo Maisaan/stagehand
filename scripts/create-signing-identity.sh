@@ -49,7 +49,8 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$name" \
 openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -name "$name" \
     -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
     -passout "pass:$password" -out "$work/identity.p12"
-security import "$work/identity.p12" -k "$keychain" -P "$password" -T /usr/bin/codesign >/dev/null
+# No -T /usr/bin/codesign: that would let any process sign as Stagehand without a keychain prompt.
+security import "$work/identity.p12" -k "$keychain" -P "$password" >/dev/null
 printf 'Imported signing identity: %s\n' "$name"
 # Trust it for code signing only.
 trust_certificate "$work/cert.pem"
