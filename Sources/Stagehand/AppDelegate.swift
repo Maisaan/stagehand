@@ -227,7 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         return list.lazy.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }.prefix(limit).map {
-            (($0[kCGWindowOwnerName as String] as? String) ?? "?", ($0[kCGWindowNumber as String] as? Int) ?? 0)
+            let ownerPID = ($0[kCGWindowOwnerPID as String] as? pid_t) ?? 0
+            return (NSRunningApplication(processIdentifier: ownerPID)?.bundleIdentifier ?? "pid \(ownerPID)",
+                    ($0[kCGWindowNumber as String] as? Int) ?? 0)
         }
     }
 

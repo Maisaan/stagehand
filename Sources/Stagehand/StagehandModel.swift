@@ -868,7 +868,7 @@ final class StagehandModel: ObservableObject {
                 "reason": "window_recovery_pending",
                 "pendingIDs": pendingPIDs.filter { blockingPIDs.contains($0.key) }.values.flatMap { $0 }.sorted()
                     .joined(separator: ","),
-                "apps": names.joined(separator: ",")
+                "apps": Self.bundleIdentifiers(blockingPIDs).joined(separator: ",")
             ])
             warning = "Stagehand couldn't restore every window from its interrupted session"
                 + (names.isEmpty ? "" : " (\(names.joined(separator: ", ")))")
@@ -893,7 +893,7 @@ final class StagehandModel: ObservableObject {
             let names = Self.applicationNames(waitingPIDs)
             diagnostics.record("start_with_applications_set_aside", details: [
                 "pids": waitingPIDs.map(String.init).sorted().joined(separator: ","),
-                "apps": names.joined(separator: ",")
+                "apps": Self.bundleIdentifiers(waitingPIDs).joined(separator: ",")
             ])
             setAsidePIDs = waitingPIDs
             updateSetAsideNotice()
@@ -963,6 +963,10 @@ final class StagehandModel: ObservableObject {
 
     func pause() {
         stop(reason: "manual", automatic: false)
+    }
+
+    static func bundleIdentifiers(_ pids: Set<pid_t>) -> [String] {
+        pids.sorted().map { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier ?? "pid \($0)" }
     }
 
     static func applicationNames(_ pids: Set<pid_t>) -> [String] {
