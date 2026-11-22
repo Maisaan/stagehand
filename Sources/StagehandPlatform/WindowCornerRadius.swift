@@ -20,10 +20,13 @@ public enum WindowCornerRadius {
         return MainThreadActivity.during("windowCornerRadius") { nativeRadius(windowNumber) }
     }
 
+    // Native window corners are a few dozen points; larger values come from an app, not macOS.
+    static let maximumNativeRadius: CGFloat = 64
+
     static func validatedRadius(_ values: [NSNumber]) -> CGFloat? {
         guard let first = values.first else { return nil }
         let radius = CGFloat(first.doubleValue)
-        guard radius.isFinite, radius >= 0 else { return nil }
+        guard radius.isFinite, radius >= 0, radius <= maximumNativeRadius else { return nil }
         // SkyLight currently returns four values. Their per-corner order is private,
         // so only consume a uniform shape instead of assigning asymmetric corners incorrectly.
         guard values.dropFirst().allSatisfy({ value in

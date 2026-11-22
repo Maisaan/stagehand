@@ -318,3 +318,8 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
 
     #expect(WindowSystem.point(position) == point)
 }
+
+@Test @MainActor func aCornerRadiusNoNativeWindowHasIsIgnored() {
+    #expect(WindowCornerRadius.validatedRadius([16, 16, 16, 16]) == 16)
+    #expect(WindowCornerRadius.validatedRadius([1e9, 1e9, 1e9, 1e9]) == nil)
+}
