@@ -274,6 +274,25 @@ public struct SpaceState: Codable, Equatable, Sendable {
         return true
     }
 
+    /// -1 while the start panel has focus, `tiles.count` while the end panel does.
+    var focusedRibbonSlot: Int? {
+        switch focusedEdge {
+        case .start: -1
+        case .end: tiles.count
+        case nil: focusedTileIndex
+        }
+    }
+
+    fileprivate mutating func focusRibbonSlot(_ slot: Int) {
+        if slot < 0 {
+            _ = focusEdge(.start)
+        } else if slot >= tiles.count {
+            _ = focusEdge(.end)
+        } else {
+            setFocus(windowID: tiles[slot].activeWindowID)
+        }
+    }
+
     /// The tile index a window placed at the space's focus takes: after the
     /// focused tile, or at the focused desktop panel's end.
     fileprivate var insertionIndex: Int {
@@ -1061,9 +1080,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
 
     /// A focus step left (`direction` < 0) or right. With `visibleTiles`, keys at
     /// the ribbon's end cross displays as `focusWindowCrossingDisplays` does. With
-    /// `linked`, every other space on any display takes the active ribbon's tile
-    /// step, each stopping at its own end, and still steps when the active ribbon
-    /// cannot. True when any space's focus moved.
+    /// `linked`, every other space on any display takes the active ribbon's step,
+    /// desktop panels included, each stopping at its own panel, and still steps
+    /// when the active ribbon cannot. True when any space's focus moved.
     @discardableResult
     public mutating func stepRibbon(by direction: Int, linked: Bool,
                                     crossingDisplays visibleTiles: ((Int) -> ClosedRange<Int>?)? = nil) -> Bool {
@@ -1077,11 +1096,11 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return linked && stepOtherRibbons(by: direction.signum())
     }
 
-    /// Nil when focus changed space or stayed on the same tile.
+    /// Nil when focus changed space or stayed on the same tile or panel.
     private func ribbonStep(since previous: WorkspaceState) -> Int? {
         guard previous.activeSpaceIndex == activeSpaceIndex,
-              let before = previous.currentSpace.focusedTileIndex,
-              let after = currentSpace.focusedTileIndex, after != before else { return nil }
+              let before = previous.currentSpace.focusedRibbonSlot,
+              let after = currentSpace.focusedRibbonSlot, after != before else { return nil }
         return after - before
     }
 
@@ -1089,10 +1108,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     private mutating func stepOtherRibbons(by steps: Int) -> Bool {
         var moved = false
         for index in spaces.indices where index != activeSpaceIndex {
-            guard let current = spaces[index].focusedTileIndex else { continue }
-            let target = min(max(current + steps, 0), spaces[index].tiles.count - 1)
+            guard let current = spaces[index].focusedRibbonSlot else { continue }
+            let target = min(max(current + steps, -1), spaces[index].tiles.count)
             guard target != current else { continue }
-            spaces[index].setFocus(windowID: spaces[index].tiles[target].activeWindowID)
+            spaces[index].focusRibbonSlot(target)
             moved = true
         }
         return moved

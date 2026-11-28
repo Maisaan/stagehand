@@ -122,12 +122,13 @@ private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplaySh
     ) == .focusNext)
 }
 
-@MainActor @Test func aSwipePastTheRibbonsEndCommitsOnlyWhenLinkedRibbonsCanStep() {
+@MainActor @Test func aSwipePastTheRibbonsStartPanelCommitsOnlyWhenLinkedRibbonsCanStep() {
     let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
-    let state = WorkspaceState(spaces: [
+    var state = WorkspaceState(spaces: [
         SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a"),
         SpaceState(windowIDs: ["c", "d"], focusedWindowID: "d")
     ])
+    #expect(state.apply(.focusPrevious) && state.focusedEdge == .start)
     let base = Dictionary(uniqueKeysWithValues: WindowLayout.placements(for: state, availableFrame: viewport)
         .map { ($0.windowID, $0.frame) })
     func action(displacement: Double, linked: Bool) -> NavigationAction? {
