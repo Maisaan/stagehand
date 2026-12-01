@@ -88,6 +88,7 @@ final class NavigationOverlays {
     private var dismissTask: Task<Void, Never>?
     let hudModel = NavigationHUDModel()
     private let shortcutHints: ShortcutHintsRibbon
+    private let desktopCards: DesktopCards
     var onFocusWindow: ((String, Int?) -> Void)?
     var onSelectSpace: ((Int) -> Void)?
     var onShareWindow: ((String, Int) -> Void)?
@@ -116,6 +117,8 @@ final class NavigationOverlays {
         self.reduceMotion = reduceMotion
         self.pointerLocation = pointerLocation
         shortcutHints = ShortcutHintsRibbon(reduceMotion: reduceMotion)
+        desktopCards = DesktopCards(reduceMotion: reduceMotion)
+        desktopCards.onFocusWindow = { [weak self] id, spaceIndex in self?.onFocusWindow?(id, spaceIndex) }
         shortcutHints.screen = { [weak self] in self?.screen(of: self?.focusedNavigationDisplay) }
         hudModel.onFocusWindow = { [weak self] id in self?.onFocusWindow?(id, self?.presentedOtherSpaceIndex) }
         hudModel.onSelectSpace = { [weak self] index in self?.onSelectSpace?(index) }
@@ -143,6 +146,7 @@ final class NavigationOverlays {
         borderColor = color
         for panel in borderPanels { (panel.contentView as? BorderView)?.color = color }
         hudModel.appBarColor = color
+        desktopCards.setAccentColor(color)
     }
 
     private func hudPanel() -> OverlayPanel {
@@ -227,6 +231,25 @@ final class NavigationOverlays {
             hudModel.showingSpaces = false
             hudModel.warning = nil
             presentHUD(dismissAfter: Self.navigationHUDDwell)
+        }
+        let wanted = desktopCardContents(state: state, windows: windows)
+        desktopCards.fadeOut(keeping: Dictionary(wanted.map { ($0.display.number, $0.content) },
+                                                 uniquingKeysWith: { first, _ in first }))
+    }
+
+    func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) {
+        desktopCards.settle(desktopCardContents(state: state, windows: windows))
+    }
+
+    private func desktopCardContents(state: WorkspaceState, windows: [WindowRecord])
+        -> [(display: NavigationDisplay, content: DesktopCardContent)] {
+        let records = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return (navigationDisplays?() ?? []).compactMap { display in
+            guard state.spaces.indices.contains(display.spaceIndex),
+                  let content = DesktopCardContent(space: state.spaces[display.spaceIndex],
+                                                   spaceIndex: display.spaceIndex, records: records)
+            else { return nil }
+            return (display, content)
         }
     }
 
@@ -465,6 +488,7 @@ final class NavigationOverlays {
         // Desktop binds the panels there without making them visible on every Desktop.
         borderPanels = []
         hud = nil
+        desktopCards.release()
     }
 
     /// Hides the overlays but keeps their panels for a resume, which always returns to
@@ -485,6 +509,7 @@ final class NavigationOverlays {
         hudGeneration &+= 1
         hudIsExiting = false
         shortcutHints.hide()
+        desktopCards.orderOutAll()
         MainThreadActivity.during("overlays orderOut") {
             borderPanels.forEach { $0.orderOut(nil) }
             hud?.orderOut(nil)
@@ -933,7 +958,7 @@ final class NavigationHUDModel: ObservableObject {
 
     /// The app bar's groups: each tile's windows in reading order, leaving out
     /// windows without a record and tiles left empty by that.
-    static func tiles(of space: SpaceState, records: [String: WindowRecord]) -> [AppBarTile] {
+    nonisolated static func tiles(of space: SpaceState, records: [String: WindowRecord]) -> [AppBarTile] {
         space.tiles.compactMap { tile in
             let windows = tile.windowIDs.compactMap { records[$0] }
             return windows.isEmpty ? nil : AppBarTile(id: tile.id, windows: windows)
@@ -1186,7 +1211,7 @@ private extension RibbonAnimationCurve {
     }
 }
 
-private struct ResponsiveButtonStyle: ButtonStyle {
+struct ResponsiveButtonStyle: ButtonStyle {
     let reduceMotion: Bool
     let configuration: InterfaceAnimationConfiguration
 

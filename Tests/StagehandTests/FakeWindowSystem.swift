@@ -443,6 +443,8 @@ final class FakeOverlays: NavigationPresenting {
     }
     func showNavigation(state: WorkspaceState, windows: [WindowRecord]) { navigationShown += 1 }
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord]) {}
+    private(set) var lastDesktopCardSettle: WorkspaceState?
+    func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) { lastDesktopCardSettle = state }
     func showWarning(_ message: String) { warnings.append(message) }
     private(set) var notices: [String] = []
     func showNotice(_ message: String) { notices.append(message) }

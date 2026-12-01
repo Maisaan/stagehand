@@ -945,6 +945,7 @@ extension StagehandModel {
         overlays.setBorderColor(focusBorderColor)
         if request == .navigation { overlays.showNavigation(state: state, windows: windows) }
         else { overlays.updateNavigation(state: state, windows: windows) }
+        overlays.settleDesktopCards(state: state, windows: windows)
         return .completed
     }
 
