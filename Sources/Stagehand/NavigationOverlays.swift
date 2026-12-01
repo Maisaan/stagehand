@@ -79,6 +79,8 @@ struct NavigationHUDGeometry {
 
 @MainActor
 final class NavigationOverlays {
+    private static let navigationHUDDwell: Duration = .milliseconds(750)
+
     private(set) var borderPanels: [OverlayPanel] = []
     private(set) var hud: OverlayPanel?
     private var hudGeneration: UInt64 = 0
@@ -120,7 +122,7 @@ final class NavigationOverlays {
         hudModel.onShareWindow = { [weak self] id, index in self?.onShareWindow?(id, index) }
         hudModel.onRemoveWindow = { [weak self] id in self?.onRemoveWindow?(id, self?.presentedOtherSpaceIndex) }
         hudModel.onContentChange = { [weak self] in
-            self?.presentHUD(dismissAfter: .milliseconds(1_500))
+            self?.presentHUD(dismissAfter: Self.navigationHUDDwell)
         }
     }
 
@@ -224,7 +226,7 @@ final class NavigationOverlays {
             updateNavigation(state: state, windows: windows)
             hudModel.showingSpaces = false
             hudModel.warning = nil
-            presentHUD(dismissAfter: .milliseconds(1_500))
+            presentHUD(dismissAfter: Self.navigationHUDDwell)
         }
     }
 
@@ -349,7 +351,7 @@ final class NavigationOverlays {
             presentedDisplay = navigationDisplays?().first { $0.number == hovered.number } ?? hovered
             MainThreadActivity.during("hudModel update") { publishNavigation() }
         }
-        presentHUD(dismissAfter: .milliseconds(1_500))
+        presentHUD(dismissAfter: Self.navigationHUDDwell)
     }
 
     private func presentHUD(dismissAfter: Duration) {
