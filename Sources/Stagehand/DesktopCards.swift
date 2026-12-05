@@ -11,9 +11,10 @@ enum DesktopCardPlace: Equatable {
 
 struct DesktopCardContent: Equatable {
     static let height: CGFloat = 66
-    private static let horizontalPadding: CGFloat = 12
-    private static let spaceNumberWidth: CGFloat = 22
-    private static let rowSpacing: CGFloat = 8
+    static let padding: CGFloat = 8
+    static let trailingPadding: CGFloat = 12
+    static let spaceTileSide = height - padding * 2
+    static let tileSpacing: CGFloat = 10
     private static let itemWidth: CGFloat = 32
     private static let itemSpacing: CGFloat = 4
 
@@ -40,7 +41,7 @@ struct DesktopCardContent: Equatable {
         let windowCount = tiles.reduce(0) { $0 + $1.windows.count }
         let items = CGFloat(windowCount + panelSlotCount)
         let gaps = CGFloat(max(0, tiles.count + panelSlotCount - 1))
-        return Self.horizontalPadding * 2 + Self.spaceNumberWidth + Self.rowSpacing * 2 + 1
+        return Self.padding + Self.spaceTileSide + Self.tileSpacing + Self.trailingPadding
             + items * Self.itemWidth + gaps * Self.itemSpacing
     }
 
@@ -50,13 +51,11 @@ struct DesktopCardContent: Equatable {
 @MainActor
 final class DesktopCardModel: ObservableObject {
     @Published var content: DesktopCardContent
-    @Published var accentColor: NSColor
     @Published var reduceMotion = false
     var onFocusWindow: ((String) -> Void)?
 
-    init(content: DesktopCardContent, accentColor: NSColor) {
+    init(content: DesktopCardContent) {
         self.content = content
-        self.accentColor = accentColor
     }
 }
 
@@ -76,7 +75,6 @@ final class DesktopCards {
     private static let screenMargin: CGFloat = 32
 
     private var cards: [CGDirectDisplayID: Card] = [:]
-    private var accentColor = BorderView.defaultColor
     private let reduceMotion: () -> Bool
     private let configuration = InterfaceAnimationConfiguration.default
     /// The space index is set for a card on a display other than the focused one.
@@ -84,11 +82,6 @@ final class DesktopCards {
 
     init(reduceMotion: @escaping () -> Bool) {
         self.reduceMotion = reduceMotion
-    }
-
-    func setAccentColor(_ color: NSColor) {
-        accentColor = color
-        for card in cards.values where !card.model.accentColor.isEqual(color) { card.model.accentColor = color }
     }
 
     /// Fades out every card whose display will no longer show the same card.
@@ -134,7 +127,7 @@ final class DesktopCards {
 
     private func card(for display: NavigationDisplay, content: DesktopCardContent) -> Card {
         if let card = cards[display.number] { return card }
-        let model = DesktopCardModel(content: content, accentColor: accentColor)
+        let model = DesktopCardModel(content: content)
         let panel = OverlayPanel(level: Self.level)
         let hosting = FirstMouseHostingView(rootView: DesktopCardView(model: model))
         hosting.sizingOptions = []
@@ -211,36 +204,27 @@ private struct DesktopCardView: View {
     var body: some View {
         let content = model.content
         let shape = RoundedRectangle(cornerRadius: 15)
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Text("\(content.spaceNumber, format: .number.precision(.integerLength(2)))")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .frame(width: 22, height: 32)
-                Rectangle().fill(.white.opacity(0.15)).frame(width: 1, height: 18)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        if content.place != .emptySpace { panelSlot(selected: content.place == .start) }
-                        ForEach(content.tiles) { tile in
-                            if tile.windows.count == 1, let window = tile.windows.first {
-                                windowButton(window)
-                            } else {
-                                HStack(spacing: 0) { ForEach(tile.windows) { windowButton($0) } }
-                                    .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
-                            }
+        HStack(spacing: DesktopCardContent.tileSpacing) {
+            spaceTile(number: content.spaceNumber)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    if content.place != .emptySpace { panelSlot(selected: content.place == .start) }
+                    ForEach(content.tiles) { tile in
+                        if tile.windows.count == 1, let window = tile.windows.first {
+                            windowButton(window)
+                        } else {
+                            HStack(spacing: 0) { ForEach(tile.windows) { windowButton($0) } }
+                                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
                         }
-                        panelSlot(selected: content.place != .start)
                     }
+                    panelSlot(selected: content.place != .start)
                 }
-                .defaultScrollAnchor(content.place == .start ? .leading : .trailing)
-                .frame(height: 32)
             }
-            Text(content.label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.8))
+            .defaultScrollAnchor(content.place == .start ? .leading : .trailing)
+            .frame(height: 32)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.leading, DesktopCardContent.padding)
+        .padding(.trailing, DesktopCardContent.trailingPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(white: 0.075).opacity(0.97), in: shape)
         .overlay { shape.stroke(.white.opacity(0.12), lineWidth: 1) }
@@ -249,19 +233,30 @@ private struct DesktopCardView: View {
         .accessibilityLabel("Space \(content.spaceNumber), \(content.label)")
     }
 
+    private func spaceTile(number: Int) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        return VStack(spacing: 3) {
+            Text("SPACE")
+                .font(.system(size: 7.5, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(.white.opacity(0.55))
+            Text("\(number, format: .number.precision(.integerLength(2)))")
+                .font(.system(size: 20, weight: .bold, design: .monospaced))
+                .foregroundStyle(.white)
+        }
+        .frame(width: DesktopCardContent.spaceTileSide, height: DesktopCardContent.spaceTileSide)
+        .background(.white.opacity(0.1), in: shape)
+        .overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+        .accessibilityHidden(true)
+    }
+
     private func panelSlot(selected: Bool) -> some View {
-        let accent = Color(nsColor: model.accentColor)
-        return RoundedRectangle(cornerRadius: 6)
-            .strokeBorder(selected ? accent.opacity(0.9) : .white.opacity(0.3),
-                          style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-            .frame(width: 22, height: 22)
+        Image(systemName: "display")
+            .font(.system(size: 16, weight: .regular))
+            .foregroundStyle(selected ? Color(white: 0.07) : .white.opacity(0.5))
             .frame(width: 32, height: 32)
             .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(accent.opacity(0.25))
-                        .overlay { RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(0.8), lineWidth: 1) }
-                }
+                if selected { RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.9)) }
             }
             .accessibilityHidden(true)
     }

@@ -146,7 +146,6 @@ final class NavigationOverlays {
         borderColor = color
         for panel in borderPanels { (panel.contentView as? BorderView)?.color = color }
         hudModel.appBarColor = color
-        desktopCards.setAccentColor(color)
     }
 
     private func hudPanel() -> OverlayPanel {
