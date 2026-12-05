@@ -21,6 +21,7 @@ protocol NavigationPresenting: AnyObject {
     var onRemoveWindow: ((String, Int?) -> Void)? { get set }
     /// The managed displays: navigation shows the bar on the focused one, hover on the one hovered.
     var navigationDisplays: (() -> [NavigationDisplay])? { get set }
+    var spaceBorderColor: ((Int) -> NSColor)? { get set }
     var canRevealNavigation: (() -> Bool)? { get set }
     /// True while the pointer carries another app's drag-and-drop; the app bar then
     /// ignores the pointer so a drop near the notch reaches the window under it.
@@ -37,6 +38,7 @@ protocol NavigationPresenting: AnyObject {
     /// Shows the card on each display whose space has its keyboard on a desktop panel or
     /// has no windows; call only once a layout has settled.
     func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord])
+    func refreshDesktopCardColors()
     func showWarning(_ message: String)
     /// A brief note in the app bar, such as a refused tile change: shorter-lived than a
     /// warning, never takes focus, and the next navigation replaces it.

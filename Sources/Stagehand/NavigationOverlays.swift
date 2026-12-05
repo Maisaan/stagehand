@@ -94,6 +94,7 @@ final class NavigationOverlays {
     var onShareWindow: ((String, Int) -> Void)?
     var onRemoveWindow: ((String, Int?) -> Void)?
     var navigationDisplays: (() -> [NavigationDisplay])?
+    var spaceBorderColor: ((Int) -> NSColor)?
     var canRevealNavigation: (() -> Bool)?
     var pointerCarriesDrop: (() -> Bool)?
     var onPointerMoved: (() -> Void)? {
@@ -119,6 +120,7 @@ final class NavigationOverlays {
         shortcutHints = ShortcutHintsRibbon(reduceMotion: reduceMotion)
         desktopCards = DesktopCards(reduceMotion: reduceMotion)
         desktopCards.onFocusWindow = { [weak self] id, spaceIndex in self?.onFocusWindow?(id, spaceIndex) }
+        desktopCards.spaceColor = { [weak self] index in self?.spaceBorderColor?(index) ?? BorderView.defaultColor }
         shortcutHints.screen = { [weak self] in self?.screen(of: self?.focusedNavigationDisplay) }
         hudModel.onFocusWindow = { [weak self] id in self?.onFocusWindow?(id, self?.presentedOtherSpaceIndex) }
         hudModel.onSelectSpace = { [weak self] index in self?.onSelectSpace?(index) }
@@ -146,7 +148,6 @@ final class NavigationOverlays {
         borderColor = color
         for panel in borderPanels { (panel.contentView as? BorderView)?.color = color }
         hudModel.appBarColor = color
-        desktopCards.setAccentColor(color)
     }
 
     private func hudPanel() -> OverlayPanel {
@@ -239,6 +240,10 @@ final class NavigationOverlays {
 
     func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) {
         desktopCards.settle(desktopCardContents(state: state, windows: windows))
+    }
+
+    func refreshDesktopCardColors() {
+        desktopCards.refreshSpaceColors()
     }
 
     private func desktopCardContents(state: WorkspaceState, windows: [WindowRecord])

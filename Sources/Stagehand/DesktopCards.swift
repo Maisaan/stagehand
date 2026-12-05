@@ -51,13 +51,13 @@ struct DesktopCardContent: Equatable {
 @MainActor
 final class DesktopCardModel: ObservableObject {
     @Published var content: DesktopCardContent
-    @Published var accentColor: NSColor
+    @Published var spaceColor: NSColor
     @Published var reduceMotion = false
     var onFocusWindow: ((String) -> Void)?
 
-    init(content: DesktopCardContent, accentColor: NSColor) {
+    init(content: DesktopCardContent, spaceColor: NSColor) {
         self.content = content
-        self.accentColor = accentColor
+        self.spaceColor = spaceColor
     }
 }
 
@@ -69,6 +69,7 @@ final class DesktopCards {
     private struct Card {
         let panel: OverlayPanel
         let model: DesktopCardModel
+        var spaceIndex: Int
         var generation: UInt64 = 0
         var isLeaving = false
     }
@@ -77,19 +78,23 @@ final class DesktopCards {
     private static let screenMargin: CGFloat = 32
 
     private var cards: [CGDirectDisplayID: Card] = [:]
-    private var accentColor = BorderView.defaultColor
     private let reduceMotion: () -> Bool
     private let configuration = InterfaceAnimationConfiguration.default
     /// The space index is set for a card on a display other than the focused one.
     var onFocusWindow: ((String, Int?) -> Void)?
+    var spaceColor: (Int) -> NSColor = { _ in BorderView.defaultColor }
 
     init(reduceMotion: @escaping () -> Bool) {
         self.reduceMotion = reduceMotion
     }
 
-    func setAccentColor(_ color: NSColor) {
-        accentColor = color
-        for card in cards.values where !card.model.accentColor.isEqual(color) { card.model.accentColor = color }
+    func refreshSpaceColors() {
+        for card in cards.values { updateColor(of: card) }
+    }
+
+    private func updateColor(of card: Card) {
+        let color = spaceColor(card.spaceIndex)
+        if !card.model.spaceColor.isEqual(color) { card.model.spaceColor = color }
     }
 
     /// Fades out every card whose display will no longer show the same card.
@@ -135,7 +140,7 @@ final class DesktopCards {
 
     private func card(for display: NavigationDisplay, content: DesktopCardContent) -> Card {
         if let card = cards[display.number] { return card }
-        let model = DesktopCardModel(content: content, accentColor: accentColor)
+        let model = DesktopCardModel(content: content, spaceColor: spaceColor(display.spaceIndex))
         let panel = OverlayPanel(level: Self.level)
         let hosting = FirstMouseHostingView(rootView: DesktopCardView(model: model))
         hosting.sizingOptions = []
@@ -143,7 +148,7 @@ final class DesktopCards {
         panel.contentView = hosting
         panel.hasShadow = false
         panel.ignoresMouseEvents = false
-        let card = Card(panel: panel, model: model)
+        let card = Card(panel: panel, model: model, spaceIndex: display.spaceIndex)
         cards[display.number] = card
         return card
     }
@@ -153,6 +158,8 @@ final class DesktopCards {
         let spaceIndex = display.isFocused ? nil : display.spaceIndex
         card.model.onFocusWindow = { [weak self] id in self?.onFocusWindow?(id, spaceIndex) }
         card.model.reduceMotion = reduceMotion()
+        card.spaceIndex = display.spaceIndex
+        updateColor(of: card)
         if card.model.content != content { card.model.content = content }
         let target = frame(for: content, on: screen)
         if card.panel.frame != target {
@@ -243,30 +250,34 @@ private struct DesktopCardView: View {
     }
 
     private func spaceTile(number: Int) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
+        let color = model.spaceColor
+        let ink: Color = color.isLight ? .black : .white
         return VStack(spacing: 3) {
             Text("SPACE")
                 .font(.system(size: 7.5, weight: .semibold))
                 .tracking(0.6)
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(ink.opacity(0.6))
             Text("\(number, format: .number.precision(.integerLength(2)))")
                 .font(.system(size: 20, weight: .bold, design: .monospaced))
-                .foregroundStyle(.white)
+                .foregroundStyle(ink)
         }
         .frame(width: DesktopCardContent.spaceTileSide, height: DesktopCardContent.spaceTileSide)
-        .background(.white.opacity(0.1), in: shape)
-        .overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+        .background(Color(nsColor: color), in: RoundedRectangle(cornerRadius: 10))
         .accessibilityHidden(true)
     }
 
     private func panelSlot(selected: Bool) -> some View {
-        let accent = model.accentColor
+        let color = Color(nsColor: model.spaceColor)
         return Image(systemName: "display")
             .font(.system(size: 16, weight: .regular))
-            .foregroundStyle(selected ? (accent.isLight ? Color(white: 0.07) : .white) : .white.opacity(0.5))
+            .foregroundStyle(.white.opacity(selected ? 1 : 0.5))
             .frame(width: 32, height: 32)
             .background {
-                if selected { RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: accent)) }
+                if selected {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(color.opacity(0.25))
+                        .overlay { RoundedRectangle(cornerRadius: 10).stroke(color.opacity(0.8), lineWidth: 1) }
+                }
             }
             .accessibilityHidden(true)
     }

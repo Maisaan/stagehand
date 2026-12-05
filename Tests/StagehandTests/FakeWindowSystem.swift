@@ -423,6 +423,7 @@ final class FakeOverlays: NavigationPresenting {
     var onRemoveWindow: ((String, Int?) -> Void)?
     var navigationDisplays: (() -> [NavigationDisplay])?
     private(set) var navigationShown = 0
+    var spaceBorderColor: ((Int) -> NSColor)?
     var canRevealNavigation: (() -> Bool)?
     var pointerCarriesDrop: (() -> Bool)?
     var onPointerMoved: (() -> Void)?
@@ -445,6 +446,7 @@ final class FakeOverlays: NavigationPresenting {
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord]) {}
     private(set) var lastDesktopCardSettle: WorkspaceState?
     func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) { lastDesktopCardSettle = state }
+    func refreshDesktopCardColors() {}
     func showWarning(_ message: String) { warnings.append(message) }
     private(set) var notices: [String] = []
     func showNotice(_ message: String) { notices.append(message) }

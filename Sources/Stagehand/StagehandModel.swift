@@ -504,6 +504,7 @@ final class StagehandModel: ObservableObject {
             }
         }
         overlays.navigationDisplays = { [weak self] in self?.navigationDisplays() ?? [] }
+        overlays.spaceBorderColor = { [weak self] index in self?.focusBorderColor(forSpace: index) ?? BorderView.defaultColor }
         placeholders.onClick = { [weak self] id, display in self?.placeholderClicked(windowID: id, on: display) }
         overlays.canRevealNavigation = { [weak self] in
             guard let self, self.isRunning, !self.isSuspended else { return false }
@@ -1183,6 +1184,7 @@ final class StagehandModel: ObservableObject {
         focusBorderColors[index] = normalized
         saveColors(focusBorderColors, forKey: PreferenceKey.focusBorderColors)
         if index == state.activeSpaceIndex { overlays.setBorderColor(normalized) }
+        overlays.refreshDesktopCardColors()
     }
 
     func setShortcutEnabled(id: String, enabled: Bool) -> String? {
