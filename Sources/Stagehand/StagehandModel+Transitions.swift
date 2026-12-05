@@ -803,6 +803,7 @@ extension StagehandModel {
                 )
                 if completed {
                     slideFinished = true
+                    self.overlays.settleDesktopCards(state: self.state, windows: self.windows)
                     return RibbonTranslationOutcome.readyForFocus
                 }
                 guard self.isRunning, !self.isSuspended, !Task.isCancelled else {

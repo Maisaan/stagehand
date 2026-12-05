@@ -62,8 +62,8 @@ final class DesktopCardModel: ObservableObject {
 }
 
 /// One card per display whose shown space has its keyboard on a desktop panel or is empty.
-/// Cards sit just above the desktop icons, so windows always cover them, and appear only
-/// once a layout has settled, never during ribbon motion.
+/// Cards sit just above the desktop icons, so windows always cover them, and appear at once
+/// when the ribbon motion ends, never during it.
 @MainActor
 final class DesktopCards {
     private struct Card {
@@ -163,11 +163,10 @@ final class DesktopCards {
         card.isLeaving = false
         cards[display.number] = card
         guard !wasShown, let layer = card.panel.contentView?.layer else { return }
+        setOpacity(layer, to: 1)
         if !card.panel.isVisible {
-            layer.opacity = 0
             MainThreadActivity.during("desktopCard orderFront") { card.panel.orderFrontRegardless() }
         }
-        fade(layer, to: 1, duration: configuration.hudEnterDuration)
     }
 
     private func leave(_ number: CGDirectDisplayID) {
@@ -187,16 +186,18 @@ final class DesktopCards {
         }
     }
 
-    private func fade(_ layer: CALayer, to opacity: Float, duration: Double) {
-        let current = layer.presentation()?.opacity ?? layer.opacity
+    private func setOpacity(_ layer: CALayer, to opacity: Float) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.opacity = opacity
         CATransaction.commit()
-        guard !reduceMotion() else {
-            layer.removeAnimation(forKey: "desktopCardOpacity")
-            return
-        }
+        layer.removeAnimation(forKey: "desktopCardOpacity")
+    }
+
+    private func fade(_ layer: CALayer, to opacity: Float, duration: Double) {
+        let current = layer.presentation()?.opacity ?? layer.opacity
+        setOpacity(layer, to: opacity)
+        guard !reduceMotion() else { return }
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = current
         animation.toValue = opacity
