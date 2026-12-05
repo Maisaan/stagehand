@@ -51,11 +51,13 @@ struct DesktopCardContent: Equatable {
 @MainActor
 final class DesktopCardModel: ObservableObject {
     @Published var content: DesktopCardContent
+    @Published var accentColor: NSColor
     @Published var reduceMotion = false
     var onFocusWindow: ((String) -> Void)?
 
-    init(content: DesktopCardContent) {
+    init(content: DesktopCardContent, accentColor: NSColor) {
         self.content = content
+        self.accentColor = accentColor
     }
 }
 
@@ -75,6 +77,7 @@ final class DesktopCards {
     private static let screenMargin: CGFloat = 32
 
     private var cards: [CGDirectDisplayID: Card] = [:]
+    private var accentColor = BorderView.defaultColor
     private let reduceMotion: () -> Bool
     private let configuration = InterfaceAnimationConfiguration.default
     /// The space index is set for a card on a display other than the focused one.
@@ -82,6 +85,11 @@ final class DesktopCards {
 
     init(reduceMotion: @escaping () -> Bool) {
         self.reduceMotion = reduceMotion
+    }
+
+    func setAccentColor(_ color: NSColor) {
+        accentColor = color
+        for card in cards.values where !card.model.accentColor.isEqual(color) { card.model.accentColor = color }
     }
 
     /// Fades out every card whose display will no longer show the same card.
@@ -127,7 +135,7 @@ final class DesktopCards {
 
     private func card(for display: NavigationDisplay, content: DesktopCardContent) -> Card {
         if let card = cards[display.number] { return card }
-        let model = DesktopCardModel(content: content)
+        let model = DesktopCardModel(content: content, accentColor: accentColor)
         let panel = OverlayPanel(level: Self.level)
         let hosting = FirstMouseHostingView(rootView: DesktopCardView(model: model))
         hosting.sizingOptions = []
@@ -251,12 +259,13 @@ private struct DesktopCardView: View {
     }
 
     private func panelSlot(selected: Bool) -> some View {
-        Image(systemName: "display")
+        let accent = model.accentColor
+        return Image(systemName: "display")
             .font(.system(size: 16, weight: .regular))
-            .foregroundStyle(selected ? Color(white: 0.07) : .white.opacity(0.5))
+            .foregroundStyle(selected ? (accent.isLight ? Color(white: 0.07) : .white) : .white.opacity(0.5))
             .frame(width: 32, height: 32)
             .background {
-                if selected { RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.9)) }
+                if selected { RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: accent)) }
             }
             .accessibilityHidden(true)
     }
@@ -269,5 +278,12 @@ private struct DesktopCardView: View {
                                            configuration: .default))
         .help(window.title.isEmpty ? window.appName : "\(window.appName): \(window.title)")
         .accessibilityLabel("Focus \(window.appName)\(window.title.isEmpty ? "" : ", \(window.title)")")
+    }
+}
+
+private extension NSColor {
+    var isLight: Bool {
+        guard let rgb = usingColorSpace(.sRGB) else { return true }
+        return 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent > 0.5
     }
 }
