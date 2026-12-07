@@ -52,22 +52,34 @@ import Testing
     #expect(FocusOutlineGeometry.panelFrames(window: .zero, cornerRadius: 16, depth: 2).isEmpty)
 }
 
-@Test func sheetRingSitsJustOutsideTheSheetAndNeverOverIt() {
+@Test func attachedSheetGetsItsOwnEdgeLightOutlineAndCutsOutTheWindow() {
     let window = CGRect(x: 0, y: 0, width: 1_000, height: 800)
-    let sheet = CGRect(x: 300, y: 28, width: 400, height: 300)
+    let sheet = FocusOutlineGeometry.Sheet(frame: CGRect(x: 370, y: 28, width: 260, height: 254), cornerRadius: 26)
     let segments = FocusOutlineGeometry.segments(window: window, cornerRadius: 16, sheet: sheet)
-    let ring = segments.filter(\.isSheet)
-    let ringFrame = sheet.insetBy(dx: -4, dy: -4)
+    let windowSegments = segments.filter { !$0.isSheet }
+    let sheetSegments = segments.filter(\.isSheet)
 
-    #expect(!ring.isEmpty && ring.allSatisfy { $0.outline == ringFrame })
-    #expect(segments.allSatisfy { !$0.panel.intersects(sheet) })
-    #expect(segments.filter { !$0.isSheet }.allSatisfy { !$0.panel.intersects(ringFrame) })
+    #expect(sheetSegments.map(\.panel) == FocusOutlineGeometry.panelFrames(
+        window: sheet.frame, cornerRadius: 26, depth: FocusOutlineGeometry.edgeLightDepth))
+    #expect(sheetSegments.allSatisfy { $0.outline == sheet.frame && $0.cornerRadius == 26 })
+    #expect(sheetSegments.allSatisfy {
+        !$0.panel.intersects(sheet.frame.insetBy(dx: FocusOutlineGeometry.edgeLightDepth, dy: 26))
+    })
+    #expect(!windowSegments.isEmpty)
+    #expect(windowSegments.allSatisfy { !$0.panel.intersects(sheet.frame) })
+}
 
-    let stroke = FocusOutlineGeometry.strokeWidth
-    let innerRadius = ring[0].cornerRadius - stroke
-    let arcCenter = CGPoint(x: ringFrame.minX + stroke + innerRadius, y: ringFrame.minY + stroke + innerRadius)
-    let toSheetCorner = hypot(arcCenter.x - sheet.minX, arcCenter.y - sheet.minY)
-    #expect(toSheetCorner >= innerRadius - 0.001)
+@Test func protectedSheetReceivesNoOverlayPanels() {
+    let window = CGRect(x: 0, y: 0, width: 1_000, height: 800)
+    let sheet = FocusOutlineGeometry.Sheet(
+        frame: CGRect(x: 300, y: 28, width: 400, height: 300),
+        cornerRadius: 16,
+        avoidsOverlay: true
+    )
+    let segments = FocusOutlineGeometry.segments(window: window, cornerRadius: 16, sheet: sheet)
+
+    #expect(!segments.isEmpty)
+    #expect(segments.allSatisfy { !$0.isSheet && !$0.panel.intersects(sheet.frame) })
 }
 
 @Test func withoutASheetOnlyTheWindowIsOutlined() {

@@ -8,9 +8,21 @@ import CoreGraphics
 public enum FocusOutlineGeometry {
     /// How far the window's edge light reaches into the window.
     public static let edgeLightDepth: CGFloat = 16
-    /// The width of the line that rings an attached sheet.
-    public static let strokeWidth: CGFloat = 2
-    public static let sheetGap: CGFloat = 2
+
+    /// An attached sheet's outline geometry. When `avoidsOverlay` is true (such as a PassKit
+    /// payment sheet that withholds Touch ID if any foreign window overlaps it), the sheet
+    /// is cut out of its window's edge strips and receives no panels of its own.
+    public struct Sheet: Equatable, Sendable {
+        public let frame: CGRect
+        public let cornerRadius: CGFloat
+        public let avoidsOverlay: Bool
+
+        public init(frame: CGRect, cornerRadius: CGFloat, avoidsOverlay: Bool = false) {
+            self.frame = frame
+            self.cornerRadius = cornerRadius
+            self.avoidsOverlay = avoidsOverlay
+        }
+    }
 
     /// One panel of the outline: the part of `outline`, a rounded rectangle, that `panel` shows.
     public struct Segment: Equatable, Sendable {
@@ -20,28 +32,23 @@ public enum FocusOutlineGeometry {
         public let isSheet: Bool
     }
 
-    /// The window's outline, and with an attached sheet a ring around the sheet. The ring
-    /// stays outside the sheet's rectangle, so its corners are tighter than the sheet's;
-    /// the window's outline stops where the ring starts.
-    public static func segments(window: CGRect, cornerRadius: CGFloat, sheet: CGRect?) -> [Segment] {
-        guard let sheet, sheet.width > 0, sheet.height > 0 else {
+    /// The window's outline, and with an attached sheet its own edge-light outline directly
+    /// on the sheet's edges (unless `avoidsOverlay` is true, in which case the sheet receives
+    /// no panels). In both cases the window's outline stops at the sheet's edges.
+    public static func segments(window: CGRect, cornerRadius: CGFloat, sheet: Sheet?) -> [Segment] {
+        guard let sheet, sheet.frame.width > 0, sheet.frame.height > 0 else {
             return panelFrames(window: window, cornerRadius: cornerRadius, depth: edgeLightDepth)
                 .map { Segment(panel: $0, outline: window, cornerRadius: cornerRadius, isSheet: false) }
         }
-        let ring = sheetRing(around: sheet)
         let windowSegments = panelFrames(window: window, cornerRadius: cornerRadius, depth: edgeLightDepth,
-                                         cutout: ring.frame)
+                                         cutout: sheet.frame)
             .map { Segment(panel: $0, outline: window, cornerRadius: cornerRadius, isSheet: false) }
-        let ringSegments = panelFrames(window: ring.frame, cornerRadius: ring.cornerRadius, depth: strokeWidth,
-                                       cutout: sheet)
-            .map { Segment(panel: $0, outline: ring.frame, cornerRadius: ring.cornerRadius, isSheet: true) }
-        return windowSegments + ringSegments
-    }
-
-    /// The largest inner corner radius whose arc clears the sheet's corner is gap·(2+√2).
-    static func sheetRing(around sheet: CGRect) -> (frame: CGRect, cornerRadius: CGFloat) {
-        let inset = sheetGap + strokeWidth
-        return (sheet.insetBy(dx: -inset, dy: -inset), sheetGap * (2 + 2.squareRoot()) + strokeWidth)
+        if sheet.avoidsOverlay {
+            return windowSegments
+        }
+        let sheetSegments = panelFrames(window: sheet.frame, cornerRadius: sheet.cornerRadius, depth: edgeLightDepth)
+            .map { Segment(panel: $0, outline: sheet.frame, cornerRadius: sheet.cornerRadius, isSheet: true) }
+        return windowSegments + sheetSegments
     }
 
     /// `depth` is how far the outline's drawing reaches in from the edge. The sides are

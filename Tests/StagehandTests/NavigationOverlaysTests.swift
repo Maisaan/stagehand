@@ -18,24 +18,61 @@ import StagehandCore
     }
 }
 
-/// PassKit withholds Touch ID while another process's window covers its payment sheet.
+/// Ordinary attached sheets get edge-light panels directly on their edges without touching
+/// the interior; payment sheets marked `avoidsOverlay` get no panels at all so Touch ID stays unoccluded.
 @MainActor
-@Test func focusBorderRingsTheSheetWithoutCoveringIt() throws {
+@Test func focusBorderOutlinesAttachedSheetAndKeepsProtectedSheetClear() throws {
     let overlays = NavigationOverlays()
     defer { overlays.hide() }
     let primaryTop = try #require(NSScreen.screens.first).frame.maxY
     let window = CGRect(x: 100, y: 100, width: 800, height: 600)
-    let sheet = CGRect(x: 300, y: 128, width: 400, height: 300)
+    let sheetFrame = CGRect(x: 370, y: 128, width: 260, height: 254)
+    let sheet = FocusOutlineGeometry.Sheet(frame: sheetFrame, cornerRadius: 26)
 
     overlays.updateBorder(frame: window, sheet: sheet, visible: true, cornerRadius: 16,
                           focusChanged: true, raiseBorder: false)
 
-    let shown = overlays.borderPanels.filter(\.isVisible).map {
-        CGRect(x: $0.frame.minX, y: primaryTop - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+    func screenFrame(_ panel: OverlayPanel) -> CGRect {
+        CGRect(x: panel.frame.minX, y: primaryTop - panel.frame.maxY,
+               width: panel.frame.width, height: panel.frame.height)
     }
-    #expect(shown.count == 12)
-    #expect(shown.allSatisfy { !$0.intersects(sheet) })
-    #expect(shown.contains(CGRect(x: 296, y: 124, width: 408, height: 4)))
+    let visiblePanels = overlays.borderPanels.filter(\.isVisible)
+    let shown = visiblePanels.map(screenFrame)
+    let sheetPanels = shown.filter { sheetFrame.contains($0) }
+    let windowPanels = shown.filter { !sheetFrame.contains($0) }
+    #expect(sheetPanels.count == 4)
+    #expect(sheetPanels.allSatisfy { !$0.intersects(sheetFrame.insetBy(dx: FocusOutlineGeometry.edgeLightDepth, dy: 26)) })
+    #expect(!windowPanels.isEmpty)
+    #expect(windowPanels.allSatisfy { !$0.intersects(sheetFrame) })
+    #expect(visiblePanels.allSatisfy { panel in
+        panel.contentView?.layer?.sublayers?.first?.sublayers?.allSatisfy { !$0.isHidden } == true
+    })
+
+    overlays.updateBorder(
+        frame: window,
+        sheet: FocusOutlineGeometry.Sheet(frame: sheetFrame, cornerRadius: 26, avoidsOverlay: true),
+        visible: true, cornerRadius: 16, focusChanged: false, raiseBorder: false
+    )
+    let protectedShown = overlays.borderPanels.filter(\.isVisible).map(screenFrame)
+    #expect(!protectedShown.isEmpty)
+    #expect(protectedShown.allSatisfy { !$0.intersects(sheetFrame) })
+}
+
+@MainActor
+@Test(arguments: [
+    (CGFloat(0), CGRect(x: 0, y: 0, width: 260, height: 254), true, 27, CGFloat(26)),
+    (CGFloat(16), CGRect(x: 0, y: 0, width: 400, height: 300), true, 27, CGFloat(16)),
+    (CGFloat(0), CGRect(x: 0, y: 0, width: 800, height: 600), false, 27, CGFloat(0)),
+    (nil, CGRect(x: 0, y: 0, width: 800, height: 600), false, 27, CGFloat(16)),
+    (CGFloat(0), CGRect(x: 0, y: 0, width: 260, height: 254), true, 15, CGFloat(9)),
+    (CGFloat(0), CGRect(x: 0, y: 0, width: 40, height: 30), true, 27, CGFloat(15)),
+] as [(CGFloat?, CGRect, Bool, Int, CGFloat)])
+func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
+    native: CGFloat?, window: CGRect, isSheetOrDialog: Bool, majorOSVersion: Int, expected: CGFloat
+) {
+    #expect(BorderView.resolvedCornerRadius(
+        native, window: window, isSheetOrDialog: isSheetOrDialog, majorOSVersion: majorOSVersion
+    ) == expected)
 }
 
 /// The glow must stay inside the strips that show it, which are `edgeLightDepth` deep.

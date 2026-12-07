@@ -995,6 +995,7 @@ struct ModelScenarioTests {
         let border = try #require(harness.overlays.borderFrame)
         #expect(harness.overlays.borderSheet
             == CGRect(x: border.minX + 40, y: border.minY + 28, width: 200, height: 2_000))
+        #expect(harness.overlays.borderSheetInfo?.avoidsOverlay == false)
 
         // Closing the sheet redraws at once from the last frame, without asking the app.
         harness.windows.sheets["a"] = nil

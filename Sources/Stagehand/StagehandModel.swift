@@ -301,9 +301,11 @@ final class StagehandModel: ObservableObject {
     var gestureFollow: GestureFollowStart?
     var settleStart: SettleStart?
     var pointerInteraction: PointerInteraction?
-    lazy var focusBorder = FocusBorderController(overlays: overlays) { [weak self] in
-        self?.windowSystem.windowNumber(for: $0)
-    }
+    lazy var focusBorder = FocusBorderController(
+        overlays: overlays,
+        windowNumber: { [weak self] in self?.windowSystem.windowNumber(for: $0) },
+        isDialog: { [weak self] in self?.windowSystem.isDialog(windowID: $0) ?? false }
+    )
     var isLayingOutWindows = false
     var preferencesNeedLayout = false
     var isRecordingShortcut = false

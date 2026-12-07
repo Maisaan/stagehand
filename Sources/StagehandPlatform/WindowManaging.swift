@@ -1,6 +1,19 @@
 import AppKit
 import StagehandCore
 
+/// Where an attached sheet sits on screen and whether its app forbids overlay windows over it.
+public struct AttachedSheetInfo: Equatable, Sendable {
+    public let frame: CGRect
+    public let windowNumber: CGWindowID?
+    public let avoidsOverlay: Bool
+
+    public init(frame: CGRect, windowNumber: CGWindowID? = nil, avoidsOverlay: Bool = false) {
+        self.frame = frame
+        self.windowNumber = windowNumber
+        self.avoidsOverlay = avoidsOverlay
+    }
+}
+
 /// The window operations Stagehand's model depends on. `WindowSystem` drives real
 /// windows through Accessibility; tests supply an in-memory implementation.
 @MainActor
@@ -61,8 +74,10 @@ public protocol WindowManaging: AnyObject {
     /// The same frames, read without waiting on the windows' apps on the main thread.
     func framesOffMain(_ windowIDs: [String]) async -> [String: CGRect]
     func observedFrame(windowID: String) -> CGRect?
-    /// Where the window's focused attached sheet sits when the window is at `frame`.
-    func sheetFrame(windowID: String, over frame: CGRect) -> CGRect?
+    /// Where the window's focused attached sheet sits when the window is at `frame`, plus its
+    /// WindowServer identity and overlay avoidance state.
+    func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo?
+    func isDialog(windowID: String) -> Bool
     func windowNumber(for windowID: String) -> CGWindowID?
     func isParked(windowID: String) -> Bool
     /// Brackets one change's layout: an app that times out on the main thread inside it

@@ -164,7 +164,7 @@ final class NavigationOverlays {
 
     func updateBorder(
         frame: CGRect,
-        sheet: CGRect? = nil,
+        sheet: FocusOutlineGeometry.Sheet? = nil,
         visible: Bool,
         cornerRadius: CGFloat? = nil,
         focusChanged: Bool = false,
@@ -175,8 +175,16 @@ final class NavigationOverlays {
             return
         }
         let radius = BorderView.resolvedCornerRadius(cornerRadius, window: frame)
-        let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: radius, sheet: sheet)
-        let windowOpacity: CGFloat = sheet == nil ? 1 : BorderView.sheetOwnerOpacity
+        let resolvedSheet = sheet.map {
+            FocusOutlineGeometry.Sheet(
+                frame: $0.frame,
+                cornerRadius: min(max(0, $0.cornerRadius), max(0, min($0.frame.width, $0.frame.height) / 2)),
+                avoidsOverlay: $0.avoidsOverlay
+            )
+        }
+        let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: radius, sheet: resolvedSheet)
+        let windowOpacity: CGFloat = (resolvedSheet != nil && resolvedSheet?.avoidsOverlay == false)
+            ? BorderView.sheetOwnerOpacity : 1
         func appKitFrame(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
         }
@@ -189,7 +197,7 @@ final class NavigationOverlays {
                 if panel.frame != converted { panel.setFrame(converted, display: false) }
                 (panel.contentView as? BorderView)?.showOutline(
                     of: piece.outline, radius: piece.cornerRadius, from: piece.panel,
-                    opacity: piece.isSheet ? 1 : windowOpacity, isSheet: piece.isSheet)
+                    opacity: piece.isSheet ? 1 : windowOpacity)
             }
         }
         let unused = borderPanels.dropFirst(pieces.count).filter(\.isVisible)
@@ -766,13 +774,37 @@ enum EdgeLightMask {
 /// part inside this panel shows.
 final class BorderView: NSView {
     static let defaultColor = NSColor(srgbRed: 0.44, green: 0.85, blue: 0.71, alpha: 0.95)
-    static var fallbackCornerRadius: CGFloat {
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 16 : 9
+    static let glassAlertCornerRadius: CGFloat = 26
+
+    static func fallbackCornerRadius(majorOSVersion: Int) -> CGFloat {
+        majorOSVersion >= 26 ? 16 : 9
     }
 
-    static func resolvedCornerRadius(_ native: CGFloat?, window: CGRect) -> CGFloat {
-        let radius = native.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? fallbackCornerRadius
-        return min(radius, max(0, min(window.width, window.height) / 2))
+    static var fallbackCornerRadius: CGFloat {
+        fallbackCornerRadius(majorOSVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    }
+
+    static func resolvedCornerRadius(
+        _ native: CGFloat?,
+        window: CGRect,
+        isSheetOrDialog: Bool = false,
+        majorOSVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    ) -> CGFloat {
+        let raw: CGFloat
+        if let native, native.isFinite, native >= 0 {
+            if native == 0, isSheetOrDialog {
+                // macOS 26+ NSAlert sheets and dialogs use NSGlassContentFrameView in a
+                // clear window whose SkyLight corner radius reads as 0 instead of 26 pt.
+                raw = majorOSVersion >= 26
+                    ? glassAlertCornerRadius
+                    : fallbackCornerRadius(majorOSVersion: majorOSVersion)
+            } else {
+                raw = native
+            }
+        } else {
+            raw = fallbackCornerRadius(majorOSVersion: majorOSVersion)
+        }
+        return min(raw, max(0, min(window.width, window.height) / 2))
     }
 
     var color = defaultColor {
@@ -818,6 +850,7 @@ final class BorderView: NSView {
         core.locations = [0, 0.35, 1]
         glowShape.contentsScale = EdgeLightMask.scale
         coreShape.borderColor = .black
+        coreShape.borderWidth = Self.coreWidth
         coreShape.cornerCurve = .continuous
         glow.mask = glowShape
         core.mask = coreShape
@@ -833,10 +866,8 @@ final class BorderView: NSView {
     }
 
     /// `window` and `piece` in screen coordinates with y growing downward; the light lies
-    /// inside the window so it stays visible at display edges. A sheet's ring is only a
-    /// line: it sits outside the sheet, with no room for a glow.
-    func showOutline(of window: CGRect, radius: CGFloat, from piece: CGRect, opacity: CGFloat = 1,
-                     isSheet: Bool = false) {
+    /// inside the window so it stays visible at display edges.
+    func showOutline(of window: CGRect, radius: CGFloat, from piece: CGRect, opacity: CGFloat = 1) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         outline.frame = CGRect(x: window.minX - piece.minX, y: piece.maxY - window.maxY,
@@ -844,9 +875,7 @@ final class BorderView: NSView {
         outline.opacity = Float(opacity)
         for layer in [glow, glowShape, core, coreShape] { layer.frame = outline.bounds }
         coreShape.cornerRadius = radius
-        coreShape.borderWidth = isSheet ? FocusOutlineGeometry.strokeWidth : Self.coreWidth
-        glow.isHidden = isSheet
-        if !isSheet, glowCornerRadius != radius, let tile = EdgeLightMask.tile(cornerRadius: radius) {
+        if glowCornerRadius != radius, let tile = EdgeLightMask.tile(cornerRadius: radius) {
             glowShape.contents = tile.image
             glowShape.contentsCenter = tile.center
             glowCornerRadius = radius

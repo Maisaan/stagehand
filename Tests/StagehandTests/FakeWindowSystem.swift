@@ -218,9 +218,17 @@ final class FakeWindowSystem: WindowManaging {
     }
     /// Attached sheets by owner, placed relative to the owner's origin.
     var sheets: [String: CGRect] = [:]
-    func sheetFrame(windowID: String, over frame: CGRect) -> CGRect? {
-        sheets[windowID]?.offsetBy(dx: frame.minX, dy: frame.minY)
+    var sheetAvoidsOverlay: Set<String> = []
+    var dialogs: Set<String> = []
+    func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo? {
+        sheets[windowID].map {
+            AttachedSheetInfo(
+                frame: $0.offsetBy(dx: frame.minX, dy: frame.minY),
+                avoidsOverlay: sheetAvoidsOverlay.contains(windowID)
+            )
+        }
     }
+    func isDialog(windowID: String) -> Bool { dialogs.contains(windowID) }
     func windowNumber(for windowID: String) -> CGWindowID? { nil }
     func isParked(windowID: String) -> Bool { windows[windowID]?.restoreFrame != nil }
     private(set) var layoutDepth = 0
@@ -431,16 +439,18 @@ final class FakeOverlays: NavigationPresenting {
     private(set) var warnings: [String] = []
     private(set) var borderFrame: CGRect?
     private(set) var borderSheet: CGRect?
+    private(set) var borderSheetInfo: FocusOutlineGeometry.Sheet?
     var suspensions = 0
     /// Each time the border appeared (true) or disappeared (false).
     var borderVisibility: [Bool] = []
 
     func setBorderColor(_ color: NSColor) {}
-    func updateBorder(frame: CGRect, sheet: CGRect?, visible: Bool, cornerRadius: CGFloat?,
+    func updateBorder(frame: CGRect, sheet: FocusOutlineGeometry.Sheet?, visible: Bool, cornerRadius: CGFloat?,
                       focusChanged: Bool, raiseBorder: Bool) {
         if visible != (borderFrame != nil) { borderVisibility.append(visible) }
         borderFrame = visible ? frame : nil
-        borderSheet = visible ? sheet : nil
+        borderSheet = visible ? sheet?.frame : nil
+        borderSheetInfo = visible ? sheet : nil
     }
     func showNavigation(state: WorkspaceState, windows: [WindowRecord]) { navigationShown += 1 }
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord]) {}

@@ -30,8 +30,8 @@ protocol NavigationPresenting: AnyObject {
     var onPointerMoved: (() -> Void)? { get set }
 
     func setBorderColor(_ color: NSColor)
-    /// `sheet` is an attached sheet; it gets its own ring just outside it, never over it.
-    func updateBorder(frame: CGRect, sheet: CGRect?, visible: Bool, cornerRadius: CGFloat?,
+    /// `sheet` is an attached sheet; it gets its own edge-light outline unless `avoidsOverlay` is set.
+    func updateBorder(frame: CGRect, sheet: FocusOutlineGeometry.Sheet?, visible: Bool, cornerRadius: CGFloat?,
                       focusChanged: Bool, raiseBorder: Bool)
     func showNavigation(state: WorkspaceState, windows: [WindowRecord])
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord])

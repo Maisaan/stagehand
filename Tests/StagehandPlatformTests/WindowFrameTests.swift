@@ -323,3 +323,39 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
     #expect(WindowCornerRadius.validatedRadius([16, 16, 16, 16]) == 16)
     #expect(WindowCornerRadius.validatedRadius([1e9, 1e9, 1e9, 1e9]) == nil)
 }
+
+@Test func sheetWindowNumberResolutionSkipsOwnerAndAmbiguousMatches() {
+    let sheetFrame = CGRect(x: 370, y: 128, width: 260, height: 254)
+    #expect(WindowSystem.matchingSheetWindowNumber(
+        pid: 42,
+        ownerNumber: 10,
+        frame: sheetFrame,
+        windows: [
+            (pid: 42, windowNumber: 10, frame: sheetFrame),
+            (pid: 42, windowNumber: 11, frame: CGRect(x: 370.5, y: 128, width: 260, height: 254)),
+            (pid: 99, windowNumber: 12, frame: sheetFrame),
+        ]
+    ) == 11)
+    #expect(WindowSystem.matchingSheetWindowNumber(
+        pid: 42,
+        ownerNumber: 10,
+        frame: sheetFrame,
+        windows: [(pid: 42, windowNumber: 10, frame: sheetFrame)]
+    ) == nil)
+    #expect(WindowSystem.matchingSheetWindowNumber(
+        pid: 42,
+        ownerNumber: 10,
+        frame: sheetFrame,
+        windows: [
+            (pid: 42, windowNumber: 11, frame: sheetFrame),
+            (pid: 42, windowNumber: 12, frame: sheetFrame),
+        ]
+    ) == nil)
+}
+
+@Test func protectedPaymentExtensionPathsMatchOnlyPaymentAuthorizationUIExtension() {
+    #expect(WindowSystem.isProtectedPaymentExecutablePath(
+        "/System/Library/Frameworks/PassKit.framework/PlugIns/com.apple.PassKit.PaymentAuthorizationUIExtension.appex/Contents/MacOS/com.apple.PassKit.PaymentAuthorizationUIExtension"
+    ))
+    #expect(!WindowSystem.isProtectedPaymentExecutablePath("/Applications/Xcode.app/Contents/MacOS/Xcode"))
+}
