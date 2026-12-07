@@ -99,3 +99,13 @@ private let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
         state.focus(windowID: "c")
     }
 }
+
+@Test func aLoneTileIsCenteredUnlessItIsWiderThanTheViewport() throws {
+    let state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")])
+    for (width, expectedMinX) in [(CGFloat(600), CGFloat(200)), (1_200, 0)] {
+        let placement = try #require(WindowLayout.placements(
+            for: state, availableFrame: viewport, observedWidths: ["a": width]
+        ).first)
+        #expect(placement.frame.minX == expectedMinX)
+    }
+}

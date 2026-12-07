@@ -626,15 +626,15 @@ private func frame(_ placements: [WindowPlacement], _ id: String) throws -> CGRe
 @Test func aStackFillsTheHeightSplitByWeightWithAVerticalGap() throws {
     let equal = stacked([["a", "b"]], focus: "a", widths: [0.5])
     let placements = WindowLayout.placements(for: equal, availableFrame: viewport, gap: 10, paneGap: 10)
-    #expect(try frame(placements, "a") == CGRect(x: 0, y: 40, width: 500, height: 345))
-    #expect(try frame(placements, "b") == CGRect(x: 0, y: 395, width: 500, height: 345))
+    #expect(try frame(placements, "a") == CGRect(x: 250, y: 40, width: 500, height: 345))
+    #expect(try frame(placements, "b") == CGRect(x: 250, y: 395, width: 500, height: 345))
 
     let weighted = WorkspaceState(spaces: [SpaceState(tiles: [
         Tile(stacking: ["a", "b", "c"], widthFraction: 0.5, weights: [2, 1, 1])
     ])])
     let thirds = WindowLayout.placements(for: weighted, availableFrame: viewport, gap: 20, paneGap: 20)
     #expect(try frame(thirds, "a").height == 330)
-    #expect(try frame(thirds, "b") == CGRect(x: 0, y: 390, width: 500, height: 165))
+    #expect(try frame(thirds, "b") == CGRect(x: 250, y: 390, width: 500, height: 165))
     #expect(try frame(thirds, "c").maxY == viewport.maxY)
 }
 
@@ -657,7 +657,7 @@ private func frame(_ placements: [WindowPlacement], _ id: String) throws -> CGRe
     // Windows shorter than their panes are centered in them.
     let short = WindowLayout.placements(for: stacked([["a", "b"]]), availableFrame: viewport, gap: 10, paneGap: 10,
                                         observedHeights: ["a": 200, "b": 200])
-    #expect(try frame(short, "a") == CGRect(x: 0, y: viewport.minY + 72.5, width: 950, height: 200))
+    #expect(try frame(short, "a") == CGRect(x: 25, y: viewport.minY + 72.5, width: 950, height: 200))
     #expect(try frame(short, "b").midY == viewport.maxY - 172.5)
 }
 

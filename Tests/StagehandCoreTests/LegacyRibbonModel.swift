@@ -457,7 +457,9 @@ enum LegacyWindowLayout {
             ribbon.append((windowID: windowID, frame: frame))
         }
         let desiredOffset = gap < 0 ? focusedStart - (availableFrame.width - focusedWidth) / 2 : focusedStart
-        let offset = min(max(0, desiredOffset), max(0, totalWidth - availableFrame.width))
+        let offset = space.windowIDs.count == 1
+            ? min(0, (totalWidth - availableFrame.width) / 2)
+            : min(max(0, desiredOffset), max(0, totalWidth - availableFrame.width))
 
         var placements: [WindowPlacement] = []
         placements.reserveCapacity(ribbon.count)

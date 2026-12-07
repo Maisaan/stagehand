@@ -44,6 +44,7 @@ public enum WindowLayout {
     /// no child gets less than its minimum. A pane's minimum is the larger of its
     /// window's minimum and observed size. A window smaller than its pane is
     /// centered in it; a larger one starts at the pane's origin.
+    /// A lone tile narrower than the available width is centered horizontally.
     /// A focused desktop panel scrolls every tile just off screen on the other side.
     public static func placements(
         for space: SpaceState,
@@ -115,6 +116,8 @@ public enum WindowLayout {
             offset = -(availableFrame.width + max(gap, 1))
         case .end:
             offset = totalWidth + max(gap, 1)
+        case nil where space.tiles.count == 1:
+            offset = min(0, (totalWidth - availableFrame.width) / 2)
         case nil:
             let desiredOffset = gap < 0 ? focusedStart - (availableFrame.width - focusedWidth) / 2 : focusedStart
             offset = min(max(0, desiredOffset), max(0, totalWidth - availableFrame.width))
