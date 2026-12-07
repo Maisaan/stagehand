@@ -45,6 +45,12 @@ public enum WindowTuning {
     public static let focusActivationDeadlineMilliseconds = 600
     /// Upper bound on one focus attempt, including recovery of a refused activation.
     public static let focusRecoveryDeadlineMilliseconds = 1_500
+    /// Wait time while a responsive target remains inactive before checking for a
+    /// WindowServer/LaunchServices split-brain and attempting one resync bounce.
+    public static let focusActivationResyncDelayMilliseconds = 120
+    /// Upper bound waiting for Stagehand's own activation to settle during a
+    /// split-brain resync before re-activating the target.
+    public static let focusResyncBounceDeadlineMilliseconds = 80
     /// The widest strip of a parked window that may stay on the screen it was parked from.
     public static let parkedRemnantWidth: CGFloat = 64
     /// The widest strip a user may allow for an app that clamps its windows onscreen.
@@ -162,6 +168,7 @@ public final class WindowSystem {
         var parkReadDisplayGeneration: Int?
         /// The attached sheet in front of this window, observed until it is destroyed.
         var sheet: AttachedSheet?
+        var isDialog = false
     }
 
     struct ParkCheck: Equatable {
@@ -301,6 +308,7 @@ public final class WindowSystem {
         guard let record = recoveryJournal.records[windowID] else { return nil }
         if record.ownerPID != ProcessInfo.processInfo.processIdentifier,
            let owner = NSRunningApplication(processIdentifier: record.ownerPID),
+           ProcessLiveness.isLive(owner),
            record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
                                    launchDate: ProcessLaunchDate.launchDate(for: owner)) {
             return nil
@@ -374,6 +382,7 @@ public final class WindowSystem {
         for id in interruptedWindowIDs {
             guard let record = recoveryJournal.records[id] else { continue }
             if let owner = NSRunningApplication(processIdentifier: record.ownerPID),
+               ProcessLiveness.isLive(owner),
                record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
                                        launchDate: ProcessLaunchDate.launchDate(for: owner)) {
                 // Another live Stagehand owns the window, or this one is still
@@ -386,6 +395,7 @@ public final class WindowSystem {
                 }
             }
             guard let app = NSRunningApplication(processIdentifier: record.pid),
+                  ProcessLiveness.isLive(app),
                   record.matchesProcess(bundleIdentifier: app.bundleIdentifier,
                                         pid: app.resolvedProcessIdentifier,
                                         launchDate: ProcessLaunchDate.launchDate(for: app)) else {
@@ -518,7 +528,7 @@ public final class WindowSystem {
                 deferredRecoveryWindowIDs.remove(id)
                 continue
             }
-            guard let app = NSRunningApplication(processIdentifier: record.pid), !app.isTerminated,
+            guard let app = NSRunningApplication(processIdentifier: record.pid), ProcessLiveness.isLive(app),
                   record.matchesProcess(bundleIdentifier: app.bundleIdentifier,
                                         pid: app.resolvedProcessIdentifier,
                                         launchDate: ProcessLaunchDate.launchDate(for: app)) else {
@@ -1083,6 +1093,7 @@ public final class WindowSystem {
                     windows[id]?.record = record
                     windows[id]?.isAdmitted = true
                     windows[id]?.missedScans = 0
+                    windows[id]?.isDialog = candidate.metadata.subrole == kAXDialogSubrole
                     if let observer = observers[appPID],
                        replacedElement || windows[id]?.observationComplete == false {
                         windows[id]?.observationComplete = observeWindow(element, observer: observer)
@@ -1091,7 +1102,8 @@ public final class WindowSystem {
                     windows[id] = TrackedWindow(
                         element: element,
                         windowNumber: candidate.windowNumber,
-                        record: record
+                        record: record,
+                        isDialog: candidate.metadata.subrole == kAXDialogSubrole
                     )
                     if let observer = observers[appPID] {
                         windows[id]?.observationComplete = observeWindow(element, observer: observer)
@@ -1186,7 +1198,7 @@ public final class WindowSystem {
         defer { windows.removeValue(forKey: id) }
         guard let tracked = windows[id],
               tracked.parking.restoreFrame != nil || tracked.originalFrame != nil else { return }
-        let processAlive = NSRunningApplication(processIdentifier: tracked.record.pid).map { !$0.isTerminated } ?? false
+        let processAlive = NSRunningApplication(processIdentifier: tracked.record.pid).map(ProcessLiveness.isLive) ?? false
         guard processAlive else {
             try? recoveryJournal.remove(windowID: id)
             interruptedWindowIDs.remove(id)
@@ -1324,10 +1336,20 @@ public final class WindowSystem {
     nonisolated private static let frameReadQueue = DispatchQueue(label: "app.stagehand.frame-read",
                                                                   qos: .userInitiated, attributes: .concurrent)
 
-    /// Where the window's focused sheet sits when the window is at `frame`. A sheet can be
-    /// taller or wider than its window, such as Xcode's sign-in sheet over its short Settings window.
-    public func sheetFrame(windowID: String, over frame: CGRect) -> CGRect? {
-        windows[windowID]?.sheet?.placement?.frame(over: frame)
+    /// Where the window's focused sheet sits when the window is at `frame`, plus its
+    /// WindowServer identity and whether it must stay free of overlay windows.
+    public func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo? {
+        guard let sheet = windows[windowID]?.sheet,
+              let sheetFrame = sheet.placement?.frame(over: frame) else { return nil }
+        return AttachedSheetInfo(
+            frame: sheetFrame,
+            windowNumber: sheet.windowNumber,
+            avoidsOverlay: sheet.avoidsOverlay
+        )
+    }
+
+    public func isDialog(windowID: String) -> Bool {
+        windows[windowID]?.isDialog == true
     }
 
     /// Returns the WindowServer identity captured from Accessibility discovery.
@@ -1351,7 +1373,7 @@ public final class WindowSystem {
         }
         guard let tracked = windows[windowID],
               let app = NSRunningApplication(processIdentifier: tracked.record.pid),
-              !app.isTerminated else { return .closed }
+              ProcessLiveness.isLive(app) else { return .closed }
         if responsiveness.isNotAnswering(tracked.record.pid) { return .notResponding }
         let minimized = copyAttribute(tracked.element, kAXMinimizedAttribute)
         switch Self.availability(minimizedStatus: minimized.error, minimized: minimized.value as? Bool) {
@@ -1618,6 +1640,10 @@ public final class WindowSystem {
     private func returnToOriginalFrame(windowID id: String) -> RestoreOutcome {
         guard let tracked = windows[id] else { return .restored }
         guard tracked.parking.restoreFrame != nil || tracked.originalFrame != nil else { return .restored }
+        guard NSRunningApplication(processIdentifier: tracked.record.pid).map(ProcessLiveness.isLive) == true else {
+            forgetRecovery(windowID: id)
+            return .restored
+        }
         guard attribute(tracked.element, "AXFullScreen") as? Bool != true else { return .deferred }
         if attribute(tracked.element, kAXMinimizedAttribute) as? Bool == true {
             // restore() never reverses a user's minimize, but the frame can often be
@@ -1946,7 +1972,7 @@ public final class WindowSystem {
         }
         guard let tracked = windows[windowID],
               let app = NSRunningApplication(processIdentifier: tracked.record.pid),
-              !app.isTerminated else {
+              ProcessLiveness.isLive(app) else {
             if focusDiagnosticsEnabled { lastFocusReport = WindowFocusReport(targetPID: windows[windowID]?.record.pid,
                                                 outcome: .unavailable, elapsedMilliseconds: 0,
                                                 operations: [.init("resolveTarget", accepted: false)],
@@ -1961,13 +1987,15 @@ public final class WindowSystem {
         // on the focus queue like the attempt's own calls, not on the main thread.
         let availability = await Self.readAvailability(ElementRead(system: self, element: tracked.element))
         guard !Task.isCancelled else { return false }
-        guard availability == .available || availability == .unknown else {
+        let targetGone = !ProcessLiveness.isLive(app) || windows[windowID] == nil
+        guard !targetGone, availability == .available || availability == .unknown else {
             if focusDiagnosticsEnabled {
+                let operation = (targetGone || availability == .closed) ? "targetClosed" : "targetMinimized"
                 lastFocusReport = WindowFocusReport(
                     targetPID: tracked.record.pid,
                     outcome: .unavailable,
                     elapsedMilliseconds: 0,
-                    operations: [.init(availability == .closed ? "targetClosed" : "targetMinimized", accepted: false)],
+                    operations: [.init(operation, accepted: false)],
                     initialObservation: nil,
                     observations: []
                 )
@@ -1980,6 +2008,7 @@ public final class WindowSystem {
             restore: { self.restore(windowID: windowID) },
             unavailable: { self.unavailability(windowID: windowID) != nil }
         )
+        guard !Task.isCancelled else { return false }
         guard restoration.restored else {
             if focusDiagnosticsEnabled {
                 let elapsed = restoreBegan.duration(to: .now)
@@ -1987,6 +2016,16 @@ public final class WindowSystem {
                                                     elapsedMilliseconds: elapsed.wholeMilliseconds,
                                                     operations: Array(repeating: .init("restoreTarget", accepted: false),
                                                                       count: restoration.attempts),
+                                                    initialObservation: nil, observations: [])
+            }
+            return false
+        }
+        guard ProcessLiveness.isLive(app), windows[windowID] != nil else {
+            if focusDiagnosticsEnabled {
+                let elapsed = restoreBegan.duration(to: .now)
+                lastFocusReport = WindowFocusReport(targetPID: tracked.record.pid, outcome: .unavailable,
+                                                    elapsedMilliseconds: elapsed.wholeMilliseconds,
+                                                    operations: [.init("targetClosed", accepted: false)],
                                                     initialObservation: nil, observations: [])
             }
             return false
@@ -2020,6 +2059,8 @@ public final class WindowSystem {
             var accepted: Bool? = nil
         }
 
+        private static let windowTargetOperations: Set<String> = ["raise", "setMain", "setFocused"]
+
         let targetPID: Int32
         private let context: Context
         private let app: NSRunningApplication
@@ -2027,8 +2068,12 @@ public final class WindowSystem {
         private let recordsDiagnostics: Bool
         private var canSetFocusedWindow = false
         private var focusBelongsToOwnedWindow = false
+        private var targetDestroyed = false
         private(set) var targetUnresponsive = false
         var targetNotAnswering: Bool { context.system.responsiveness.isNotAnswering(targetPID) }
+        var targetUnavailable: Bool {
+            targetDestroyed || !ProcessLiveness.isLive(app) || context.system.windows[context.targetID] == nil
+        }
 
         init(system: WindowSystem, tracked: TrackedWindow, app: NSRunningApplication, recordsDiagnostics: Bool) {
             targetPID = tracked.record.pid
@@ -2045,6 +2090,7 @@ public final class WindowSystem {
         }
 
         func prepare() async -> [WindowFocusReport.Operation] {
+            guard !Task.isCancelled, !targetUnavailable else { return [] }
             let context = self.context
             let (owned, settable) = await Self.accessibility { () -> (Bool, Step?) in
                 // Focus already inside the target's sheet or dialog needs only activation.
@@ -2061,51 +2107,168 @@ public final class WindowSystem {
             focusBelongsToOwnedWindow = owned
             canSetFocusedWindow = settable?.accepted == true
             var operations = record(settable.map { [$0] } ?? [])
+            guard !Task.isCancelled, !targetUnavailable else { return operations }
             if app.isHidden { operations += record([Step(name: "unhide", status: nil, accepted: app.unhide())]) }
             if !owned {
                 let canSetFocusedWindow = self.canSetFocusedWindow
                 operations += record(await Self.accessibility {
-                    var steps = [
-                        Step(name: "raise", status: AXUIElementPerformAction(context.target, kAXRaiseAction as CFString).rawValue),
-                        Step(name: "setMain", status: AXUIElementSetAttributeValue(
-                            context.target, kAXMainAttribute as CFString, kCFBooleanTrue).rawValue)
-                    ]
+                    guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
+                    let raiseStatus = AXUIElementPerformAction(context.target, kAXRaiseAction as CFString).rawValue
+                    var steps = [Step(name: "raise", status: raiseStatus)]
+                    if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
+                        return steps
+                    }
+                    let mainStatus = AXUIElementSetAttributeValue(
+                        context.target, kAXMainAttribute as CFString, kCFBooleanTrue).rawValue
+                    steps.append(Step(name: "setMain", status: mainStatus))
+                    if mainStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
+                        return steps
+                    }
                     if canSetFocusedWindow {
                         steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
                             context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
                     }
+                    guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
                     steps.append(Step(name: "setFrontmost", status: AXUIElementSetAttributeValue(
                         context.appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue).rawValue))
                     return steps
                 })
             }
+            guard !Task.isCancelled, !targetUnavailable else { return operations }
             let activated = MainThreadActivity.during("activate pid=\(targetPID)") { app.activate(options: []) }
             operations += record([Step(name: "activate", status: nil, accepted: activated)])
             return operations
         }
 
         func requestFocus(attempt: Int) async -> [WindowFocusReport.Operation] {
-            guard !focusBelongsToOwnedWindow, !targetNotAnswering else { return [] }
+            guard !focusBelongsToOwnedWindow, !targetNotAnswering, !targetUnavailable else { return [] }
             let context = self.context
             let canSetFocusedWindow = self.canSetFocusedWindow
             return record(await Self.accessibility {
+                guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
                 var steps: [Step] = []
                 if attempt % 4 == 0 {
-                    steps.append(Step(name: "raise", status: AXUIElementPerformAction(
-                        context.target, kAXRaiseAction as CFString).rawValue))
+                    let raiseStatus = AXUIElementPerformAction(
+                        context.target, kAXRaiseAction as CFString).rawValue
+                    steps.append(Step(name: "raise", status: raiseStatus))
+                    if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
+                        return steps
+                    }
                     if canSetFocusedWindow {
                         steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
                             context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
                     }
                 }
+                guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
                 steps.append(Step(name: "setFocused", status: AXUIElementSetAttributeValue(
                     context.target, kAXFocusedAttribute as CFString, kCFBooleanTrue).rawValue))
                 return steps
             })
         }
 
+        func resyncStuckActivation(lastObservation: WindowFocusReport.Observation) async -> WindowFocusResync {
+            guard !Task.isCancelled, !targetUnavailable, !app.isActive else {
+                return WindowFocusResync(resynced: false, operations: [])
+            }
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            guard NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier != ownPID else {
+                return WindowFocusResync(resynced: false, operations: [])
+            }
+            let context = self.context
+            let axFrontmost = await Self.accessibility { () -> (status: Int32, frontmost: Bool) in
+                let result = context.system.copyAttribute(context.appElement, kAXFrontmostAttribute)
+                return (result.error.rawValue, (result.value as? Bool) == true)
+            }
+            var operations = record([Step(name: "axFrontmostCheck", status: axFrontmost.status,
+                                          accepted: axFrontmost.frontmost)])
+            guard !Task.isCancelled, !targetUnavailable, !app.isActive else {
+                return WindowFocusResync(resynced: false, operations: operations)
+            }
+            let frontmost = NSWorkspace.shared.frontmostApplication
+            let frontPID = frontmost?.resolvedProcessIdentifier
+            let frontBundle = frontmost?.bundleIdentifier
+            let frontmostHasWindow: Bool
+            if !axFrontmost.frontmost, frontBundle == "com.apple.loginwindow", let frontPID {
+                frontmostHasWindow = await Self.accessibility { ProcessLiveness.hasOnScreenWindow(pid: frontPID) }
+            } else {
+                frontmostHasWindow = true
+            }
+            guard WindowFocusAttempt.shouldResyncStuckActivation(
+                targetReportsAXFrontmost: axFrontmost.frontmost,
+                frontmostPID: frontPID,
+                frontmostBundleIdentifier: frontBundle,
+                frontmostHasOnScreenWindow: frontmostHasWindow,
+                ownPID: ownPID
+            ) else {
+                return WindowFocusResync(resynced: false, operations: operations)
+            }
+            guard !Task.isCancelled, !targetUnavailable, !app.isActive else {
+                return WindowFocusResync(resynced: false, operations: operations)
+            }
+            MainThreadActivity.during("resync ownActivate") { OwnApplication.activate() }
+            let bounceDeadline = ContinuousClock.now.advanced(
+                by: .milliseconds(WindowTuning.focusResyncBounceDeadlineMilliseconds)
+            )
+            while ContinuousClock.now < bounceDeadline {
+                if Task.isCancelled || targetUnavailable {
+                    return WindowFocusResync(resynced: false, operations: operations)
+                }
+                if NSApp?.isActive == true &&
+                    NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier == ownPID {
+                    break
+                }
+                do { try await wait(milliseconds: 8) } catch {
+                    return WindowFocusResync(resynced: false, operations: operations)
+                }
+            }
+            let ownActivated = NSApp?.isActive == true
+                || NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier == ownPID
+            operations += record([Step(name: "resyncOwnActivate", status: nil, accepted: ownActivated)])
+            guard ownActivated, !Task.isCancelled, !targetUnavailable else {
+                return WindowFocusResync(resynced: false, operations: operations)
+            }
+            let owned = focusBelongsToOwnedWindow
+            let canSetFocusedWindow = self.canSetFocusedWindow
+            operations += record(await Self.accessibility {
+                guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
+                var steps: [Step] = []
+                if !owned {
+                    let raiseStatus = AXUIElementPerformAction(context.target, kAXRaiseAction as CFString).rawValue
+                    steps.append(Step(name: "raise", status: raiseStatus))
+                    if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
+                        return steps
+                    }
+                    let mainStatus = AXUIElementSetAttributeValue(
+                        context.target, kAXMainAttribute as CFString, kCFBooleanTrue).rawValue
+                    steps.append(Step(name: "setMain", status: mainStatus))
+                    if mainStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
+                        return steps
+                    }
+                    if canSetFocusedWindow {
+                        steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
+                            context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
+                    }
+                }
+                guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
+                steps.append(Step(name: "resyncSetFrontmost", status: AXUIElementSetAttributeValue(
+                    context.appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue).rawValue))
+                return steps
+            })
+            guard !Task.isCancelled, !targetUnavailable else {
+                return WindowFocusResync(resynced: false, operations: operations)
+            }
+            let reactivated = MainThreadActivity.during("resync activate pid=\(targetPID)") { app.activate(options: []) }
+            operations += record([Step(name: "resyncActivate", status: nil, accepted: reactivated)])
+            return WindowFocusResync(resynced: true, operations: operations)
+        }
+
         private func record(_ steps: [Step]) -> [WindowFocusReport.Operation] {
             if steps.contains(where: { $0.status == AXError.cannotComplete.rawValue }) { targetUnresponsive = true }
+            if steps.contains(where: {
+                $0.status == AXError.invalidUIElement.rawValue && Self.windowTargetOperations.contains($0.name)
+            }) {
+                targetDestroyed = true
+            }
             guard recordsDiagnostics else { return [] }
             return steps.map { .init($0.name, accessibilityStatus: $0.status, accepted: $0.accepted) }
         }
@@ -2339,7 +2502,7 @@ public final class WindowSystem {
                     catch { return }
                 }
                 guard let self, self.started, !Task.isCancelled else { return }
-                guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
+                guard let app = NSRunningApplication(processIdentifier: pid), ProcessLiveness.isLive(app) else {
                     self.removeObserver(pid: pid)
                     return
                 }
@@ -2418,11 +2581,11 @@ public final class WindowSystem {
     @discardableResult
     private func scheduleDiscovery(for app: NSRunningApplication) -> Bool {
         let pid = app.resolvedProcessIdentifier
-        guard !app.isTerminated, pid != ProcessInfo.processInfo.processIdentifier,
+        guard ProcessLiveness.isLive(app), pid != ProcessInfo.processInfo.processIdentifier,
               !windows.values.contains(where: { $0.record.pid == pid && $0.isAdmitted }) else { return false }
         return launchDiscovery.schedule(pid: pid) { [weak self] in
             guard let self, self.started,
-                  let runningApp = NSRunningApplication(processIdentifier: pid), !runningApp.isTerminated,
+                  let runningApp = NSRunningApplication(processIdentifier: pid), ProcessLiveness.isLive(runningApp),
                   !self.windows.values.contains(where: { $0.record.pid == pid && $0.isAdmitted }) else {
                 return false
             }
@@ -2442,7 +2605,7 @@ public final class WindowSystem {
             canManageWindows(
                 for: app.activationPolicy,
                 hasVisibleOrTrackedWindow: accessoryPIDs.contains(pid)
-            ) && !app.isTerminated
+            ) && ProcessLiveness.isLive(app)
         }
     }
 
@@ -2930,7 +3093,9 @@ public final class WindowSystem {
     /// An attached sheet and where it sits; `placement` is nil while it has no size yet.
     struct AttachedSheet {
         let element: AXUIElement
+        var windowNumber: CGWindowID?
         var placement: SheetPlacement?
+        var avoidsOverlay = false
         var readInFlight = false
         var readPending = false
     }
@@ -2939,15 +3104,79 @@ public final class WindowSystem {
     /// height; it has no placement until its resize notification brings a real size.
     struct SheetRead: @unchecked Sendable {
         let element: AXUIElement
+        let windowNumber: CGWindowID?
         let placement: SheetPlacement?
+        let avoidsOverlay: Bool
+    }
+
+    nonisolated static func isProtectedPaymentExecutablePath(_ path: String) -> Bool {
+        path.contains("PaymentAuthorizationUIExtension")
+    }
+
+    nonisolated private static func isPaymentExtensionRunning() -> Bool {
+        let capacity = proc_listallpids(nil, 0)
+        guard capacity > 0 else { return false }
+        var pids = [pid_t](repeating: 0, count: Int(capacity) + 64)
+        let count = pids.withUnsafeMutableBytes {
+            proc_listallpids($0.baseAddress, Int32($0.count))
+        }
+        guard count > 0 else { return false }
+        var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        for pid in pids.prefix(min(Int(count), pids.count)) where pid > 0 {
+            let length = buffer.withUnsafeMutableBytes {
+                proc_pidpath(pid, $0.baseAddress, UInt32($0.count))
+            }
+            if length > 0 {
+                let path = String(decoding: buffer.prefix(min(Int(length), buffer.count)), as: UTF8.self)
+                if isProtectedPaymentExecutablePath(path) { return true }
+            }
+        }
+        return false
+    }
+
+    nonisolated static func matchingSheetWindowNumber(
+        pid: pid_t,
+        ownerNumber: CGWindowID?,
+        frame: CGRect,
+        windows: [(pid: pid_t, windowNumber: CGWindowID, frame: CGRect)]
+    ) -> CGWindowID? {
+        guard pid > 0 else { return nil }
+        let matches = windows.compactMap { window -> CGWindowID? in
+            guard window.pid == pid,
+                  window.windowNumber != kCGNullWindowID,
+                  ownerNumber.map({ window.windowNumber != $0 }) ?? true,
+                  abs(window.frame.minX - frame.minX) <= 1,
+                  abs(window.frame.minY - frame.minY) <= 1,
+                  abs(window.frame.width - frame.width) <= 1,
+                  abs(window.frame.height - frame.height) <= 1 else {
+                return nil
+            }
+            return window.windowNumber
+        }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     nonisolated private func readSheet(_ element: AXUIElement, ownerID: String,
                                        in snapshot: IdentitySnapshot) -> SheetRead {
-        guard let owner = snapshot.windows.first(where: { $0.id == ownerID })?.element,
+        let avoidsOverlay = Self.isPaymentExtensionRunning()
+        guard let owner = snapshot.windows.first(where: { $0.id == ownerID }),
               let sheetFrame = readFrame(element), sheetFrame.width > 1, sheetFrame.height > 1,
-              let ownerFrame = readFrame(owner) else { return SheetRead(element: element, placement: nil) }
-        return SheetRead(element: element, placement: SheetPlacement(sheet: sheetFrame, owner: ownerFrame))
+              let ownerFrame = readFrame(owner.element) else {
+            return SheetRead(element: element, windowNumber: nil, placement: nil, avoidsOverlay: avoidsOverlay)
+        }
+        let directNumber = windowNumber(element).flatMap { $0 == owner.number ? nil : $0 }
+        let sheetWindowNumber = directNumber ?? Self.matchingSheetWindowNumber(
+            pid: owner.pid,
+            ownerNumber: owner.number,
+            frame: sheetFrame,
+            windows: Self.onScreenWindows(includingModalPanels: true).map { ($0.pid, $0.windowNumber, $0.frame) }
+        )
+        return SheetRead(
+            element: element,
+            windowNumber: sheetWindowNumber,
+            placement: SheetPlacement(sheet: sheetFrame, owner: ownerFrame),
+            avoidsOverlay: avoidsOverlay
+        )
     }
 
     /// A terminal retitles several times a second while a command runs; read on the main
@@ -3026,15 +3255,31 @@ public final class WindowSystem {
     private func attachSheet(_ read: SheetRead, to id: String, source: String) {
         guard started, let tracked = windows[id], tracked.isAdmitted else { return }
         if let current = tracked.sheet, CFEqual(current.element, read.element) {
-            guard let placement = read.placement, placement != current.placement else { return }
-            windows[id]?.sheet?.placement = placement
-            logSheet(id, "placed source=\(source) size=\(placement.size)")
+            let newPlacement = read.placement ?? current.placement
+            let newWindowNumber = read.windowNumber ?? current.windowNumber
+            let newAvoidsOverlay = read.avoidsOverlay
+            guard newPlacement != current.placement
+                || newWindowNumber != current.windowNumber
+                || newAvoidsOverlay != current.avoidsOverlay else { return }
+            windows[id]?.sheet?.placement = newPlacement
+            windows[id]?.sheet?.windowNumber = newWindowNumber
+            windows[id]?.sheet?.avoidsOverlay = newAvoidsOverlay
+            if let newPlacement {
+                logSheet(id, "placed source=\(source) size=\(newPlacement.size)")
+            } else {
+                logSheet(id, "updated source=\(source) avoidsOverlay=\(newAvoidsOverlay)")
+            }
             onSheetChange?(id)
             return
         }
         if tracked.sheet != nil { detachSheet(from: id, reason: "replaced") }
-        windows[id]?.sheet = AttachedSheet(element: read.element, placement: read.placement)
-        logSheet(id, "attached source=\(source) size=\(read.placement.map { "\($0.size)" } ?? "none")")
+        windows[id]?.sheet = AttachedSheet(
+            element: read.element,
+            windowNumber: read.windowNumber,
+            placement: read.placement,
+            avoidsOverlay: read.avoidsOverlay
+        )
+        logSheet(id, "attached source=\(source) size=\(read.placement.map { "\($0.size)" } ?? "none") avoidsOverlay=\(read.avoidsOverlay)")
         onSheetChange?(id)
         guard let observer = observers[tracked.record.pid] else { return }
         let request = SheetSubscription(system: self, observer: observer, element: read.element,

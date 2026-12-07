@@ -100,6 +100,11 @@ public struct WindowFocusReport: Codable, Equatable, Sendable {
     }
 }
 
+struct WindowFocusResync: Equatable, Sendable {
+    let resynced: Bool
+    let operations: [WindowFocusReport.Operation]
+}
+
 /// The live driver performs AX calls; tests supply observed focus and a virtual clock.
 @MainActor
 protocol WindowFocusDriving {
@@ -109,21 +114,48 @@ protocol WindowFocusDriving {
     var targetUnresponsive: Bool { get }
     /// The app is marked as not answering: a request would land whenever it wakes.
     var targetNotAnswering: Bool { get }
+    /// The target process exited or its window was destroyed during the attempt.
+    var targetUnavailable: Bool { get }
     func prepare() async -> [WindowFocusReport.Operation]
     func requestFocus(attempt: Int) async -> [WindowFocusReport.Operation]
     func observe() async -> WindowFocusReport.Observation
+    func resyncStuckActivation(lastObservation: WindowFocusReport.Observation) async -> WindowFocusResync
     func wait(milliseconds: Int) async throws
 }
 
 extension WindowFocusDriving {
     var targetNotAnswering: Bool { false }
+    var targetUnavailable: Bool { false }
+    func resyncStuckActivation(lastObservation: WindowFocusReport.Observation) async -> WindowFocusResync {
+        WindowFocusResync(resynced: false, operations: [])
+    }
 }
 
 @MainActor
 enum WindowFocusAttempt {
+    /// Whether an inactive responsive target indicates a WindowServer / LaunchServices
+    /// split-brain (for example after activating an exiting process) rather than a real
+    /// modal dialog such as Force Quit, Shut Down, or SecurityAgent.
+    nonisolated static func shouldResyncStuckActivation(
+        targetReportsAXFrontmost: Bool,
+        frontmostPID: pid_t?,
+        frontmostBundleIdentifier: String?,
+        frontmostHasOnScreenWindow: Bool,
+        ownPID: pid_t
+    ) -> Bool {
+        guard frontmostPID != ownPID else { return false }
+        if targetReportsAXFrontmost { return true }
+        return frontmostBundleIdentifier == "com.apple.loginwindow" && !frontmostHasOnScreenWindow
+    }
+
     static func run(driver: some WindowFocusDriving, recordDiagnostics: Bool = true) async -> WindowFocusReport {
         if Task.isCancelled {
             return WindowFocusReport(targetPID: driver.targetPID, outcome: .cancelled,
+                                     elapsedMilliseconds: driver.elapsedMilliseconds,
+                                     operations: [], initialObservation: nil, observations: [])
+        }
+        if driver.targetUnavailable {
+            return WindowFocusReport(targetPID: driver.targetPID, outcome: .unavailable,
                                      elapsedMilliseconds: driver.elapsedMilliseconds,
                                      operations: [], initialObservation: nil, observations: [])
         }
@@ -133,24 +165,48 @@ enum WindowFocusAttempt {
                                      elapsedMilliseconds: driver.elapsedMilliseconds,
                                      operations: [], initialObservation: initialObservation, observations: [])
         }
+        if driver.targetUnavailable {
+            return WindowFocusReport(targetPID: driver.targetPID, outcome: .unavailable,
+                                     elapsedMilliseconds: driver.elapsedMilliseconds,
+                                     operations: [], initialObservation: initialObservation, observations: [])
+        }
         let preparationOperations = await driver.prepare()
         var operations = recordDiagnostics ? preparationOperations : []
         var observations: [WindowFocusReport.Observation] = []
+        if Task.isCancelled {
+            return WindowFocusReport(targetPID: driver.targetPID, outcome: .cancelled,
+                                     elapsedMilliseconds: driver.elapsedMilliseconds,
+                                     operations: operations, initialObservation: initialObservation,
+                                     observations: observations)
+        }
+        if driver.targetUnavailable {
+            return WindowFocusReport(targetPID: driver.targetPID, outcome: .unavailable,
+                                     elapsedMilliseconds: driver.elapsedMilliseconds,
+                                     operations: operations, initialObservation: initialObservation,
+                                     observations: observations)
+        }
         // Most switches finish in the first 180 ms. Allow slow activation some
         // time without repeatedly sending AX setters, then extend only while
         // the target is active or AX itself is temporarily unavailable.
-        let fastDeadline = driver.elapsedMilliseconds + 180
-        let activationDeadline = driver.elapsedMilliseconds + WindowTuning.focusActivationDeadlineMilliseconds
-        let recoveryDeadline = driver.elapsedMilliseconds + WindowTuning.focusRecoveryDeadlineMilliseconds
+        let startElapsed = driver.elapsedMilliseconds
+        let fastDeadline = startElapsed + 180
+        let resyncAfter = startElapsed + WindowTuning.focusActivationResyncDelayMilliseconds
+        var activationDeadline = startElapsed + WindowTuning.focusActivationDeadlineMilliseconds
+        let recoveryDeadline = startElapsed + WindowTuning.focusRecoveryDeadlineMilliseconds
         var attempt = 0
         var outcome = WindowFocusReport.Outcome.timedOut
         var targetBecameActive = false
         var accessibilityUnavailable = false
+        var activationResyncAttempted = false
         var finalObservationDue = false
         var lastRequestAt: Int?
         while true {
             if Task.isCancelled {
                 outcome = .cancelled
+                break
+            }
+            if driver.targetUnavailable {
+                outcome = .unavailable
                 break
             }
             if driver.targetNotAnswering { break }
@@ -164,11 +220,27 @@ enum WindowFocusAttempt {
             if !finalObservationDue && shouldRequest {
                 let requestedOperations = await driver.requestFocus(attempt: attempt)
                 if recordDiagnostics { operations.append(contentsOf: requestedOperations) }
+                if Task.isCancelled {
+                    outcome = .cancelled
+                    break
+                }
+                if driver.targetUnavailable {
+                    outcome = .unavailable
+                    break
+                }
                 lastRequestAt = elapsed
                 attempt += 1
             }
             let observation = await driver.observe()
             if recordDiagnostics { observations.append(observation) }
+            if Task.isCancelled {
+                outcome = .cancelled
+                break
+            }
+            if driver.targetUnavailable {
+                outcome = .unavailable
+                break
+            }
             if observation.confirmsFocus(targetPID: driver.targetPID) {
                 outcome = .focused
                 break
@@ -181,6 +253,29 @@ enum WindowFocusAttempt {
                 observation.focusedWindowStatus.map(WindowFocusReport.Observation.isUnavailable) == true ||
                 observation.directFocusedWindowStatus.map(WindowFocusReport.Observation.isUnavailable) == true {
                 accessibilityUnavailable = true
+            }
+            if !activationResyncAttempted,
+               !targetBecameActive,
+               !observation.targetApplicationActive,
+               !driver.targetUnresponsive,
+               !driver.targetNotAnswering,
+               !driver.targetUnavailable,
+               driver.elapsedMilliseconds >= resyncAfter {
+                activationResyncAttempted = true
+                let resync = await driver.resyncStuckActivation(lastObservation: observation)
+                if recordDiagnostics { operations.append(contentsOf: resync.operations) }
+                if Task.isCancelled { outcome = .cancelled; break }
+                if driver.targetUnavailable { outcome = .unavailable; break }
+                if resync.resynced {
+                    activationDeadline = min(
+                        recoveryDeadline,
+                        max(activationDeadline,
+                            driver.elapsedMilliseconds + WindowTuning.focusActivationDeadlineMilliseconds)
+                    )
+                    lastRequestAt = nil
+                    finalObservationDue = false
+                    continue
+                }
             }
             let currentDeadline = targetBecameActive || accessibilityUnavailable
                 ? recoveryDeadline : activationDeadline

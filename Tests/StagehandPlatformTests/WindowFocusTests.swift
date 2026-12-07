@@ -11,7 +11,12 @@ private final class FocusDriverFixture: WindowFocusDriving {
     var cancelOnObservation = false
     var targetUnresponsive = false
     var targetNotAnswering = false
+    var targetUnavailable = false
+    var unavailableDuringPrepare = false
+    var unavailableAfterObservations: Int?
+    var resyncBehavior: ((WindowFocusReport.Observation) -> WindowFocusResync)?
     private(set) var requestTimes: [Int] = []
+    private(set) var resyncTimes: [Int] = []
     var readings: [WindowFocusReport.Observation]
     private var readingIndex = 0
     private(set) var preparations = 0
@@ -24,6 +29,7 @@ private final class FocusDriverFixture: WindowFocusDriving {
 
     func prepare() -> [WindowFocusReport.Operation] {
         preparations += 1
+        if unavailableDuringPrepare { targetUnavailable = true }
         return [.init("activate", accepted: true)]
     }
 
@@ -38,8 +44,17 @@ private final class FocusDriverFixture: WindowFocusDriving {
         if readingIndex < observationMilliseconds.count {
             elapsedMilliseconds += observationMilliseconds[readingIndex]
         }
-        defer { readingIndex += 1 }
-        return readings[min(readingIndex, readings.count - 1)]
+        let observation = readings[min(readingIndex, readings.count - 1)]
+        readingIndex += 1
+        if let unavailableAfterObservations, readingIndex >= unavailableAfterObservations {
+            targetUnavailable = true
+        }
+        return observation
+    }
+
+    func resyncStuckActivation(lastObservation: WindowFocusReport.Observation) async -> WindowFocusResync {
+        resyncTimes.append(elapsedMilliseconds)
+        return resyncBehavior?(lastObservation) ?? WindowFocusResync(resynced: false, operations: [])
     }
 
     func wait(milliseconds: Int) async throws {
@@ -368,4 +383,160 @@ private func missingGlobalReading(
     #expect(report.outcome != .focused)
     #expect(driver.requests.isEmpty)
     #expect(report.elapsedMilliseconds < 100)
+}
+
+/// An exiting target (e.g. Xcode closing at 2026-12-07T04:34:14Z) must leave the
+/// focus attempt immediately as `.unavailable` instead of waiting out the deadline.
+@Test @MainActor func focusAttemptStopsImmediatelyWhenTargetBecomesUnavailable() async {
+    let prepareDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    prepareDriver.unavailableDuringPrepare = true
+    let prepareReport = await WindowFocusAttempt.run(driver: prepareDriver)
+    #expect(prepareReport.outcome == .unavailable)
+    #expect(prepareDriver.requests.isEmpty)
+    #expect(prepareDriver.resyncTimes.isEmpty)
+    #expect(prepareReport.elapsedMilliseconds == 0)
+
+    let midAttemptDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    midAttemptDriver.unavailableAfterObservations = 2
+    let midAttemptReport = await WindowFocusAttempt.run(driver: midAttemptDriver)
+    #expect(midAttemptReport.outcome == .unavailable)
+    #expect(midAttemptReport.elapsedMilliseconds < 100)
+    #expect(midAttemptDriver.resyncTimes.isEmpty)
+
+    // Negative boundary: a live unresponsive target still times out instead of dropping.
+    let liveDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    let liveReport = await WindowFocusAttempt.run(driver: liveDriver)
+    #expect(liveReport.outcome == .timedOut)
+}
+
+/// Replays the 2026-12-07T04:34:15Z WindowServer/LaunchServices split-brain
+/// (`frontmostPID == 624` while Finder stayed frontmost in WindowServer) and guards
+/// against extending deadlines, looping, or triggering on normal/busy switches.
+@Test @MainActor func stuckActivationResyncHealsSplitBrainAndKeepsSafetyBoundaries() async {
+    func loginwindowReading() -> WindowFocusReport.Observation {
+        WindowFocusReport.Observation(
+            frontmostPID: 624,
+            focusedApplicationPID: nil,
+            focusedApplicationStatus: nil,
+            focusedWindowStatus: nil,
+            directFocusedWindowStatus: nil,
+            directTargetWindowMatches: false,
+            targetApplicationActive: false,
+            targetWindowMatches: false
+        )
+    }
+
+    // Positive: resync bounces once at >= 120 ms and the next observation confirms focus.
+    let splitBrainDriver = FocusDriverFixture(readings: [loginwindowReading()])
+    splitBrainDriver.resyncBehavior = { [weak splitBrainDriver] observation in
+        #expect(observation.frontmostPID == 624)
+        splitBrainDriver?.elapsedMilliseconds += 16
+        splitBrainDriver?.readings = [focusReading(active: true, matches: true)]
+        return WindowFocusResync(resynced: true, operations: [
+            .init("resyncOwnActivate", accepted: true),
+            .init("resyncActivate", accepted: true)
+        ])
+    }
+    let healed = await WindowFocusAttempt.run(driver: splitBrainDriver)
+    #expect(healed.outcome == .focused)
+    #expect(splitBrainDriver.resyncTimes.count == 1)
+    #expect(splitBrainDriver.resyncTimes[0] >= WindowTuning.focusActivationResyncDelayMilliseconds)
+
+    // Negative 1: real modal dialog (not split-brain) refuses resync and keeps 600 ms timeout.
+    let modalDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    modalDriver.resyncBehavior = { _ in WindowFocusResync(resynced: false, operations: []) }
+    let modalReport = await WindowFocusAttempt.run(driver: modalDriver)
+    #expect(modalReport.outcome == .timedOut)
+    #expect(modalDriver.resyncTimes.count == 1)
+    #expect(modalReport.elapsedMilliseconds < 700)
+
+    // Negative 2: target still does not confirm exact window after resync -> runs once, times out.
+    let stubbornDriver = FocusDriverFixture(readings: [loginwindowReading()])
+    stubbornDriver.resyncBehavior = { _ in
+        WindowFocusResync(resynced: true, operations: [.init("resyncActivate", accepted: true)])
+    }
+    let stubbornReport = await WindowFocusAttempt.run(driver: stubbornDriver)
+    #expect(stubbornReport.outcome == .timedOut)
+    #expect(stubbornDriver.resyncTimes.count == 1)
+
+    // Negative 3: fast normal switch (< 120 ms) and busy target never trigger resync.
+    let fastDriver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        focusReading(active: true, matches: true)
+    ])
+    let fastReport = await WindowFocusAttempt.run(driver: fastDriver)
+    #expect(fastReport.outcome == .focused)
+    #expect(fastDriver.resyncTimes.isEmpty)
+
+    let busyDriver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        focusReading(active: false, matches: false),
+        focusReading(active: true, matches: true)
+    ])
+    busyDriver.targetUnresponsive = true
+    busyDriver.observationMilliseconds = [0, 150, 0]
+    let busyReport = await WindowFocusAttempt.run(driver: busyDriver)
+    #expect(busyReport.outcome == .focused)
+    #expect(busyDriver.resyncTimes.isEmpty)
+}
+
+@Test func splitBrainResyncPredicateProtectsVisibleSystemDialogs() {
+    let ownPID: pid_t = 44166
+
+    #expect(WindowFocusAttempt.shouldResyncStuckActivation(
+        targetReportsAXFrontmost: true,
+        frontmostPID: 624,
+        frontmostBundleIdentifier: "com.apple.loginwindow",
+        frontmostHasOnScreenWindow: false,
+        ownPID: ownPID
+    ))
+    #expect(WindowFocusAttempt.shouldResyncStuckActivation(
+        targetReportsAXFrontmost: false,
+        frontmostPID: 624,
+        frontmostBundleIdentifier: "com.apple.loginwindow",
+        frontmostHasOnScreenWindow: false,
+        ownPID: ownPID
+    ))
+    // Force Quit / Shut Down / Lock Screen dialog owns an on-screen window -> must not resync.
+    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
+        targetReportsAXFrontmost: false,
+        frontmostPID: 624,
+        frontmostBundleIdentifier: "com.apple.loginwindow",
+        frontmostHasOnScreenWindow: true,
+        ownPID: ownPID
+    ))
+    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
+        targetReportsAXFrontmost: false,
+        frontmostPID: 700,
+        frontmostBundleIdentifier: "com.apple.SecurityAgent",
+        frontmostHasOnScreenWindow: false,
+        ownPID: ownPID
+    ))
+    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
+        targetReportsAXFrontmost: true,
+        frontmostPID: ownPID,
+        frontmostBundleIdentifier: "app.stagehand.Stagehand",
+        frontmostHasOnScreenWindow: false,
+        ownPID: ownPID
+    ))
+    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
+        targetReportsAXFrontmost: false,
+        frontmostPID: 999,
+        frontmostBundleIdentifier: "com.apple.Terminal",
+        frontmostHasOnScreenWindow: true,
+        ownPID: ownPID
+    ))
+}
+
+@Test func processLivenessDistinguishesCurrentAndExitedProcesses() throws {
+    #expect(ProcessLiveness.isAlive(getpid()))
+    #expect(!ProcessLiveness.isAlive(0))
+    #expect(!ProcessLiveness.isAlive(-1))
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+    try process.run()
+    let childPID = process.processIdentifier
+    process.waitUntilExit()
+    #expect(!ProcessLiveness.isAlive(childPID))
 }

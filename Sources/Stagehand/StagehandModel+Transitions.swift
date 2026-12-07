@@ -473,7 +473,7 @@ extension StagehandModel {
                 "systemFocusedBefore": String(observedFocusBefore == record.id),
                 "windowID": record.id
             ]
-            if observedFocusBefore != record.id, let report = windowSystem.lastFocusReport {
+            if (!focused || observedFocusBefore != record.id), let report = windowSystem.lastFocusReport {
                 details["focusReport"] = report.summary
             }
             if let changeID { details["changeID"] = String(changeID) }
@@ -1295,7 +1295,7 @@ extension StagehandModel {
         raiseBorder: Bool = false
     ) {
         focusBorder.show(windowID: windowID, frame: frame,
-                         sheet: windowSystem.sheetFrame(windowID: windowID, over: frame), color: focusBorderColor,
+                         sheet: windowSystem.attachedSheet(windowID: windowID, over: frame), color: focusBorderColor,
                          refreshShape: refreshShape, raise: raiseBorder)
     }
 }
