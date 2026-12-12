@@ -96,6 +96,8 @@ Each of the nine spaces belongs to one display, and each display shows one of it
 swift test
 ```
 
+After staging a change, run `./scripts/check-staged-build.sh` to compile the app and tests from exactly the files in the Git index. This catches missing companion edits even when the working copy builds.
+
 Synthetic tests don't prove real focus or Accessibility behavior. Before trusting a change, run the [live acceptance checks](docs/ACCEPTANCE.md); for performance work see [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Contributor rules are in [AGENTS.md](AGENTS.md).
 
 Turn on **Diagnostic logging** in Setup to write `~/Library/Logs/Stagehand/stagehand.log` (JSON lines, last 24 hours, no app names, window titles, or typed input).

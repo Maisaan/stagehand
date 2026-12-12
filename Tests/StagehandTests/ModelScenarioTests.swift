@@ -173,11 +173,18 @@ struct ModelScenarioTests {
         windows.duringOffMainScan = {
             _ = windows.addWindow("new", pid: 300, frame: CGRect(x: 80, y: 60, width: 700, height: 500))
             windows.onChange?()
+            windows.duringOffMainScan = {
+                #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
+            }
         }
         harness.model.scheduleRefresh(immediately: true)
-        try await Task.sleep(for: .milliseconds(40))
+        let refresh = try #require(harness.model.refreshTask)
+        await refresh.value
+        // Applying the new window queues a layout. Its completion can replace the
+        // pending rescan with the post-layout refresh, which must see the first result.
+        await harness.model.waitUntilIdle()
+        await harness.model.refreshTask?.value
         #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
-        await harness.settle()
         #expect(harness.windows.offMainScans - scansBefore == 2)
     }
 
@@ -190,7 +197,9 @@ struct ModelScenarioTests {
         await harness.settle()
         _ = harness.windows.addWindow("new", pid: 300, frame: CGRect(x: 80, y: 60, width: 700, height: 500))
         harness.windows.onWindowCreated?()
-        try await Task.sleep(for: .milliseconds(40))
+        #expect(harness.model.refreshImmediateGeneration == harness.model.refreshGeneration)
+        let refresh = try #require(harness.model.refreshTask)
+        await refresh.value
         #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
     }
 
@@ -204,7 +213,9 @@ struct ModelScenarioTests {
         _ = harness.windows.addWindow("new", pid: 300, frame: CGRect(x: 80, y: 60, width: 700, height: 500))
         harness.windows.onWindowCreated?()
         harness.windows.onChange?()
-        try await Task.sleep(for: .milliseconds(40))
+        #expect(harness.model.refreshImmediateGeneration == harness.model.refreshGeneration)
+        let refresh = try #require(harness.model.refreshTask)
+        await refresh.value
         #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
     }
 
