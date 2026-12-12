@@ -1043,7 +1043,11 @@ public final class WindowSystem {
                                                          frame: currentFrame, deadline: created + WindowTuning.createdWindowVisibilityWait))
                         }
                         if focusDiagnosticsEnabled {
-                            logger.notice("Scan pid=\(appPID, privacy: .public) rejected=desktopAdmission visibleMatch=\(visibleMatch, privacy: .public) sameGeometryCount=\(geometryMatches, privacy: .public)")
+                            let visible = visibleWindows.filter { $0.pid == appPID }.map {
+                                "\($0.windowNumber)" + ($0.isModalPanel ? "(modal)" : "")
+                            }
+                            let number = candidate.windowNumber.map(String.init) ?? "nil"
+                            logger.notice("Scan pid=\(appPID, privacy: .public) rejected=desktopAdmission visibleMatch=\(visibleMatch, privacy: .public) sameGeometryCount=\(geometryMatches, privacy: .public) window=\(number, privacy: .public) subrole=\(subrole, privacy: .public) standalone=\(standaloneDialog, privacy: .public) visible=\(visible.joined(separator: ","), privacy: .public)")
                         }
                         continue
                     }

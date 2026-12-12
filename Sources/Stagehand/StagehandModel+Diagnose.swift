@@ -173,9 +173,11 @@ extension StagehandModel {
         let discovered = windows.filter { $0.bundleIdentifier == probeID }
         let visibleWindows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
-        let probeVisible = visibleWindows.contains {
-            ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == probe?.processIdentifier &&
-            ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+        let probeVisible = visibleWindows.contains { window in
+            guard let pid = probe?.processIdentifier,
+                  (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  let level = window[kCGWindowLayer as String] as? Int else { return false }
+            return level == 0 || (standaloneDialog && level == Int(CGWindowLevelForKey(.modalPanelWindow)))
         }
         let joined = isRunning && !isSuspended && state.activeSpaceIndex == emptySpaceIndex &&
             probeVisible && !discovered.isEmpty && discovered.allSatisfy { state.currentSpace.windowIDs.contains($0.id) }
