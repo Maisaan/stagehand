@@ -359,3 +359,15 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
     ))
     #expect(!WindowSystem.isProtectedPaymentExecutablePath("/Applications/Xcode.app/Contents/MacOS/Xcode"))
 }
+
+@Test func paymentSheetProtectionRequiresEvidenceBeforeOutliningAnotherSheet() {
+    let sheet = CGRect(x: 100, y: 100, width: 300, height: 250)
+    let elsewhere = (pid: pid_t(42), windowNumber: CGWindowID(8), frame: sheet.offsetBy(dx: 600, dy: 0))
+    let overlap = (pid: pid_t(42), windowNumber: CGWindowID(9), frame: sheet.insetBy(dx: 20, dy: 20))
+    #expect(!WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [], windows: []))
+    #expect(!WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42], windows: [elsewhere]))
+    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 42, frame: sheet, paymentPIDs: [42], windows: [elsewhere]))
+    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42], windows: [elsewhere, overlap]))
+    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42, 56], windows: [elsewhere]))
+    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: nil, windows: []))
+}

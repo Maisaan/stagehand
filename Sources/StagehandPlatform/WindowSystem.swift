@@ -1831,12 +1831,16 @@ public final class WindowSystem {
         case own
         /// `sheet` is set when the focused element was an attached sheet of the window.
         case external(String?, sheet: SheetRead?)
+        case focusedSheet(String, AXUIElement)
     }
 
     private func resolveFocus(_ read: FocusRead) -> String? {
         switch read {
         case .none: return nil
         case .own: return nativeWindows.focusedWindowID
+        case .focusedSheet(let id, let element):
+            if windows[id]?.sheet.map({ CFEqual($0.element, element) }) != true { sheetCreated(element) }
+            return id
         case .external(let id, let sheet):
             if let id {
                 if let sheet {
@@ -1888,6 +1892,9 @@ public final class WindowSystem {
         let isSheet = attribute(focusedWindow, kAXRoleAttribute) as? String == kAXSheetRole
         let id = trackedWindowID(matching: focusedWindow, isSheet: isSheet, in: snapshot)
         guard isSheet, let id else { return .external(id, sheet: nil) }
+        // A synchronous focus check only needs the owner. Leave an existing
+        // sheet intact, and resolve a new one on the same queue as AXSheetCreated.
+        if Thread.isMainThread { return .focusedSheet(id, focusedWindow) }
         return .external(id, sheet: readSheet(focusedWindow, ownerID: id, in: snapshot))
     }
 
@@ -3100,28 +3107,49 @@ public final class WindowSystem {
     }
 
     nonisolated static func isProtectedPaymentExecutablePath(_ path: String) -> Bool {
-        path.contains("PaymentAuthorizationUIExtension")
+        path.hasSuffix("/com.apple.PassKit.PaymentAuthorizationUIExtension")
     }
 
-    nonisolated private static func isPaymentExtensionRunning() -> Bool {
-        let capacity = proc_listallpids(nil, 0)
-        guard capacity > 0 else { return false }
-        var pids = [pid_t](repeating: 0, count: Int(capacity) + 64)
-        let count = pids.withUnsafeMutableBytes {
-            proc_listallpids($0.baseAddress, Int32($0.count))
+    /// Read the process table once. The kernel stores a truncated executable name,
+    /// so verify only matching candidates by path instead of opening every process.
+    nonisolated private static func paymentExtensionPIDs() -> Set<pid_t>? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
+        var bytes = 0
+        guard sysctl(&mib, 4, nil, &bytes, nil, 0) == 0, bytes > 0 else { return nil }
+        let stride = MemoryLayout<kinfo_proc>.stride
+        var processes = [kinfo_proc](repeating: kinfo_proc(), count: bytes / stride + 64)
+        let status = processes.withUnsafeMutableBytes { buffer in
+            bytes = buffer.count
+            return sysctl(&mib, 4, buffer.baseAddress, &bytes, nil, 0)
         }
-        guard count > 0 else { return false }
-        var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        for pid in pids.prefix(min(Int(count), pids.count)) where pid > 0 {
-            let length = buffer.withUnsafeMutableBytes {
-                proc_pidpath(pid, $0.baseAddress, UInt32($0.count))
+        guard status == 0, bytes >= stride else { return nil }
+        var matches = Set<pid_t>()
+        let executable = "com.apple.PassKit.PaymentAuthorizationUIExtension"
+        for process in processes.prefix(bytes / stride) {
+            let candidate = withUnsafeBytes(of: process.kp_proc.p_comm) { bytes in
+                let name = bytes.prefix { $0 != 0 }
+                return !name.isEmpty && executable.utf8.starts(with: name)
             }
-            if length > 0 {
-                let path = String(decoding: buffer.prefix(min(Int(length), buffer.count)), as: UTF8.self)
-                if isProtectedPaymentExecutablePath(path) { return true }
-            }
+            guard candidate else { continue }
+            let pid = process.kp_proc.p_pid
+            guard let path = ProcessIdentifierResolver.executablePath(pid: pid) else { return nil }
+            if isProtectedPaymentExecutablePath(path) { matches.insert(pid) }
         }
-        return false
+        return matches
+    }
+
+    /// A hosted payment view may have no separate WindowServer entry. In that
+    /// case, or when the lookup failed, do not draw on a possibly protected sheet.
+    nonisolated static func avoidsSheetOverlay(
+        sheetPID: pid_t, frame: CGRect, paymentPIDs: Set<pid_t>?,
+        windows: [(pid: pid_t, windowNumber: CGWindowID, frame: CGRect)]
+    ) -> Bool {
+        guard let paymentPIDs, sheetPID > 0 else { return true }
+        return paymentPIDs.contains { pid in
+            if pid == sheetPID { return true }
+            let visible = windows.filter { $0.pid == pid && !$0.frame.isEmpty }
+            return visible.isEmpty || visible.contains { $0.frame.intersects(frame) }
+        }
     }
 
     nonisolated static func matchingSheetWindowNumber(
@@ -3148,24 +3176,29 @@ public final class WindowSystem {
 
     nonisolated private func readSheet(_ element: AXUIElement, ownerID: String,
                                        in snapshot: IdentitySnapshot) -> SheetRead {
-        let avoidsOverlay = Self.isPaymentExtensionRunning()
         guard let owner = snapshot.windows.first(where: { $0.id == ownerID }),
               let sheetFrame = readFrame(element), sheetFrame.width > 1, sheetFrame.height > 1,
               let ownerFrame = readFrame(owner.element) else {
-            return SheetRead(element: element, windowNumber: nil, placement: nil, avoidsOverlay: avoidsOverlay)
+            return SheetRead(element: element, windowNumber: nil, placement: nil, avoidsOverlay: true)
         }
         let directNumber = windowNumber(element).flatMap { $0 == owner.number ? nil : $0 }
+        let paymentPIDs = Self.paymentExtensionPIDs()
+        let needsWindows = directNumber == nil || paymentPIDs?.isEmpty == false
+        let visible = needsWindows ? Self.onScreenWindows(includingModalPanels: true).map {
+            (pid: $0.pid, windowNumber: $0.windowNumber, frame: $0.frame)
+        } : []
         let sheetWindowNumber = directNumber ?? Self.matchingSheetWindowNumber(
             pid: owner.pid,
             ownerNumber: owner.number,
             frame: sheetFrame,
-            windows: Self.onScreenWindows(includingModalPanels: true).map { ($0.pid, $0.windowNumber, $0.frame) }
+            windows: visible
         )
         return SheetRead(
             element: element,
             windowNumber: sheetWindowNumber,
             placement: SheetPlacement(sheet: sheetFrame, owner: ownerFrame),
-            avoidsOverlay: avoidsOverlay
+            avoidsOverlay: Self.avoidsSheetOverlay(sheetPID: Self.pid(of: element), frame: sheetFrame,
+                                                  paymentPIDs: paymentPIDs, windows: visible)
         )
     }
 
@@ -3254,11 +3287,7 @@ public final class WindowSystem {
             windows[id]?.sheet?.placement = newPlacement
             windows[id]?.sheet?.windowNumber = newWindowNumber
             windows[id]?.sheet?.avoidsOverlay = newAvoidsOverlay
-            if let newPlacement {
-                logSheet(id, "placed source=\(source) size=\(newPlacement.size)")
-            } else {
-                logSheet(id, "updated source=\(source) avoidsOverlay=\(newAvoidsOverlay)")
-            }
+            logSheet(id, "updated source=\(source) placed=\(newPlacement != nil) avoidsOverlay=\(newAvoidsOverlay)")
             onSheetChange?(id)
             return
         }

@@ -568,6 +568,13 @@ final class StagehandModel: ObservableObject {
             guard let self, self.isRunning, !self.isSuspended,
                   self.focusBorder.windowID == id, self.state.focusedWindowID == id,
                   let frame = self.focusBorder.frame else { return }
+            if self.diagnostics.isEnabled {
+                let sheet = self.windowSystem.attachedSheet(windowID: id, over: frame)
+                self.diagnostics.record("focused_sheet_changed", details: [
+                    "windowID": id,
+                    "outline": sheet.map { $0.avoidsOverlay ? "suppressed" : "visible" } ?? "noPlacement"
+                ])
+            }
             self.updateFocusBorder(windowID: id, frame: frame, refreshShape: false)
         }
         windowSystem.onFrameChange = { [weak self] id, frame in
