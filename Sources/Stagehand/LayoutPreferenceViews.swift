@@ -48,11 +48,20 @@ struct WidthPresetsCard: View {
     }
 
     private var presetShortcutHint: String {
-        let next = model.shortcutBindings.first { $0.id == "nextWidthPreset" }
-        let previous = model.shortcutBindings.first { $0.id == "previousWidthPreset" }
-        let nextLabel = next.map { $0.isEnabled ? $0.label : "an enabled shortcut" } ?? "a shortcut"
-        let previousLabel = previous.map { $0.isEnabled ? $0.label : "an enabled shortcut" } ?? "a shortcut"
-        return "\(nextLabel) steps the active window to the next wider preset and \(previousLabel) to the next narrower one, wrapping at the ends. Percentages from 25 to 100."
+        let next = model.shortcutBindings.first { $0.action == .nextWidthPreset && $0.isEnabled }
+        let previous = model.shortcutBindings.first { $0.action == .previousWidthPreset && $0.isEnabled }
+        let shortcuts: String
+        switch (next, previous) {
+        case (let next?, let previous?):
+            shortcuts = "Use \(next.label) for wider presets and \(previous.label) for narrower ones."
+        case (let next?, nil):
+            shortcuts = "Use \(next.label) for wider presets. Enable Previous width preset in Shortcuts → Layout."
+        case (nil, let previous?):
+            shortcuts = "Use \(previous.label) for narrower presets. Enable Next width preset in Shortcuts → Layout."
+        case (nil, nil):
+            shortcuts = "Enable width preset shortcuts in Shortcuts → Layout."
+        }
+        return "Enter percentages from 25 to 100. Presets wrap at both ends. \(shortcuts)"
     }
 
     private func commit() {
@@ -176,6 +185,8 @@ struct ParkedEdgeCard: View {
             } label: {
                 PhosphorIcon(.xCircle)
                     .frame(width: 14, height: 14)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(Self.applicationName(for: bundleIdentifier))")

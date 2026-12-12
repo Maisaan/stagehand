@@ -172,6 +172,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(item == page ? .isSelected : [])
         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
         .listRowBackground(Color.clear)
     }
@@ -331,7 +332,8 @@ struct SettingsView: View {
                         SettingsActionButton("Show in Finder") { model.revealDiagnosticLog() }
                             .disabled(!model.diagnosticLoggingEnabled)
                         Divider()
-                        SettingsActionButton("Clear Log") { model.clearDiagnosticLog() }
+                        SettingsActionButton("Clear Log", role: .destructive) { model.clearDiagnosticLog() }
+                            .foregroundStyle(.red)
                     }
                     .frame(height: 40)
                 }
@@ -353,6 +355,8 @@ struct SettingsView: View {
                 Button { model.dismissWarning() } label: {
                     PhosphorIcon(.xCircle)
                         .frame(width: 12, height: 12)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss warning")
@@ -671,15 +675,23 @@ struct SettingsView: View {
                 onRecordingChange: model.setShortcutRecording
             )
             .frame(width: 104, height: 24)
-            if !binding.isDefault {
-                Button { model.resetShortcut(id: binding.id) } label: {
-                    PhosphorIcon(.arrowCounterClockwise)
-                        .frame(width: 14, height: 14)
+            ZStack {
+                if !binding.isDefault {
+                    let defaultLabel = ShortcutBinding.defaultBinding(id: binding.id)?.label ?? "its default"
+                    Button {
+                        model.resetShortcut(id: binding.id)
+                    } label: {
+                        PhosphorIcon(.arrowCounterClockwise)
+                            .frame(width: 14, height: 14)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Reset \(binding.title) to \(defaultLabel)")
+                    .accessibilityLabel("Reset \(binding.title) to default")
                 }
-                .buttonStyle(.borderless)
-                .help("Reset \(binding.title) to \(ShortcutBinding.defaultBinding(id: binding.id)?.label ?? "its default")")
-                .accessibilityLabel("Reset \(binding.title) to default")
             }
+            .frame(width: 24)
         }
     }
 
@@ -846,15 +858,17 @@ private extension SettingsRow where Content == Text {
 
 private struct SettingsActionButton: View {
     let title: String
+    let role: ButtonRole?
     let action: () -> Void
 
-    init(_ title: String, action: @escaping () -> Void) {
+    init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.title = title
+        self.role = role
         self.action = action
     }
 
     var body: some View {
-        Button(action: action) {
+        Button(role: role, action: action) {
             Text(title)
                 .font(.body.weight(.medium))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -883,9 +897,7 @@ private struct SettingsDisclosureRow<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(reduceMotion
-                    ? .linear(duration: 0.1)
-                    : .timingCurve(0.23, 1, 0.32, 1, duration: 0.18)) {
+                withAnimation(reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.18)) {
                     isExpanded.toggle()
                 }
             } label: {
@@ -897,10 +909,11 @@ private struct SettingsDisclosureRow<Content: View>: View {
                         .font(.body.weight(.medium))
                     Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
                 .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if isExpanded {
                 content
@@ -969,7 +982,7 @@ private struct ShortcutRecorder: NSViewRepresentable {
     }
 }
 
-private final class ShortcutRecorderButton: NSButton {
+final class ShortcutRecorderButton: NSButton {
     private static weak var activeRecorder: ShortcutRecorderButton?
 
     private var bindingLabel = ""
@@ -1003,8 +1016,13 @@ private final class ShortcutRecorderButton: NSButton {
         bindingLabel = label
         self.onRecord = onRecord
         self.onRecordingChange = onRecordingChange
-        if !isRecording { title = label }
-        setAccessibilityValue(label)
+        if !isRecording { updatePrompt() }
+    }
+
+    private func updatePrompt() {
+        title = isRecording ? "Press shortcut" : bindingLabel
+        setAccessibilityValue(title)
+        setAccessibilityHelp(isRecording ? "Press Escape to cancel." : nil)
     }
 
     @objc private func toggleRecording() {
@@ -1015,7 +1033,7 @@ private final class ShortcutRecorderButton: NSButton {
         Self.activeRecorder?.stopRecording()
         Self.activeRecorder = self
         isRecording = true
-        title = "Press shortcut"
+        updatePrompt()
         onRecordingChange?(true)
         window?.makeFirstResponder(self)
         if let window {
@@ -1049,7 +1067,7 @@ private final class ShortcutRecorderButton: NSButton {
         monitor = nil
         isRecording = false
         if Self.activeRecorder === self { Self.activeRecorder = nil }
-        title = bindingLabel
+        updatePrompt()
         onRecordingChange?(false)
     }
 

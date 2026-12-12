@@ -202,6 +202,31 @@ private func waitUntil(
     try #require(condition())
 }
 
+@MainActor
+@Test func shortcutRecorderReportsItsPromptUntilRecordingEnds() {
+    let button = ShortcutRecorderButton()
+    func update(_ label: String) {
+        button.update(
+            actionTitle: "Next window", label: label, onRecord: { _, _, _ in }, onRecordingChange: { _ in }
+        )
+    }
+
+    update("⌃ ⌥ →")
+    #expect(button.accessibilityValue() as? String == "⌃ ⌥ →")
+    button.performClick(nil)
+    defer { button.stopRecording() }
+    #expect(button.title == "Press shortcut")
+    #expect(button.accessibilityValue() as? String == button.title)
+    #expect(button.accessibilityHelp()?.contains("Escape") == true)
+
+    update("⌃ ⌥ N")
+    #expect(button.accessibilityValue() as? String == "Press shortcut")
+    button.stopRecording()
+    #expect(button.title == "⌃ ⌥ N")
+    #expect(button.accessibilityValue() as? String == button.title)
+    #expect(button.accessibilityHelp() == nil)
+}
+
 /// Space colors accept pasted text. A sign must not pass as a hex digit.
 @Test func hexColorParsingRejectsSignsAndWrongLengths() {
     #expect(RGBHexColor.parse("#1E90FF") != nil)

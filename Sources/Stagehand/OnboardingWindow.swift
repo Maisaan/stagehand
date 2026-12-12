@@ -132,6 +132,12 @@ struct OnboardingView: View {
                 .disabled(step == .accessibility && !model.accessibilityGranted)
         }
         .frame(height: 38)
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
     }
 
     private var pageTransition: AnyTransition {
@@ -235,7 +241,9 @@ private struct OverviewOnboardingPage: View {
                 .foregroundStyle(.white)
                 .padding(.top, 12)
 
-            Text("Stagehand arranges windows side by side. Swipe left or right to switch windows, and up or down to switch spaces.")
+            Text(
+                "Turn on Gesture navigation in Settings → General. Swipe with three fingers left or right between windows, or up or down between spaces."
+            )
                 .font(.system(size: 14))
                 .foregroundStyle(.white.opacity(0.66))
                 .multilineTextAlignment(.center)
@@ -525,6 +533,7 @@ private struct ReadyOnboardingPage: View {
 
 private struct OnboardingBackground: View {
     let step: OnboardingStep
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -534,8 +543,8 @@ private struct OnboardingBackground: View {
                 .fill(color.opacity(0.48))
                 .frame(width: 430, height: 430)
                 .blur(radius: 90)
-                .offset(x: xOffset, y: -245)
-                .animation(.easeInOut(duration: 0.65), value: step)
+                .offset(x: reduceMotion ? 0 : xOffset, y: -245)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: step)
 
             Circle()
                 .fill(Color(red: 0.10, green: 0.48, blue: 0.95).opacity(0.2))
