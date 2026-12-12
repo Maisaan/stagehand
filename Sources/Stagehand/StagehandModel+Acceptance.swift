@@ -329,6 +329,7 @@ extension StagehandModel {
     }
 
     private func acceptanceLogSummary(since start: String, failures: inout Int) -> [String] {
+        diagnostics.flush()
         guard let text = try? String(contentsOf: diagnostics.logURL, encoding: .utf8) else {
             return ["Diagnostic log unavailable"]
         }

@@ -429,6 +429,7 @@ extension StagehandModel {
 
     private func hangLogEvents(since start: String) -> HangLogEvents {
         var events = HangLogEvents()
+        diagnostics.flush()
         guard let text = try? String(contentsOf: diagnostics.logURL, encoding: .utf8) else {
             events.problems.append("diagnostic log unavailable")
             return events

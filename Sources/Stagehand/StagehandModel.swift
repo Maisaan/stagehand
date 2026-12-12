@@ -1094,10 +1094,14 @@ final class StagehandModel: ObservableObject {
         }
     }
 
-    func shutDown() { stop(reason: "application_termination", automatic: false) }
+    func shutDown() {
+        stop(reason: "application_termination", automatic: false)
+        diagnostics.flush()
+    }
 
     func revealDiagnosticLog() {
         diagnostics.record("log_revealed")
+        diagnostics.flush()
         NSWorkspace.shared.activateFileViewerSelecting([diagnostics.logURL])
     }
 

@@ -640,6 +640,7 @@ struct ModelHarness {
     }
 
     func events(_ name: String) -> [[String: Any]] {
+        model.diagnostics.flush()
         guard let text = try? String(contentsOf: logURL, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").compactMap { line in
             guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
@@ -650,6 +651,7 @@ struct ModelHarness {
 
     func cleanUp() {
         model.pause()
+        model.diagnostics.flush()
         try? FileManager.default.removeItem(at: logURL)
         model.preferences.removePersistentDomain(forName: preferencesSuite)
     }
