@@ -443,10 +443,16 @@ extension StagehandModel {
         // outgoing app, on the main thread, before the attempt even starts.
         let observedFocusBefore = diagnostics.isEnabled ? windowSystem.lastObservedFocusedWindowID : nil
         stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
+        // A no-op confirmation leaves lastFocusReport pointing at an older switch.
+        var focusReport: WindowFocusReport?
         let confirmation = await request.confirmFocus(
             windowID: record.id,
             currentFocus: { windowSystem.focusedWindowID() },
-            activate: { await windowSystem.focus(windowID: record.id) },
+            activate: {
+                let activated = await windowSystem.focus(windowID: record.id)
+                if diagnostics.isEnabled { focusReport = windowSystem.lastFocusReport }
+                return activated
+            },
             unavailability: { windowSystem.unavailability(windowID: record.id) },
             isParked: { windowSystem.isParked(windowID: record.id) },
             mayHoldFocus: { windowSystem.mayHoldFocus(windowID: record.id) },
@@ -473,9 +479,7 @@ extension StagehandModel {
                 "systemFocusedBefore": String(observedFocusBefore == record.id),
                 "windowID": record.id
             ]
-            if (!focused || observedFocusBefore != record.id), let report = windowSystem.lastFocusReport {
-                details["focusReport"] = report.summary
-            }
+            if let focusReport { details["focusReport"] = focusReport.summary }
             if let changeID { details["changeID"] = String(changeID) }
             diagnostics.record("navigation_focus_confirmed", details: details)
         }
@@ -502,7 +506,7 @@ extension StagehandModel {
                 "transferExpired": String(lastFocusTokenExpired),
                 "windowID": record.id
             ]
-            if let report = windowSystem.lastFocusReport { details["focusReport"] = report.summary }
+            if let focusReport { details["focusReport"] = focusReport.summary }
             return failLayout("focus_confirmation_failed", details: details)
         }
         return .completed

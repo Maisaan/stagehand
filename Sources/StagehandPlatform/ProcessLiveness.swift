@@ -24,11 +24,14 @@ enum ProcessLiveness {
         !app.isTerminated && isAlive(app.resolvedProcessIdentifier)
     }
 
-    /// True when `pid` currently owns at least one non-desktop on-screen window.
-    nonisolated static func hasOnScreenWindow(pid: pid_t) -> Bool {
-        guard pid > 0 else { return false }
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
-        return list.contains { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }
+    /// Nil when the window list cannot establish that a system dialog is absent.
+    nonisolated static func hasOnScreenWindow(pid: pid_t) -> Bool? {
+        guard pid > 0, let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]], !list.isEmpty else { return nil }
+        for window in list {
+            guard let owner = window[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+            if owner == pid { return true }
+        }
+        return false
     }
 }

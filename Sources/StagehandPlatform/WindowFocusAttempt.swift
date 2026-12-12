@@ -133,19 +133,31 @@ extension WindowFocusDriving {
 
 @MainActor
 enum WindowFocusAttempt {
-    /// Whether an inactive responsive target indicates a WindowServer / LaunchServices
-    /// split-brain (for example after activating an exiting process) rather than a real
-    /// modal dialog such as Force Quit, Shut Down, or SecurityAgent.
-    nonisolated static func shouldResyncStuckActivation(
+    enum RecoveryDecision: String {
+        case headlessLoginWindow, conflictingFocus
+        case unknownFrontmost, ownApplication, securityAgent, visibleLoginWindow, unknownVisibility, noConflict
+
+        var shouldActivate: Bool { self == .headlessLoginWindow || self == .conflictingFocus }
+    }
+
+    /// A target can still claim AXFrontmost behind a system dialog. Only a
+    /// successful WindowServer read can establish that loginwindow is headless.
+    nonisolated static func recoveryDecision(
         targetReportsAXFrontmost: Bool,
         frontmostPID: pid_t?,
         frontmostBundleIdentifier: String?,
-        frontmostHasOnScreenWindow: Bool,
+        frontmostHasOnScreenWindow: Bool?,
         ownPID: pid_t
-    ) -> Bool {
-        guard frontmostPID != ownPID else { return false }
-        if targetReportsAXFrontmost { return true }
-        return frontmostBundleIdentifier == "com.apple.loginwindow" && !frontmostHasOnScreenWindow
+    ) -> RecoveryDecision {
+        guard let frontmostPID, frontmostPID > 0, let frontmostBundleIdentifier else { return .unknownFrontmost }
+        guard frontmostPID != ownPID else { return .ownApplication }
+        switch frontmostBundleIdentifier {
+        case "com.apple.SecurityAgent": return .securityAgent
+        case "com.apple.loginwindow":
+            guard let frontmostHasOnScreenWindow else { return .unknownVisibility }
+            return frontmostHasOnScreenWindow ? .visibleLoginWindow : .headlessLoginWindow
+        default: return targetReportsAXFrontmost ? .conflictingFocus : .noConflict
+        }
     }
 
     static func run(driver: some WindowFocusDriving, recordDiagnostics: Bool = true) async -> WindowFocusReport {

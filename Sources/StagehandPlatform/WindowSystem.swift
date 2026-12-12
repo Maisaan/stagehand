@@ -2187,22 +2187,29 @@ public final class WindowSystem {
             let frontmost = NSWorkspace.shared.frontmostApplication
             let frontPID = frontmost?.resolvedProcessIdentifier
             let frontBundle = frontmost?.bundleIdentifier
-            let frontmostHasWindow: Bool
-            if !axFrontmost.frontmost, frontBundle == "com.apple.loginwindow", let frontPID {
+            let frontmostHasWindow: Bool?
+            if frontBundle == "com.apple.loginwindow", let frontPID {
                 frontmostHasWindow = await Self.accessibility { ProcessLiveness.hasOnScreenWindow(pid: frontPID) }
             } else {
-                frontmostHasWindow = true
+                frontmostHasWindow = nil
             }
-            guard WindowFocusAttempt.shouldResyncStuckActivation(
+            let decision = WindowFocusAttempt.recoveryDecision(
                 targetReportsAXFrontmost: axFrontmost.frontmost,
                 frontmostPID: frontPID,
                 frontmostBundleIdentifier: frontBundle,
                 frontmostHasOnScreenWindow: frontmostHasWindow,
                 ownPID: ownPID
-            ) else {
-                return WindowFocusResync(resynced: false, operations: operations)
+            )
+            // Either background read may have outlived the frontmost app we observed.
+            let unchanged = frontPID == lastObservation.frontmostPID &&
+                NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier == frontPID
+            let responsive = !targetUnresponsive && !targetNotAnswering
+            let allowed = unchanged && responsive && decision.shouldActivate
+            if recordsDiagnostics {
+                let reason = !unchanged ? "frontmostChanged" : !responsive ? "unresponsive" : decision.rawValue
+                operations.append(.init("resyncDecision.\(reason)", accepted: allowed))
             }
-            guard !Task.isCancelled, !targetUnavailable, !app.isActive else {
+            guard allowed, !Task.isCancelled, !targetUnavailable, !app.isActive else {
                 return WindowFocusResync(resynced: false, operations: operations)
             }
             MainThreadActivity.during("resync ownActivate") { OwnApplication.activate() }

@@ -481,51 +481,23 @@ private func missingGlobalReading(
 }
 
 @Test func splitBrainResyncPredicateProtectsVisibleSystemDialogs() {
-    let ownPID: pid_t = 44166
+    func permits(_ bundle: String?, visible: Bool?, axFrontmost: Bool, pid: pid_t? = 624) -> Bool {
+        WindowFocusAttempt.recoveryDecision(
+            targetReportsAXFrontmost: axFrontmost, frontmostPID: pid,
+            frontmostBundleIdentifier: bundle, frontmostHasOnScreenWindow: visible, ownPID: 44166
+        ).shouldActivate
+    }
 
-    #expect(WindowFocusAttempt.shouldResyncStuckActivation(
-        targetReportsAXFrontmost: true,
-        frontmostPID: 624,
-        frontmostBundleIdentifier: "com.apple.loginwindow",
-        frontmostHasOnScreenWindow: false,
-        ownPID: ownPID
-    ))
-    #expect(WindowFocusAttempt.shouldResyncStuckActivation(
-        targetReportsAXFrontmost: false,
-        frontmostPID: 624,
-        frontmostBundleIdentifier: "com.apple.loginwindow",
-        frontmostHasOnScreenWindow: false,
-        ownPID: ownPID
-    ))
-    // Force Quit / Shut Down / Lock Screen dialog owns an on-screen window -> must not resync.
-    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
-        targetReportsAXFrontmost: false,
-        frontmostPID: 624,
-        frontmostBundleIdentifier: "com.apple.loginwindow",
-        frontmostHasOnScreenWindow: true,
-        ownPID: ownPID
-    ))
-    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
-        targetReportsAXFrontmost: false,
-        frontmostPID: 700,
-        frontmostBundleIdentifier: "com.apple.SecurityAgent",
-        frontmostHasOnScreenWindow: false,
-        ownPID: ownPID
-    ))
-    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
-        targetReportsAXFrontmost: true,
-        frontmostPID: ownPID,
-        frontmostBundleIdentifier: "app.stagehand.Stagehand",
-        frontmostHasOnScreenWindow: false,
-        ownPID: ownPID
-    ))
-    #expect(!WindowFocusAttempt.shouldResyncStuckActivation(
-        targetReportsAXFrontmost: false,
-        frontmostPID: 999,
-        frontmostBundleIdentifier: "com.apple.Terminal",
-        frontmostHasOnScreenWindow: true,
-        ownPID: ownPID
-    ))
+    for axFrontmost in [false, true] {
+        #expect(permits("com.apple.loginwindow", visible: false, axFrontmost: axFrontmost))
+        #expect(!permits("com.apple.loginwindow", visible: true, axFrontmost: axFrontmost))
+        #expect(!permits("com.apple.loginwindow", visible: nil, axFrontmost: axFrontmost))
+        #expect(!permits("com.apple.SecurityAgent", visible: nil, axFrontmost: axFrontmost))
+    }
+    #expect(!permits(nil, visible: nil, axFrontmost: true, pid: nil))
+    #expect(!permits("app.stagehand.Stagehand", visible: nil, axFrontmost: true, pid: 44166))
+    #expect(!permits("com.apple.Terminal", visible: nil, axFrontmost: false))
+    #expect(permits("com.apple.Terminal", visible: nil, axFrontmost: true))
 }
 
 @Test func processLivenessDistinguishesCurrentAndExitedProcesses() throws {
