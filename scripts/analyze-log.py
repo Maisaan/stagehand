@@ -44,7 +44,8 @@ Sections:
   motion       per-animation write statistics; *MotionGap is the longest a
                window went without moving, i.e. a visible freeze
   main thread  main_thread_stall events by the last event before them, and by
-               the call most often running during them (activity)
+               the call most often running during them (activity), and by
+               the change step at the start of the wait
   stall kind   stalls split by the main thread's own CPU during the wait:
                computing (CPU >= half the wait), starved (CPU under a tenth of
                it while the 1-minute load is at least --high-load: waiting for a
@@ -303,6 +304,10 @@ def summarize_changes(events, since="", until="9999"):
             counts["focus rejected"] += 1
         if d.get("focusReport"):
             report_ = json.loads(d["focusReport"])
+            for op in report_.get("operations", []):
+                if op["name"].startswith("resyncDecision."):
+                    reason = op["name"].split(".", 1)[1]
+                    counts[f"focus recovery {reason} ({report_['outcome']})"] += 1
             nav["focus attempt (driver)"].append(report_["elapsedMilliseconds"])
             nav["focus attempt pid " + str(report_.get("targetPID"))].append(report_["elapsedMilliseconds"])
     for event, reason in orphans:
@@ -409,6 +414,38 @@ def summarize_follows(events):
     return handoffs, numbers, counts
 
 
+def stall_steps(events):
+    """Join watchdog posts to completed changes in the same launch, even across report boundaries."""
+    changes = collections.defaultdict(collections.deque)
+    for event in events:
+        if event["event"] not in ("change_completed", "change_ended") or "uptimeMs" not in event:
+            continue
+        if "startedUptimeMs" in event.get("details", {}) and event.get("session"):
+            changes[event["session"]].append(event)
+
+    steps = ("started", "motionScheduled", "motionEnded", "focusRequested", "focusConfirmed", "heldInputPosted")
+    for stall in events:
+        if stall["event"] != "main_thread_stall" or "uptimeMs" not in stall:
+            continue
+        details = stall.get("details", {})
+        if "waitedMilliseconds" not in details:
+            continue
+        posted = float(details.get("postedUptimeMs", stall["uptimeMs"] - float(details["waitedMilliseconds"])))
+        # There is one outstanding watchdog post at a time. Within a session
+        # earlier changes cannot contain this post or any later one.
+        pending = changes[stall.get("session")]
+        while pending and pending[0]["uptimeMs"] < posted:
+            pending.popleft()
+        if not pending:
+            continue
+        trace = pending[0]["details"]
+        if float(trace["startedUptimeMs"]) > posted:
+            continue
+        stamps = ((float(trace.get(name + "UptimeMs", "inf")), name) for name in steps)
+        _, step = max((stamp, name) for stamp, name in stamps if stamp <= posted)
+        yield stall, trace.get("operation", "?"), step
+
+
 def stall_kind(waited, cpu, load, high_load):
     if cpu >= waited / 2:
         return "computing"
@@ -427,6 +464,11 @@ def report(all_events, title, since="", until="9999", high_load=None):
           + (f", {events[0]['timestamp']} .. {events[-1]['timestamp']}" if events else ""))
     if not events:
         return
+    sessions = {event.get("session") for event in events}
+    builds = {event["session"]: event["details"]["buildVersion"] for event in all_events
+              if event.get("session") in sessions and "session" in event and "buildVersion" in event.get("details", {})}
+    for session, build in sorted(builds.items()):
+        print(f"  session {session} build {build}")
     summary = summarize_changes(all_events, since, until)
     nav, nav_counts = summary.nav, summary.counts
     motion = collections.defaultdict(list)
@@ -542,6 +584,14 @@ def report(all_events, title, since="", until="9999", high_load=None):
         print("-- main thread stalls >= 50 ms, by the call most often running during them")
         for label, values in sorted(stalls_by_activity.items(), key=lambda item: -sum(item[1]))[:15]:
             print(f"  {label[:60]:60s} total={sum(values):.0f} {pct(values)}")
+    by_step = collections.defaultdict(list)
+    for stall, operation, step in stall_steps(all_events):
+        if since <= stall["timestamp"] < until:
+            by_step[operation, step].append(float(stall["details"]["waitedMilliseconds"]))
+    if by_step:
+        print("-- main thread stalls during a change, by step when the watchdog posted")
+        for (operation, step), values in sorted(by_step.items(), key=lambda item: -sum(item[1])):
+            print(f"  {operation} {step} total={sum(values):.0f} {pct(values)}")
     if stall_kinds:
         print(f"-- main thread stalls by kind (main thread CPU during the wait; starved: under"
               f" {STARVED_CPU_FRACTION:.0%} of it at load >= {high_load:g})")

@@ -45,7 +45,7 @@ final class MainThreadWatchdog: @unchecked Sendable {
                     let waited = Int((CACurrentMediaTime() - posted) * 1_000)
                     if waited >= Self.thresholdMilliseconds {
                         let activity = Self.summary(self.lock.withLock { self.samples })
-                        var details: [String: String] = [:]
+                        var details = ["postedUptimeMs": ChangeTrace.milliseconds(posted)]
                         if let cpuBefore, let cpuAfter = Self.cpuMicroseconds(self.mainThreadPort) {
                             details["mainThreadCPUMilliseconds"] = String((cpuAfter - cpuBefore) / 1_000)
                         }

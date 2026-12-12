@@ -138,7 +138,7 @@ final class StagehandModel: ObservableObject {
             resourceSampler?.setEnabled(diagnosticLoggingEnabled)
             if diagnosticLoggingEnabled {
                 diagnostics.isEnabled = true
-                diagnostics.record("logging_enabled")
+                diagnostics.record("logging_enabled", details: BuildIdentity.running.diagnosticDetails)
             } else {
                 diagnostics.record("logging_disabled")
                 diagnostics.isEnabled = false
@@ -619,7 +619,8 @@ final class StagehandModel: ObservableObject {
                 ].merging(measured) { current, _ in current })
             }
             resourceSampler = ResourceSampler { [weak self] name, details in
-                self?.diagnostics.record(name, details: details)
+                // The launch event ages out of a long-running session's 24-hour log.
+                self?.diagnostics.record(name, details: details.merging(BuildIdentity.running.diagnosticDetails) { value, _ in value })
             }
             mainThreadWatchdog?.setEnabled(diagnosticLoggingEnabled)
             resourceSampler?.setEnabled(diagnosticLoggingEnabled)

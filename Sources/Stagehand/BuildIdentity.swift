@@ -7,7 +7,7 @@ struct BuildIdentity: Encodable, Equatable {
     var buildNumber: String?
     var executableModified: String?
 
-    static var running: BuildIdentity { of(.main) }
+    static let running = of(.main)
 
     static func of(_ bundle: Bundle) -> BuildIdentity {
         let modified = bundle.executableURL.flatMap {

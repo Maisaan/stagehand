@@ -24,6 +24,28 @@ def stats(events, **window):
 
 
 class NavigationStatsTests(unittest.TestCase):
+    def test_stall_belongs_to_the_step_at_post_time_in_its_own_session(self):
+        def change(session, operation):
+            return dict(event(400, "change_completed", operation=operation, startedUptimeMs="100",
+                              motionScheduledUptimeMs="150", focusRequestedUptimeMs="330"),
+                        uptimeMs=400, session=session)
+        stall = dict(event(350, "main_thread_stall", waitedMilliseconds="100"), uptimeMs=350, session="b")
+        events = [change("a", "wrong"), stall, change("b", "refresh")]
+        self.assertEqual(list(analyze_log.stall_steps(events)), [(stall, "refresh", "motionScheduled")])
+        stall["details"]["postedUptimeMs"] = "90"
+        self.assertEqual(list(analyze_log.stall_steps(events)), [])
+
+
+    def test_recovery_decision_is_counted_with_its_final_outcome(self):
+        report = {"elapsedMilliseconds": 605, "outcome": "timedOut", "operations": [
+            {"name": "axFrontmostCheck", "accepted": True},
+            {"name": "resyncDecision.securityAgent", "accepted": False},
+        ]}
+        _, counts = stats([event(700, "navigation_focus_confirmed", focusConfirmed="false",
+                                 focusReport=json.dumps(report))])
+        self.assertEqual(counts["focus recovery securityAgent (timedOut)"], 1)
+        self.assertEqual(counts["focus rejected"], 1)
+
     def test_overlapping_actions_are_timed_from_their_own_queue_time(self):
         nav, counts = stats([
             event(0, "change_queued", changeID="1", operation="action.focusNext"),
