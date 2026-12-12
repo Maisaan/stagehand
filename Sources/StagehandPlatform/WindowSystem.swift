@@ -2109,12 +2109,25 @@ public final class WindowSystem {
             var operations = record(settable.map { [$0] } ?? [])
             guard !Task.isCancelled, !targetUnavailable else { return operations }
             if app.isHidden { operations += record([Step(name: "unhide", status: nil, accepted: app.unhide())]) }
-            if !owned {
-                let canSetFocusedWindow = self.canSetFocusedWindow
-                operations += record(await Self.accessibility {
-                    guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
+            if !owned { operations += await activationOperations(resync: false) }
+            guard !Task.isCancelled, !targetUnavailable else { return operations }
+            let activated = MainThreadActivity.during("activate pid=\(targetPID)") { app.activate(options: []) }
+            operations += record([Step(name: "activate", status: nil, accepted: activated)])
+            return operations
+        }
+
+        /// An owned sheet keeps its keyboard focus. During recovery the app itself
+        /// still needs to be brought forward after Stagehand took focus.
+        private func activationOperations(resync: Bool) async -> [WindowFocusReport.Operation] {
+            let context = self.context
+            let owned = focusBelongsToOwnedWindow
+            let canSetFocusedWindow = self.canSetFocusedWindow
+            return record(await Self.accessibility {
+                guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
+                var steps: [Step] = []
+                if !owned {
                     let raiseStatus = AXUIElementPerformAction(context.target, kAXRaiseAction as CFString).rawValue
-                    var steps = [Step(name: "raise", status: raiseStatus)]
+                    steps.append(Step(name: "raise", status: raiseStatus))
                     if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
                         return steps
                     }
@@ -2128,16 +2141,12 @@ public final class WindowSystem {
                         steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
                             context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
                     }
-                    guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
-                    steps.append(Step(name: "setFrontmost", status: AXUIElementSetAttributeValue(
-                        context.appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue).rawValue))
-                    return steps
-                })
-            }
-            guard !Task.isCancelled, !targetUnavailable else { return operations }
-            let activated = MainThreadActivity.during("activate pid=\(targetPID)") { app.activate(options: []) }
-            operations += record([Step(name: "activate", status: nil, accepted: activated)])
-            return operations
+                }
+                guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
+                steps.append(Step(name: resync ? "resyncSetFrontmost" : "setFrontmost", status: AXUIElementSetAttributeValue(
+                    context.appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue).rawValue))
+                return steps
+            })
         }
 
         func requestFocus(attempt: Int) async -> [WindowFocusReport.Operation] {
@@ -2234,33 +2243,7 @@ public final class WindowSystem {
             guard ownActivated, !Task.isCancelled, !targetUnavailable else {
                 return WindowFocusResync(resynced: false, operations: operations)
             }
-            let owned = focusBelongsToOwnedWindow
-            let canSetFocusedWindow = self.canSetFocusedWindow
-            operations += record(await Self.accessibility {
-                guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
-                var steps: [Step] = []
-                if !owned {
-                    let raiseStatus = AXUIElementPerformAction(context.target, kAXRaiseAction as CFString).rawValue
-                    steps.append(Step(name: "raise", status: raiseStatus))
-                    if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
-                        return steps
-                    }
-                    let mainStatus = AXUIElementSetAttributeValue(
-                        context.target, kAXMainAttribute as CFString, kCFBooleanTrue).rawValue
-                    steps.append(Step(name: "setMain", status: mainStatus))
-                    if mainStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
-                        return steps
-                    }
-                    if canSetFocusedWindow {
-                        steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
-                            context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
-                    }
-                }
-                guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
-                steps.append(Step(name: "resyncSetFrontmost", status: AXUIElementSetAttributeValue(
-                    context.appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue).rawValue))
-                return steps
-            })
+            operations += await activationOperations(resync: true)
             guard !Task.isCancelled, !targetUnavailable else {
                 return WindowFocusResync(resynced: false, operations: operations)
             }
