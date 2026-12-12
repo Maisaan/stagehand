@@ -111,12 +111,15 @@ final class NavigationOverlays {
     private var pointerKeepsHUDVisible = false
     private let reduceMotion: () -> Bool
     private let pointerLocation: () -> CGPoint
+    private let pointerPressed: () -> Bool
     private var borderColor = BorderView.defaultColor
 
     init(reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
-         pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
+         pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation },
+         pointerPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons != 0 }) {
         self.reduceMotion = reduceMotion
         self.pointerLocation = pointerLocation
+        self.pointerPressed = pointerPressed
         shortcutHints = ShortcutHintsRibbon(reduceMotion: reduceMotion)
         desktopCards = DesktopCards(reduceMotion: reduceMotion)
         desktopCards.onFocusWindow = { [weak self] id, spaceIndex in self?.onFocusWindow?(id, spaceIndex) }
@@ -370,7 +373,7 @@ final class NavigationOverlays {
         let point = pointerLocation()
         // A press keeps the panel as it was, so a press on the bar keeps its release,
         // and a drag that started elsewhere is not taken over.
-        if let hud, hud.ignoresMouseEvents != hudIgnoresPointer(at: point), NSEvent.pressedMouseButtons == 0 {
+        if let hud, hud.ignoresMouseEvents != hudIgnoresPointer(at: point), !pointerPressed() {
             hud.ignoresMouseEvents.toggle()
         }
         let hovered = hoverFrames.first { $0.frame.contains(point) }?.display
@@ -382,7 +385,7 @@ final class NavigationOverlays {
             if hud?.isVisible == true { scheduleDismiss(after: .milliseconds(450)) }
             return
         }
-        guard NSEvent.pressedMouseButtons == 0, canRevealNavigation?() == true else { return }
+        guard !pointerPressed(), canRevealNavigation?() == true else { return }
         pointerKeepsHUDVisible = true
         hudModel.warning = nil
         if let hovered, hovered.number != presentedDisplay?.number {

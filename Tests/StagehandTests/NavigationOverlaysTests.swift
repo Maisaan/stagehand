@@ -260,7 +260,8 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
 @MainActor
 @Test func appBarTakesThePointerOnlyOverTheBar() throws {
     var pointer = CGPoint(x: -10_000, y: -10_000)
-    let overlays = NavigationOverlays(reduceMotion: { true }, pointerLocation: { pointer })
+    var pressed = true
+    let overlays = NavigationOverlays(reduceMotion: { true }, pointerLocation: { pointer }, pointerPressed: { pressed })
     defer { overlays.hide() }
     let window = WindowRecord(id: "a", appName: "App", title: "a", bundleIdentifier: "test.app", pid: 1,
                               frame: CGRect(x: 0, y: 0, width: 100, height: 100), isResizable: true)
@@ -271,6 +272,9 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
 
     let bar = hud.frame.insetBy(dx: 0, dy: NavigationHUDGeometry.padding)
     pointer = CGPoint(x: hud.frame.midX, y: bar.midY)
+    overlays.pointerMoved()
+    #expect(hud.ignoresMouseEvents)
+    pressed = false
     overlays.pointerMoved()
     #expect(!hud.ignoresMouseEvents)
 
