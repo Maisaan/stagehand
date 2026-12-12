@@ -80,11 +80,16 @@ Benchmark numbers from before 2026-11-12 (stage 1 of the measurement fixes) aren
 ### Analyzing real usage
 
 ```sh
+python3 -I scripts/analyze-log.py --usage  # local navigation patterns
 python3 -I scripts/analyze-log.py --since 2026-10-15T12:00
 python3 -I scripts/analyze-log.py --split <install time, UTC>   # before/after an install
 ```
 
 It reads `stagehand.1.log` and `stagehand.log` and skips acceptance and benchmark runs (`diagnostic_run_began` to `diagnostic_run_ended`, per session). The benchmark runner gives each run its own log, but acceptance and older builds without `--diagnostic-log` write into `stagehand.log` and can rotate it, so note install and run times.
+
+Use `--usage` to find places to investigate. Each landing changes the focused window, space or surface. A quick exit starts within one second after settling. A return goes back to the same space, surface and window. Inputs that began before settling have separate columns. The report uses first touch when available, then input time or queue time. Only consecutive changes in the same session qualify. System changes and incomplete traces break the pair. Repeats count the same operation tried again within one second of a refusal or no effect. A user might be deliberately comparing two windows, so these counts alone cannot establish intent.
+
+With Diagnostic logging enabled, `navigation_motion_planned` distinguishes `window`, `pane`, `startPanel`, `endPanel`, `emptySpace` and `unfocused`. Earlier logs group destinations without a focused window under `noWindow`. A gesture release can request navigation, resolve to no action, or resolve to a step that would leave the workspace unchanged. The local report uses existing window IDs for matching and prints aggregates without IDs. The new fields record no key contents, window titles or document text.
 
 It pairs every change by (session, changeID) over the whole log first, then applies `--since`, `--until` or `--split`, so a range boundary never mispairs a change: one that straddles it is counted as cut, not timed. Durations use `uptimeMs`. Besides the latencies it reports:
 

@@ -102,6 +102,8 @@ Synthetic tests don't prove real focus or Accessibility behavior. Before trustin
 
 Turn on **Diagnostic logging** in Setup to write `~/Library/Logs/Stagehand/stagehand.log` (JSON lines, last 24 hours, no app names, window titles, or typed input).
 
+Run `python3 -I scripts/analyze-log.py --usage` to see where swipes end, how often you go straight back, and which commands you repeat after nothing happens. The report runs locally. Use `--split` with a UTC timestamp to compare navigation before and after a change.
+
 | Path | Contents |
 | --- | --- |
 | `Sources/StagehandCore` | Workspace state and layout math |

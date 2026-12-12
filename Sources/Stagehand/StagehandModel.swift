@@ -1170,7 +1170,7 @@ final class StagehandModel: ObservableObject {
             // Tile changes go through the tile change queue, which refuses a tile
             // that would not fit instead of pausing.
             if let tileChange = TileChange(action) {
-                changeTiles(tileChange)
+                changeTiles(tileChange, gestureID: gestureID)
                 return
             }
             guard isRunning, !isSuspended else { return }

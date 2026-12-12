@@ -23,6 +23,54 @@ def stats(events, **window):
     return summary.nav, summary.counts
 
 
+class UsageTests(unittest.TestCase):
+    def step(self, change, start, end, *, time=100, session="one", operation="next",
+             outcome="completed", space="1", source="trackpad", **fields):
+        def logged(offset, name, **details):
+            return dict(event(time + offset, name, changeID=str(change), **details),
+                        session=session, uptimeMs=time + offset)
+        queued = logged(0, "change_queued", operation=operation, origin="gesture")
+        if outcome != "completed":
+            return [queued, logged(20, "change_ended", outcome=outcome)]
+        plan = logged(5, "navigation_motion_planned", previousSpace=space, destinationSpace=space,
+                      previousFocusedWindowID=start, destinationFocusedWindowID=end, **fields)
+        return [queued, plan, logged(20, "change_completed", inputSource=source)]
+
+    def test_exact_return_and_overlapping_swipe_are_separate(self):
+        steps = self.step(1, "a", "none", destinationSurface="endPanel")
+        steps += self.step(2, "none", "a", time=500, previousSurface="endPanel")
+        counts = analyze_log.usage_patterns(steps)
+        self.assertEqual(counts["returns", "endPanel"], 1)
+        steps[-1]["details"]["touchesLandedUptimeMs"] = "115"
+        counts = analyze_log.usage_patterns(steps)
+        self.assertEqual(counts["returns", "endPanel"], 0)
+        self.assertEqual(counts["early returns", "endPanel"], 1)
+
+    def test_older_log_does_not_guess_which_desktop_or_expose_window_ids(self):
+        steps = self.step(1, "secret-id", "none") + self.step(2, "none", "b", time=350)
+        counts = analyze_log.usage_patterns(steps)
+        self.assertEqual(counts["quick exits", "noWindow"], 1)
+        self.assertEqual(counts["returns", "noWindow"], 0)
+        self.assertNotIn("secret-id", repr(counts))
+
+    def test_returns_require_continuity_and_a_close_input_time(self):
+        first = self.step(1, "a", "b")
+        for options in (dict(session="two"), dict(space="2"), dict(time=1121)):
+            second = self.step(2, "b", "a", **{"time": 300, **options})
+            self.assertEqual(analyze_log.usage_patterns(first + second)["returns", "window"], 0)
+        refresh = dict(event(200, "change_queued", operation="refresh", changeID="2"), session="one")
+        second = self.step(3, "b", "a", time=400)
+        self.assertEqual(analyze_log.usage_patterns(first + [refresh] + second)["returns", "window"], 0)
+
+    def test_repeat_after_refusal_and_unchanged_release(self):
+        steps = self.step(1, "a", "a", outcome="refused") + self.step(2, "a", "b", time=500)
+        steps.append(event(600, "gesture_motion_resolved", axis="horizontal", resolution="unchanged",
+                           resolvedAction="focusNext", originSurface="endPanel"))
+        counts = analyze_log.usage_patterns(steps)
+        self.assertEqual(counts["repeats", "refused", "next"], 1)
+        self.assertEqual(counts["blocked", "endPanel", "focusNext"], 1)
+
+
 class NavigationStatsTests(unittest.TestCase):
     def test_stall_belongs_to_the_step_at_post_time_in_its_own_session(self):
         def change(session, operation):
@@ -34,7 +82,6 @@ class NavigationStatsTests(unittest.TestCase):
         self.assertEqual(list(analyze_log.stall_steps(events)), [(stall, "refresh", "motionScheduled")])
         stall["details"]["postedUptimeMs"] = "90"
         self.assertEqual(list(analyze_log.stall_steps(events)), [])
-
 
     def test_recovery_decision_is_counted_with_its_final_outcome(self):
         report = {"elapsedMilliseconds": 605, "outcome": "timedOut", "operations": [

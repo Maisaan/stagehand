@@ -2,6 +2,21 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
+extension WorkspaceState {
+    /// A missing window ID alone cannot distinguish the two desktop panels from an empty space.
+    var diagnosticSurface: String {
+        switch focusedEdge {
+        case .start: return "startPanel"
+        case .end: return "endPanel"
+        case nil:
+            guard let index = currentSpace.focusedTileIndex else {
+                return currentSpace.tiles.isEmpty ? "emptySpace" : "unfocused"
+            }
+            return currentSpace.tiles[index].windowIDs.count > 1 ? "pane" : "window"
+        }
+    }
+}
+
 /// The change queue and the layout, focus, parking, and ribbon motion of each change.
 extension StagehandModel {
     func enqueue(
@@ -256,6 +271,7 @@ extension StagehandModel {
             "destinationMembershipCount": String(membershipCount),
             "destinationParked": String(destinationID.map { windowSystem.isParked(windowID: $0) } ?? false),
             "destinationSpace": String(state.activeSpaceIndex + 1),
+            "destinationSurface": state.diagnosticSurface,
             "destinationWasSystemFocused": String(destinationID != nil && destinationID == observedFocus),
             "hadGesturePreview": String(hadPreview),
             "motionStartWindowCount": String(motionStartCount),
@@ -263,6 +279,7 @@ extension StagehandModel {
             "operation": change.diagnosticName,
             "previousFocusedWindowID": previousState.focusedWindowID ?? "none",
             "previousSpace": String(previousState.activeSpaceIndex + 1),
+            "previousSurface": previousState.diagnosticSurface,
             "reduceMotion": String(reduceMotion),
             "slideEnabled": String(canSlide)
         ].merging(pointerDetails()) { current, _ in current })

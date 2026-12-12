@@ -131,19 +131,25 @@ extension StagehandModel {
             resolvedAction = recognizerAction
         }
         let gestureID = lastGestureID
+        let blocked = mode == .plain && resolvedAction.map { !wouldChangeState($0) } == true
         if diagnostics.isEnabled {
             // Recorded after the action this release resolves to has been queued, so
             // the log analyzer pairs the swipe with its own action.
             let logicalFocus = state.focusedWindowID ?? "none"
+            let surface = state.diagnosticSurface
             let pointerAtRelease = pointerDetails()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.diagnostics.record("gesture_motion_resolved", details: [
+                    "axis": String(describing: axis),
                     "displacement": String(displacement),
                     "focusedWindowID": logicalFocus,
                     "gestureID": String(gestureID),
+                    "mode": String(describing: mode),
+                    "originSurface": surface,
                     "observedFocusedWindowID": self.windowSystem.lastObservedFocusedWindowID ?? "none",
                     "resolvedAction": resolvedAction.map { String(describing: $0) } ?? "none",
+                    "resolution": resolvedAction == nil ? "noAction" : (blocked ? "unchanged" : "navigate"),
                     "velocity": String(velocity)
                 ].merging(pointerAtRelease) { current, _ in current })
             }
@@ -154,7 +160,7 @@ extension StagehandModel {
             return
         }
         if let resolvedAction {
-            guard wouldChangeState(resolvedAction) else {
+            guard !blocked else {
                 restoreGesturePreview()
                 return
             }

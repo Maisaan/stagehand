@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
@@ -89,6 +90,9 @@ struct ChangeTraceTests {
         await harness.settle()
 
         #expect(harness.model.state.focusedEdge == .start)
+        let plan = harness.events("navigation_motion_planned").map(details).last
+        #expect(plan?["previousSurface"] == "window")
+        #expect(plan?["destinationSurface"] == "startPanel")
         #expect(ended(harness, outcome: "noEffect").map { $0["operation"] } == ["action.focusPrevious"])
         #expect(ended(harness, outcome: "noEffect").first?["reason"] == "state_unchanged")
         expectOneTerminalPerQueuedChange(harness)
@@ -257,7 +261,9 @@ struct ChangeTraceTests {
 
         let started = harness.events("gesture_motion_started").map { details($0)["gestureID"] }
         #expect(started == ["1", "2"])
-        #expect(harness.events("gesture_motion_resolved").map { details($0)["gestureID"] } == ["1", "2"])
+        let releases = harness.events("gesture_motion_resolved").map(details)
+        #expect(releases.map { $0["gestureID"] } == ["1", "2"])
+        #expect(releases.map { $0["resolution"] } == ["navigate", "noAction"])
         let fromSwipe = harness.events("change_queued").map(details).filter { $0["gestureID"] != nil }
         #expect(fromSwipe.map { $0["gestureID"] } == ["1"])
         #expect(fromSwipe.first?["origin"] == "gesture")
@@ -268,6 +274,28 @@ struct ChangeTraceTests {
         #expect(restore["gestureID"] == "2")
         #expect(restore["changeID"] == nil)
         expectOneTerminalPerQueuedChange(harness)
+    }
+
+    @Test func verticalSwipesDistinguishAnUnchangedReleaseFromMovingToAnEmptySpace() async {
+        let harness = ModelHarness(windowIDs: ["a"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+
+        for action in [NavigationAction.focusPaneAbove, .focusPaneBelow] {
+            harness.model.handleGesture(.began(axis: .vertical, displacement: 0.02, mode: .plain))
+            harness.model.handleGesture(.ended(displacement: 0.2, velocity: 1, action: action, mode: .plain))
+            await harness.settle()
+        }
+
+        let releases = harness.events("gesture_motion_resolved").map(details)
+        #expect(releases.map { $0["resolution"] } == ["unchanged", "navigate"])
+        #expect(releases.last?["axis"] == "vertical")
+        #expect(releases.last?["originSurface"] == "window")
+        let queued = harness.events("change_queued").map(details).last
+        #expect(queued?["origin"] == "gesture")
+        #expect(queued?["gestureID"] == "2")
+        #expect(harness.events("navigation_motion_planned").map(details).last?["destinationSurface"] == "emptySpace")
     }
 
     private func uptime(_ details: [String: String], _ key: String,

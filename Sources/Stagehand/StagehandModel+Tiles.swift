@@ -76,13 +76,13 @@ extension StagehandModel {
 
     /// Queues a tile change behind earlier changes. Whether it fits is decided
     /// when it starts; a refusal goes to `onTileChangeRefused`.
-    func changeTiles(_ change: TileChange) {
+    func changeTiles(_ change: TileChange, gestureID: Int? = nil) {
         guard isRunning, !isSuspended else { return }
         if gestureAxis != nil {
             input.cancelGestureSequence()
             resetGestureTracking()
         }
-        enqueue(.tiles(change))
+        enqueue(.tiles(change), gestureID: gestureID)
     }
 
     /// Makes a tile change if every tile it changes fits at its panes' known

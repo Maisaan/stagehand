@@ -3,7 +3,7 @@
 
 Usage:
   scripts/analyze-log.py [--since ISO] [--until ISO] [--split ISO] [--log PATH]
-                         [--include-diagnostic-runs] [--high-load N]
+                         [--include-diagnostic-runs] [--high-load N] [--usage]
 
 Times are UTC ISO-8601 prefixes as written in the log, e.g. 2026-10-15T12:55.
 --split prints the same report for before and after that time, for comparing
@@ -147,9 +147,24 @@ class Trace:
         self.queued = queued
         self.started = None
         self.terminals = []
+        self.plan = None
         self.motion = None
         self.focus = None
         self.last = queued
+
+    @property
+    def route(self):
+        plan = self.plan["details"]
+
+        def endpoint(prefix):
+            window = plan.get(prefix + "FocusedWindowID")
+            space = plan.get(prefix + "Space")
+            if not window or not space:
+                return None
+            surface = plan.get(prefix + "Surface", "noWindow" if window == "none" else "window")
+            return space, window, surface
+
+        return endpoint("previous"), endpoint("destination")
 
     @property
     def terminal(self):
@@ -223,6 +238,8 @@ def build_traces(events):
             trace.terminals.append(event)
             if current.get(session) == key:
                 current[session] = None
+        elif name == "navigation_motion_planned":
+            trace.plan = event
         elif name == "ribbon_animation_started":
             trace.motion = trace.motion or event
         elif name == "navigation_focus_confirmed" and d.get("focusConfirmed") != "false":
@@ -457,13 +474,88 @@ def stall_kind(waited, cpu, load, high_load):
 INTEGRITY_PREFIXES = ("orphan", "duplicate", "cut by", "no terminal")
 
 
-def report(all_events, title, since="", until="9999", high_load=None):
+def usage_patterns(events):
+    """Count adjacent navigation patterns. Window IDs stay inside the endpoint comparison."""
+    counts = collections.Counter()
+    previous = {}
+    traces, _, _ = build_traces(ensure_annotated(events))
+    for trace in traces:
+        prior = previous.pop(trace.session, None)
+        if trace.origin == "system" or len(trace.terminals) != 1:
+            continue
+        terminal = trace.terminal["details"]
+        source = terminal.get("inputSource", "none")
+        if source == "none":
+            source = trace.origin
+        counts["actions", source, trace.outcome] += 1
+        previous[trace.session] = trace
+        if (prior and prior.outcome in ("noEffect", "refused") and trace.operation == prior.operation
+                and 0 <= input_time(trace) - prior.terminal["_t"] <= 1000):
+            counts["repeats", prior.outcome, trace.operation] += 1
+        if not trace.plan or trace.outcome != "completed":
+            continue
+        start, end = trace.route
+        if not start or not end or start == end:
+            continue
+        counts["landings", end[2]] += 1
+        if not prior or prior.outcome != "completed" or not prior.plan:
+            continue
+        before, via = prior.route
+        if via != start or not before or before == via:
+            continue
+        gap = input_time(trace) - prior.terminal["_t"]
+        if gap > 1000:
+            continue
+        counts["overlap" if gap < 0 else "quick exits", via[2]] += 1
+        if before == end:
+            counts["early returns" if gap < 0 else "returns", via[2]] += 1
+            counts["return paths", via[2], source, prior.operation, trace.operation] += 1
+
+    for event in events:
+        if event["event"] == "gesture_motion_resolved":
+            d = event["details"]
+            result = d.get("resolution", "noAction" if d.get("resolvedAction") == "none" else "action")
+            counts["releases", d.get("axis", "unknown"), result] += 1
+            if result == "unchanged":
+                counts["blocked", d.get("originSurface", "unknown"), d.get("resolvedAction", "unknown")] += 1
+    return counts
+
+
+def input_time(trace):
+    d = trace.terminal["details"]
+    if "uptimeMs" in trace.queued:
+        for key in ("touchesLandedUptimeMs", "inputEventUptimeMs", "inputReceivedUptimeMs"):
+            if key in d:
+                try:
+                    return float(d[key])
+                except (ValueError, TypeError):
+                    continue
+    return trace.queued["_t"]
+
+
+def report_usage(events):
+    counts = usage_patterns(events)
+    print("-- navigation patterns (within 1 s of settling, intent unknown)")
+    for group in ("actions", "releases", "blocked", "repeats", "return paths"):
+        for (kind, *path), count in counts.most_common():
+            if group == kind:
+                print(f"  {kind} {' / '.join(path)}: {count}")
+    print("  destination    landings  quick exits  returns  exits before settle  returns before settle")
+    for group, surface, *_ in sorted(counts):
+        if group == "landings":
+            print(f"  {surface:13} {counts['landings', surface]:9} {counts['quick exits', surface]:12}"
+                  f" {counts['returns', surface]:8} {counts['overlap', surface]:20} {counts['early returns', surface]:22}")
+
+
+def report(all_events, title, since="", until="9999", high_load=None, usage=False):
     high_load = high_load if high_load is not None else (os.cpu_count() or 1)
     events = [e for e in all_events if since <= e["timestamp"] < until]
     print(f"== {title}: {len(events)} events"
           + (f", {events[0]['timestamp']} .. {events[-1]['timestamp']}" if events else ""))
     if not events:
         return
+    if usage:
+        return report_usage(events)
     sessions = {event.get("session") for event in events}
     builds = {event["session"]: event["details"]["buildVersion"] for event in all_events
               if event.get("session") in sessions and "session" in event and "buildVersion" in event.get("details", {})}
@@ -666,6 +758,7 @@ def main():
     parser.add_argument("--since", default="")
     parser.add_argument("--until", default="9999")
     parser.add_argument("--split", default=None)
+    parser.add_argument("--usage", action="store_true", help="show navigation patterns and quick returns")
     parser.add_argument("--include-diagnostic-runs", action="store_true")
     parser.add_argument("--high-load", type=float, default=None,
                         help="1-minute load at which a stall with near-zero main-thread CPU counts as starved"
@@ -678,10 +771,10 @@ def main():
     if not args.include_diagnostic_runs:
         events = without_diagnostic_runs(events)
     if args.split:
-        report(events, f"before {args.split}", args.since, min(args.until, args.split), args.high_load)
-        report(events, f"after {args.split}", max(args.since, args.split), args.until, args.high_load)
+        report(events, f"before {args.split}", args.since, min(args.until, args.split), args.high_load, usage=args.usage)
+        report(events, f"after {args.split}", max(args.since, args.split), args.until, args.high_load, usage=args.usage)
     else:
-        report(events, "log", args.since, args.until, args.high_load)
+        report(events, "log", args.since, args.until, args.high_load, usage=args.usage)
 
 
 if __name__ == "__main__":
