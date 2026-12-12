@@ -237,8 +237,8 @@ final class NavigationOverlays {
         presentedDisplay = focusedNavigationDisplay
         MainThreadActivity.during("navigation overlay show") {
             updateNavigation(state: state, windows: windows)
-            hudModel.showingSpaces = false
-            hudModel.warning = nil
+            if hudModel.showingSpaces { hudModel.showingSpaces = false }
+            if hudModel.warning != nil { hudModel.warning = nil }
             presentHUD(dismissAfter: Self.navigationHUDDwell)
         }
         let wanted = desktopCardContents(state: state, windows: windows)
@@ -247,7 +247,9 @@ final class NavigationOverlays {
     }
 
     func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) {
-        desktopCards.settle(desktopCardContents(state: state, windows: windows))
+        MainThreadActivity.during("desktopCard settle") {
+            desktopCards.settle(desktopCardContents(state: state, windows: windows))
+        }
     }
 
     func refreshDesktopCardColors() {
@@ -394,7 +396,8 @@ final class NavigationOverlays {
         guard let screen = screen(of: presentedDisplay ?? focusedNavigationDisplay) else { return }
         let hud = hudPanel()
         guard let container = hud.contentView as? HUDContainerView else { return }
-        hudModel.reduceMotion = reduceMotion()
+        let reduced = reduceMotion()
+        if hudModel.reduceMotion != reduced { hudModel.reduceMotion = reduced }
         let warningHeight = hudModel.warning.map { message in
             let textWidth = max(1, min(580, screen.visibleFrame.width - 32) - 64)
             return ceil((message as NSString).boundingRect(
@@ -410,26 +413,27 @@ final class NavigationOverlays {
         contentFrame = geometry.contentFrame
         hud.ignoresMouseEvents = hudIgnoresPointer(at: pointerLocation())
         updateHoverFrames()
-        // Successive navigations usually keep the same geometry. Avoid a forced
-        // synchronous layout and redraw just as ribbon motion starts.
-        if hud.frame != geometry.panelFrame || container.attachedToNotch != geometry.attachedToNotch
-            || container.contentRect != geometry.contentInPanel {
+        let wasVisible = hud.isVisible
+        let wasExiting = hudIsExiting
+        let panelChanged = hud.frame != geometry.panelFrame
+        let notchChanged = container.attachedToNotch != geometry.attachedToNotch
+        if notchChanged {
             hudModel.attachedToNotch = geometry.attachedToNotch
             container.attachedToNotch = geometry.attachedToNotch
+        }
+        if panelChanged {
+            MainThreadActivity.during("hudWindow setFrame") { hud.setFrame(geometry.panelFrame, display: false) }
+        }
+        if panelChanged || notchChanged || container.contentRect != geometry.contentInPanel {
             container.contentRect = geometry.contentInPanel
-            // The same synchronous resize, layout, and draw as setFrame(display: true),
-            // timed separately: "hudWindow setFrame" was 9 s of stalls on 2026-10-26 and
-            // the label could not say whether WindowServer, SwiftUI, or drawing cost it.
-            // Layout must finish here: the enter animation reads the bar's final bounds.
-            if hud.frame != geometry.panelFrame {
-                MainThreadActivity.during("hudWindow setFrame") { hud.setFrame(geometry.panelFrame, display: false) }
-            }
             container.needsLayout = true
+        }
+        // The enter transform reads the bar's final bounds. A visible bar whose
+        // contents alone changed can use AppKit's next layout and display pass.
+        if panelChanged || notchChanged || ((!wasVisible || wasExiting) && container.needsLayout) {
             MainThreadActivity.during("hudWindow layout") { container.layoutSubtreeIfNeeded() }
             MainThreadActivity.during("hudWindow display") { hud.displayIfNeeded() }
         }
-        let wasVisible = hud.isVisible
-        let wasExiting = hudIsExiting
         hudGeneration &+= 1
         hudIsExiting = false
         dismissTask?.cancel()
@@ -486,7 +490,7 @@ final class NavigationOverlays {
 
     private func completeHUDDismiss(generation: UInt64) {
         guard generation == hudGeneration, hudIsExiting else { return }
-        hud?.orderOut(nil)
+        MainThreadActivity.during("hudWindow orderOut") { hud?.orderOut(nil) }
         hudIsExiting = false
         hudModel.showingSpaces = false
     }
