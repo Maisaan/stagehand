@@ -66,6 +66,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 
 def ms(timestamp):
@@ -739,6 +740,18 @@ def without_diagnostic_runs(events):
     return kept
 
 
+def default_log_paths(directory):
+    # Rotation 1 is the newest archive. A single change can span two files.
+    directory = Path(directory)
+    archives = [p for p in directory.glob("stagehand.*.log")
+                if re.fullmatch(r"stagehand\.[1-9][0-9]*\.log", p.name) and p.is_file()]
+    archives.sort(key=lambda p: int(p.name.split(".")[1]), reverse=True)
+    current = directory / "stagehand.log"
+    if current.is_file():
+        archives.append(current)
+    return archives
+
+
 def load_events(paths):
     events = []
     for path in paths:
@@ -754,7 +767,7 @@ def load_events(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--log", action="append",
-                        help="log file; repeatable (default: stagehand.1.log then stagehand.log)")
+                        help="log file; repeatable (default: numbered archives oldest first, then stagehand.log)")
     parser.add_argument("--since", default="")
     parser.add_argument("--until", default="9999")
     parser.add_argument("--split", default=None)
@@ -765,8 +778,7 @@ def main():
                              " (default: this Mac's CPU count)")
     args = parser.parse_args()
     directory = os.path.expanduser("~/Library/Logs/Stagehand")
-    paths = args.log or [p for p in (os.path.join(directory, "stagehand.1.log"),
-                                     os.path.join(directory, "stagehand.log")) if os.path.exists(p)]
+    paths = args.log or default_log_paths(directory)
     events = load_events(paths)
     if not args.include_diagnostic_runs:
         events = without_diagnostic_runs(events)

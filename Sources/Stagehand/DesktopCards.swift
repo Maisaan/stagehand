@@ -4,56 +4,26 @@ import QuartzCore
 import StagehandCore
 import StagehandPlatform
 
-/// Where the card says the keyboard is: a desktop panel at one end of the ribbon, or a space with no windows.
-enum DesktopCardPlace: Equatable {
-    case start, end, emptySpace
-}
-
 struct DesktopCardContent: Equatable {
     static let height: CGFloat = 66
     static let padding: CGFloat = 8
     static let trailingPadding: CGFloat = 12
     static let spaceTileSide = height - padding * 2
     static let tileSpacing: CGFloat = 10
-    private static let itemWidth: CGFloat = 32
-    private static let itemSpacing: CGFloat = 4
+    static let width = padding + spaceTileSide + tileSpacing + 32 + trailingPadding
 
     let spaceNumber: Int
-    let tiles: [AppBarTile]
-    let place: DesktopCardPlace
 
-    /// Nil while a window of the space has focus.
-    init?(space: SpaceState, spaceIndex: Int, records: [String: WindowRecord]) {
-        if space.tiles.isEmpty {
-            place = .emptySpace
-        } else if let edge = space.focusedEdge {
-            place = edge == .start ? .start : .end
-        } else {
-            return nil
-        }
+    init?(space: SpaceState, spaceIndex: Int) {
+        guard space.tiles.isEmpty else { return nil }
         spaceNumber = spaceIndex + 1
-        tiles = NavigationHUDModel.tiles(of: space, records: records)
     }
-
-    var panelSlotCount: Int { place == .emptySpace ? 1 : 2 }
-
-    var width: CGFloat {
-        let windowCount = tiles.reduce(0) { $0 + $1.windows.count }
-        let items = CGFloat(windowCount + panelSlotCount)
-        let gaps = CGFloat(max(0, tiles.count + panelSlotCount - 1))
-        return Self.padding + Self.spaceTileSide + Self.tileSpacing + Self.trailingPadding
-            + items * Self.itemWidth + gaps * Self.itemSpacing
-    }
-
-    var label: String { place == .emptySpace ? "Empty space" : "Desktop" }
 }
 
 @MainActor
 final class DesktopCardModel: ObservableObject {
     @Published var content: DesktopCardContent
     @Published var spaceColor: NSColor
-    @Published var reduceMotion = false
-    var onFocusWindow: ((String) -> Void)?
 
     init(content: DesktopCardContent, spaceColor: NSColor) {
         self.content = content
@@ -61,7 +31,7 @@ final class DesktopCardModel: ObservableObject {
     }
 }
 
-/// One card per display whose shown space has its keyboard on a desktop panel or is empty.
+/// One card per display showing an empty space.
 /// Cards sit just above the desktop icons, so windows always cover them, and appear at once
 /// when the ribbon motion ends, never during it.
 @MainActor
@@ -80,8 +50,6 @@ final class DesktopCards {
     private var cards: [CGDirectDisplayID: Card] = [:]
     private let reduceMotion: () -> Bool
     private let configuration = InterfaceAnimationConfiguration.default
-    /// The space index is set for a card on a display other than the focused one.
-    var onFocusWindow: ((String, Int?) -> Void)?
     var spaceColor: (Int) -> NSColor = { _ in BorderView.defaultColor }
 
     init(reduceMotion: @escaping () -> Bool) {
@@ -131,9 +99,9 @@ final class DesktopCards {
         cards = [:]
     }
 
-    private func frame(for content: DesktopCardContent, on screen: NSScreen) -> CGRect {
+    private func frame(on screen: NSScreen) -> CGRect {
         let visible = screen.visibleFrame
-        let width = min(content.width, max(1, visible.width - Self.screenMargin * 2)).rounded()
+        let width = min(DesktopCardContent.width, max(1, visible.width - Self.screenMargin * 2)).rounded()
         return CGRect(x: (visible.midX - width / 2).rounded(), y: (visible.midY - DesktopCardContent.height / 2).rounded(),
                       width: width, height: DesktopCardContent.height)
     }
@@ -147,7 +115,7 @@ final class DesktopCards {
         hosting.wantsLayer = true
         panel.contentView = hosting
         panel.hasShadow = false
-        panel.ignoresMouseEvents = false
+        panel.ignoresMouseEvents = true
         let card = Card(panel: panel, model: model, spaceIndex: display.spaceIndex)
         cards[display.number] = card
         return card
@@ -155,13 +123,10 @@ final class DesktopCards {
 
     private func show(_ content: DesktopCardContent, on screen: NSScreen, display: NavigationDisplay) {
         var card = card(for: display, content: content)
-        let spaceIndex = display.isFocused ? nil : display.spaceIndex
-        card.model.onFocusWindow = { [weak self] id in self?.onFocusWindow?(id, spaceIndex) }
-        card.model.reduceMotion = reduceMotion()
         card.spaceIndex = display.spaceIndex
         updateColor(of: card)
         if card.model.content != content { card.model.content = content }
-        let target = frame(for: content, on: screen)
+        let target = frame(on: screen)
         if card.panel.frame != target {
             MainThreadActivity.during("desktopCard setFrame") { card.panel.setFrame(target, display: false) }
         }
@@ -222,22 +187,17 @@ private struct DesktopCardView: View {
         let shape = RoundedRectangle(cornerRadius: 15)
         HStack(spacing: DesktopCardContent.tileSpacing) {
             spaceTile(number: content.spaceNumber)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    if content.place != .emptySpace { panelSlot(selected: content.place == .start) }
-                    ForEach(content.tiles) { tile in
-                        if tile.windows.count == 1, let window = tile.windows.first {
-                            windowButton(window)
-                        } else {
-                            HStack(spacing: 0) { ForEach(tile.windows) { windowButton($0) } }
-                                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
-                        }
-                    }
-                    panelSlot(selected: content.place != .start)
+            Image(systemName: "display")
+                .font(.system(size: 16))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background {
+                    let color = Color(nsColor: model.spaceColor)
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(color.opacity(0.25))
+                        .overlay { RoundedRectangle(cornerRadius: 10).stroke(color.opacity(0.8), lineWidth: 1) }
                 }
-            }
-            .defaultScrollAnchor(content.place == .start ? .leading : .trailing)
-            .frame(height: 32)
+                .accessibilityHidden(true)
         }
         .padding(.leading, DesktopCardContent.padding)
         .padding(.trailing, DesktopCardContent.trailingPadding)
@@ -246,7 +206,7 @@ private struct DesktopCardView: View {
         .overlay { shape.stroke(.white.opacity(0.12), lineWidth: 1) }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Space \(content.spaceNumber), \(content.label)")
+        .accessibilityLabel("Space \(content.spaceNumber), Empty space")
     }
 
     private func spaceTile(number: Int) -> some View {
@@ -264,32 +224,6 @@ private struct DesktopCardView: View {
         .frame(width: DesktopCardContent.spaceTileSide, height: DesktopCardContent.spaceTileSide)
         .background(Color(nsColor: color), in: RoundedRectangle(cornerRadius: 10))
         .accessibilityHidden(true)
-    }
-
-    private func panelSlot(selected: Bool) -> some View {
-        let color = Color(nsColor: model.spaceColor)
-        return Image(systemName: "display")
-            .font(.system(size: 16, weight: .regular))
-            .foregroundStyle(.white.opacity(selected ? 1 : 0.5))
-            .frame(width: 32, height: 32)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(color.opacity(0.25))
-                        .overlay { RoundedRectangle(cornerRadius: 10).stroke(color.opacity(0.8), lineWidth: 1) }
-                }
-            }
-            .accessibilityHidden(true)
-    }
-
-    private func windowButton(_ window: WindowRecord) -> some View {
-        Button { model.onFocusWindow?(window.id) } label: {
-            AppIcon(bundleIdentifier: window.bundleIdentifier, size: 24).padding(4)
-        }
-        .buttonStyle(ResponsiveButtonStyle(reduceMotion: model.reduceMotion,
-                                           configuration: .default))
-        .help(window.title.isEmpty ? window.appName : "\(window.appName): \(window.title)")
-        .accessibilityLabel("Focus \(window.appName)\(window.title.isEmpty ? "" : ", \(window.title)")")
     }
 }
 

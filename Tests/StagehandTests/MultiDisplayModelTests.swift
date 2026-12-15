@@ -61,9 +61,8 @@ struct MultiDisplayModelTests {
         let externalID = try external(arrangement).id
 
         harness.model.navigate(.focusNext)
-        harness.model.navigate(.focusNext)
         await harness.settle()
-        #expect(harness.model.state.focusedEdge == .end)
+        #expect(harness.model.state.focusedWindowID == "a")
         #expect(harness.model.state.activeSpaceIndex == 0)
 
         harness.model.navigateFromKeyboard(.focusNext)
@@ -78,12 +77,11 @@ struct MultiDisplayModelTests {
         #expect(harness.model.state.focusedWindowID == "c")
 
         harness.model.navigateFromKeyboard(.focusNext)
-        harness.model.navigateFromKeyboard(.focusNext)
         await harness.settle()
-        #expect(harness.model.state.focusedEdge == .end)
-        #expect(harness.model.state.activeSpaceIndex == 1)
+        #expect(harness.model.state.focusedWindowID == "c")
 
-        for _ in 0..<5 { harness.model.navigateFromKeyboard(.focusPrevious) }
+        harness.model.navigateFromKeyboard(.focusPrevious)
+        harness.model.navigateFromKeyboard(.focusPrevious)
         await harness.settle()
         #expect(harness.model.state.activeSpaceIndex == 0)
         #expect(harness.model.state.focusedWindowID == "a")
@@ -114,31 +112,25 @@ struct MultiDisplayModelTests {
         await harness.settle()
         #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a2", "b"])
 
-        func focusedWindows() -> [String?] { Array(harness.model.state.spaces.map(\.focusedWindowID).prefix(2)) }
-        func step(_ action: NavigationAction, linked: Bool) async {
-            harness.model.linkedRibbons = linked
-            harness.model.navigate(action)
-            await harness.settle()
-        }
-
-        await step(.focusPrevious, linked: true)
-        #expect(focusedWindows() == ["a", nil])
-        #expect(harness.model.state.spaces[1].focusedEdge == .start)
-        await step(.focusNext, linked: true)
-        #expect(focusedWindows() == ["a2", "b"])
+        harness.model.linkedRibbons = true
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a", "b"])
+        harness.model.navigate(.focusNext)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a2", "c"])
         #expect(harness.model.state.activeSpaceIndex == 0)
         #expect(harness.windows.focusedWindowID() == "a2")
-        await step(.focusNext, linked: true)
-        #expect(focusedWindows() == [nil, "c"])
-        #expect(harness.model.state.focusedEdge == .end)
 
-        for expected in [["a2", "c"], ["a", "c"], [nil, "c"]] as [[String?]] {
-            await step(.focusPrevious, linked: false)
-            #expect(focusedWindows() == expected)
-        }
-        await step(.focusPrevious, linked: true)
-        #expect(focusedWindows() == [nil, "b"])
-        #expect(harness.model.state.activeSpaceIndex == 0)
+        harness.model.linkedRibbons = false
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a", "c"])
+        harness.model.linkedRibbons = true
+        harness.model.navigate(.focusPrevious)
+        await harness.settle()
+        #expect(harness.model.state.spaces.map(\.focusedWindowID).prefix(2) == ["a", "b"])
+        #expect(harness.windows.focusedWindowID() == "a")
         #expect(harness.events("automatic_pause").isEmpty)
     }
 

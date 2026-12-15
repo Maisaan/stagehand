@@ -374,14 +374,14 @@ final class FakePointer {
     /// Holds the button over another app and starts a drag session.
     func beginDragAndDrop() {
         buttonDown = true
-        tracker.pressBegan(inStagehand: false)
+        tracker.pressBegan(in: .otherApp)
         dragChangeCount += 1
     }
 
     /// Holds the button over another app without a drag session: a title-bar drag.
     func beginWindowDrag() {
         buttonDown = true
-        tracker.pressBegan(inStagehand: false)
+        tracker.pressBegan(in: .otherApp)
     }
 
     func release() {
@@ -455,12 +455,15 @@ final class FakeOverlays: NavigationPresenting {
     func showNavigation(state: WorkspaceState, windows: [WindowRecord]) { navigationShown += 1 }
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord]) {}
     private(set) var lastDesktopCardSettle: WorkspaceState?
-    func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) { lastDesktopCardSettle = state }
+    func settleDesktopCards(state: WorkspaceState) { lastDesktopCardSettle = state }
     func refreshDesktopCardColors() {}
     func showWarning(_ message: String) { warnings.append(message) }
     private(set) var notices: [String] = []
     func showNotice(_ message: String) { notices.append(message) }
     func setShortcutHints(_ bindings: [ShortcutBinding], swipeTip: String?) {}
+    var fileExplorerHotCornerEnabled = false
+    var fileExplorerToggles = 0
+    func toggleFileExplorer() { fileExplorerToggles += 1 }
     func toggleShortcutHints() { shortcutHintToggles += 1 }
     func hide() {
         if borderFrame != nil { borderVisibility.append(false) }

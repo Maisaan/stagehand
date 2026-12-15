@@ -81,25 +81,6 @@ private let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
     ).isEmpty)
 }
 
-@Test func aFocusedDesktopPanelScrollsEveryTileOffScreen() {
-    var state = WorkspaceState(spaces: [
-        SpaceState(windowIDs: ["a", "b", "c"], focusedWindowID: "c", widthFractions: ["a": 0.5, "b": 0.5, "c": 0.5])
-    ])
-    for gap: CGFloat in [8, -140] {
-        state.apply(.focusNext)
-        let end = WindowLayout.placements(for: state, availableFrame: viewport, gap: gap)
-        #expect(end.allSatisfy { !$0.isVisible && !$0.isFocused && $0.frame.maxX < viewport.minX })
-        state.apply(.focusPrevious)
-        state.apply(.focusPrevious)
-        state.apply(.focusPrevious)
-        state.apply(.focusPrevious)
-        #expect(state.focusedEdge == .start)
-        let start = WindowLayout.placements(for: state, availableFrame: viewport, gap: gap)
-        #expect(start.allSatisfy { !$0.isVisible && $0.frame.minX > viewport.maxX })
-        state.focus(windowID: "c")
-    }
-}
-
 @Test func aLoneTileIsCenteredUnlessItIsWiderThanTheViewport() throws {
     let state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")])
     for (width, expectedMinX) in [(CGFloat(600), CGFloat(200)), (1_200, 0)] {

@@ -7,8 +7,8 @@ import StagehandPlatform
 /// Starting a drag session gives AppKit's drag pasteboard a new change count; nothing
 /// else writes it. The count is sampled as each press begins, and a press counts as a
 /// drag-and-drop once the count differs. A press whose start Stagehand did not see, or
-/// one that began in Stagehand's own windows (a reorder in Settings), never counts:
-/// a missed event keeps the title-bar behavior instead of fighting a window drag.
+/// an internal reorder in Stagehand, never counts. The file explorer can start a
+/// system file drag just like Finder.
 @MainActor
 final class PointerDragTracker {
     private let buttonDown: () -> Bool
@@ -118,10 +118,10 @@ final class PointerDragTracker {
         let down: NSEvent.EventTypeMask = [.leftMouseDown]
         let up: NSEvent.EventTypeMask = [.leftMouseUp]
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: down, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.pressBegan(inStagehand: false) }
+            MainActor.assumeIsolated { self?.pressBegan(in: .otherApp) }
         }) { monitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: down, handler: { [weak self] event in
-            self?.pressBegan(inStagehand: true)
+            self?.pressBegan(in: event.window is FileExplorerPanel ? .fileExplorer : .stagehand)
             return event
         }) { monitors.append(monitor) }
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: up, handler: { [weak self] _ in
@@ -156,11 +156,13 @@ final class PointerDragTracker {
         pressEnded()
     }
 
-    func pressBegan(inStagehand: Bool) {
+    enum PressOrigin { case otherApp, fileExplorer, stagehand }
+
+    func pressBegan(in origin: PressOrigin) {
         pressCarriesDrop = false
         reportedCarriesDrop = false
-        pressBeganInStagehand = inStagehand
-        pressBaseline = inStagehand ? nil : dragChangeCount()
+        pressBeganInStagehand = origin != .otherApp
+        pressBaseline = origin == .stagehand ? nil : dragChangeCount()
         let time = now()
         let synthesisAtStart = InputController.syntheticPointerStats(reset: true)
         press = PressRecord(began: time, dockEventsAtStart: dockEventsWithheld(),

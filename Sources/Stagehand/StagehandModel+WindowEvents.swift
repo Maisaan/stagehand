@@ -415,11 +415,11 @@ extension StagehandModel {
         for window in current { knownFrames[window.id] = window.frame }
         // The active space before this scan, renumbered for spaces a relaunch reopened.
         var unchangedActiveSpaceIndex = oldState.activeSpaceIndex
-        if state.currentSpace.windowIDs.isEmpty || state.focusedEdge != nil {
+        if state.currentSpace.windowIDs.isEmpty {
             let forgotten = relaunchPlaces.forgetPlaces(ofAppsOpening: current, in: state)
             if !forgotten.isEmpty {
                 diagnostics.record("relaunch_places_forgotten", details: [
-                    "reason": state.focusedEdge == nil ? "opened_on_empty_space" : "opened_on_desktop_panel",
+                    "reason": "opened_on_empty_space",
                     "bundleIdentifiers": forgotten.joined(separator: ",")
                 ])
             }

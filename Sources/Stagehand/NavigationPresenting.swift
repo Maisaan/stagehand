@@ -35,15 +35,16 @@ protocol NavigationPresenting: AnyObject {
                       focusChanged: Bool, raiseBorder: Bool)
     func showNavigation(state: WorkspaceState, windows: [WindowRecord])
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord])
-    /// Shows the card on each display whose space has its keyboard on a desktop panel or
-    /// has no windows; call only once a layout has settled.
-    func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord])
+    /// Shows the card on each display showing an empty space once a layout has settled.
+    func settleDesktopCards(state: WorkspaceState)
     func refreshDesktopCardColors()
     func showWarning(_ message: String)
     /// A brief note in the app bar, such as a refused tile change: shorter-lived than a
     /// warning, never takes focus, and the next navigation replaces it.
     func showNotice(_ message: String)
     func setShortcutHints(_ bindings: [ShortcutBinding], swipeTip: String?)
+    var fileExplorerHotCornerEnabled: Bool { get set }
+    func toggleFileExplorer()
     func toggleShortcutHints()
     /// Hides and releases the panels; the next presentation creates them on the current Desktop.
     func hide()

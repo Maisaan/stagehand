@@ -9,7 +9,7 @@ import Testing
     var reports: [Bool] = []
     pointer.tracker.onCarriesDropChanged = { reports.append($0) }
     pointer.buttonDown = true
-    pointer.tracker.pressBegan(inStagehand: false)
+    pointer.tracker.pressBegan(in: .otherApp)
     #expect(!pointer.tracker.isDragAndDrop)
     pointer.dragChangeCount += 1
     #expect(pointer.tracker.isDragAndDrop)
@@ -19,22 +19,22 @@ import Testing
     #expect(!pointer.tracker.isDragAndDrop)
     #expect(reports == [true, false])
     // A title-bar drag reports nothing.
-    pointer.tracker.pressBegan(inStagehand: false)
+    pointer.tracker.pressBegan(in: .otherApp)
     #expect(!pointer.tracker.isDragAndDrop)
     pointer.tracker.pressEnded()
     #expect(reports == [true, false])
 }
 
-/// A press Stagehand did not see begin, or one that began in its own windows, is never
+/// A press Stagehand did not see begin, or an internal reorder in Settings, is never
 /// a drag-and-drop, so a missed event cannot make a window drag look like one.
 @MainActor
-@Test func anUnseenOrOwnPressIsNotADragAndDrop() {
+@Test func anUnseenPressOrSettingsReorderIsNotADragAndDrop() {
     let pointer = FakePointer()
     pointer.buttonDown = true
     pointer.dragChangeCount += 1
     #expect(!pointer.tracker.isDragAndDrop)
 
-    pointer.tracker.pressBegan(inStagehand: true)
+    pointer.tracker.pressBegan(in: .stagehand)
     pointer.dragChangeCount += 1
     #expect(!pointer.tracker.isDragAndDrop)
 }
@@ -45,7 +45,7 @@ import Testing
 @Test func findingTheButtonUpEndsThePress() {
     let pointer = FakePointer()
     pointer.buttonDown = true
-    pointer.tracker.pressBegan(inStagehand: false)
+    pointer.tracker.pressBegan(in: .otherApp)
     pointer.dragChangeCount += 1
     #expect(pointer.tracker.isDragAndDrop)
 
@@ -65,7 +65,7 @@ import Testing
     let tracker = PointerDragTracker(buttonDown: { buttonDown }, dragChangeCount: { count },
                                      now: { time }, heldClickTravel: { travel }, dockEventsWithheld: { 7 })
     tracker.onDragAndDropEnded = { reports.append($0) }
-    tracker.pressBegan(inStagehand: false)
+    tracker.pressBegan(in: .otherApp)
     count += 1
     #expect(tracker.isDragAndDrop)
     for _ in 0..<3 {
@@ -85,7 +85,7 @@ import Testing
     #expect(reports.first?["dockControlEventsWithheld"] == "0")
 
     // A press that never carried a drag-and-drop reports nothing.
-    tracker.pressBegan(inStagehand: false)
+    tracker.pressBegan(in: .otherApp)
     tracker.pressEnded()
     #expect(reports.count == 1)
 }
@@ -100,7 +100,7 @@ import Testing
                                      now: { time }, heldClickTravel: { 0 }, dockEventsWithheld: { 0 },
                                      syntheticPointerEvents: { 0 })
     tracker.onDragAndDropEnded = { reports.append($0) }
-    tracker.pressBegan(inStagehand: false)
+    tracker.pressBegan(in: .otherApp)
     count += 1
     #expect(tracker.isDragAndDrop)
     time += 0.01
@@ -124,12 +124,12 @@ import Testing
     #expect(pointer.tracker.dropDetectionDetails
         == ["pressSeen": "false", "pressBeganInStagehand": "false", "dragStartedDuringPress": "unknown"])
 
-    pointer.tracker.pressBegan(inStagehand: true)
+    pointer.tracker.pressBegan(in: .stagehand)
     #expect(pointer.tracker.dropDetectionDetails
         == ["pressSeen": "true", "pressBeganInStagehand": "true", "dragStartedDuringPress": "unknown"])
     pointer.tracker.pressEnded()
 
-    pointer.tracker.pressBegan(inStagehand: false)
+    pointer.tracker.pressBegan(in: .otherApp)
     #expect(pointer.tracker.dropDetectionDetails["dragStartedDuringPress"] == "false")
     pointer.dragChangeCount += 1
     #expect(pointer.tracker.dropDetectionDetails["dragStartedDuringPress"] == "true")

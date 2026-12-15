@@ -36,6 +36,17 @@ class UsageTests(unittest.TestCase):
                       previousFocusedWindowID=start, destinationFocusedWindowID=end, **fields)
         return [queued, plan, logged(20, "change_completed", inputSource=source)]
 
+    def test_usage_follows_a_switch_across_numbered_archives_in_numeric_order(self):
+        steps = self.step(1, "a", "b") + self.step(2, "b", "a", time=500)
+        with tempfile.TemporaryDirectory() as directory:
+            for name, entries in [("stagehand.10.log", steps[:2]), ("stagehand.2.log", steps[2:4]),
+                                  ("stagehand.1.log", steps[4:5]), ("stagehand.log", steps[5:]),
+                                  ("stagehand.backup.log", steps)]:
+                (pathlib.Path(directory) / name).write_text("".join(json.dumps(e) + "\n" for e in entries))
+            events = analyze_log.load_events(analyze_log.default_log_paths(directory))
+        self.assertEqual([e["timestamp"] for e in events], [e["timestamp"] for e in steps])
+        self.assertEqual(analyze_log.usage_patterns(events)["returns", "window"], 1)
+
     def test_exact_return_and_overlapping_swipe_are_separate(self):
         steps = self.step(1, "a", "none", destinationSurface="endPanel")
         steps += self.step(2, "none", "a", time=500, previousSurface="endPanel")

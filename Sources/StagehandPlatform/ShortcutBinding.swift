@@ -181,6 +181,9 @@ public struct ShortcutBinding: Identifiable, Equatable, Sendable {
                   key: UInt32(kVK_DownArrow), modifiers: base | shift, keyLabel: "↓", isEnabled: true,
                   action: .shareWindowDownSpace),
         ]
+        bindings.append(.init(id: "toggleFileExplorer", title: "Show or hide file explorer", group: .stagehand,
+                              key: UInt32(kVK_ANSI_D), modifiers: base, keyLabel: "D", isEnabled: false,
+                              action: .toggleFileExplorer))
         return bindings
     }()
 

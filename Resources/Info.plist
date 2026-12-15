@@ -15,6 +15,9 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
+    <key>NSDesktopFolderUsageDescription</key><string>Show Desktop files in the file explorer so you can drag them into other apps.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Show files when you browse Documents in the file explorer.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Show files when you browse Downloads in the file explorer.</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Maisaan. MIT License.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>

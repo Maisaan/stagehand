@@ -32,12 +32,13 @@ struct ModelScenarioTests {
         harness.model.start()
         await harness.settle()
 
-        for _ in 0..<4 { harness.model.navigate(.focusNext) }
+        harness.model.navigate(.focusNext)
+        harness.model.navigate(.focusNext)
+        harness.model.navigate(.focusNext)
         await harness.settle()
 
-        #expect(harness.model.state.focusedEdge == .end)
-        #expect(harness.emptySpace.isFocused)
-        #expect(harness.windows.focusedWindowID() == nil)
+        #expect(harness.model.state.focusedWindowID == "c")
+        #expect(harness.windows.focusedWindowID() == "c")
         #expect(harness.events("automatic_pause").isEmpty)
     }
 
@@ -57,15 +58,15 @@ struct ModelScenarioTests {
         #expect(harness.windows.layoutDepth == 0)
     }
 
-    @Test func aStepPastTheLastWindowShowsTheDesktopAndAnOpenedWindowTakesThatPlace() async {
+    @Test func aWindowOpenedBelowTheLastSpaceStartsThatSpace() async {
         let harness = ModelHarness(windowIDs: ["a", "b"], focused: "b")
         defer { harness.cleanUp() }
         harness.model.start()
         await harness.settle()
 
-        harness.model.navigate(.focusNext)
+        harness.model.navigate(.focusPaneBelow)
         await harness.settle()
-        #expect(harness.model.state.focusedEdge == .end)
+        #expect(harness.model.state.activeSpaceIndex == 1)
         #expect(harness.emptySpace.isFocused)
         #expect(harness.windows.focusedWindowID() == nil)
         #expect(harness.windows.isParked(windowID: "a") && harness.windows.isParked(windowID: "b"))
@@ -74,11 +75,11 @@ struct ModelScenarioTests {
         harness.windows.setFocus("new")
         harness.windows.onWindowCreated?()
         await harness.settle()
-        #expect(harness.model.state.currentSpace.windowIDs == ["a", "b", "new"])
+        #expect(harness.model.state.currentSpace.windowIDs == ["new"])
         #expect(harness.model.state.focusedWindowID == "new")
         #expect(harness.events("automatic_pause").isEmpty)
 
-        harness.model.navigate(.focusPrevious)
+        harness.model.navigate(.focusPaneAbove)
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "b")
         #expect(harness.windows.focusedWindowID() == "b")

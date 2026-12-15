@@ -27,6 +27,7 @@ public enum NavigationAction: Equatable, Sendable {
     case showSettings
     /// Shows or hides the shortcut ribbon at the bottom of the screen.
     case toggleShortcutHints
+    case toggleFileExplorer
     /// Focuses the pane above the focused one in its tile. The app crosses into
     /// the previous space at the tile's edge (TileChange.actionPastTileEdge).
     case focusPaneAbove
@@ -48,7 +49,7 @@ public enum NavigationAction: Equatable, Sendable {
     /// through the keyboard tap to Carbon instead of reserving a focus transfer.
     public var isStagehandCommand: Bool {
         switch self {
-        case .togglePause, .showSettings, .toggleShortcutHints: true
+        case .togglePause, .showSettings, .toggleShortcutHints, .toggleFileExplorer: true
         default: false
         }
     }
@@ -134,14 +135,8 @@ public struct Tile: Codable, Equatable, Sendable {
     }
 }
 
-/// The empty desktop panel before a ribbon's first tile or after its last.
-public enum RibbonEdge: Equatable, Sendable {
-    case start, end
-}
-
 /// A space's ribbon: ordered tiles. A window appears at most once per space,
-/// tiles are never empty, and the focused window is its tile's active pane,
-/// unless a desktop panel has focus.
+/// tiles are never empty, and the focused window is its tile's active pane.
 /// A window can belong to several spaces; tile layouts are per space.
 public struct SpaceState: Codable, Equatable, Sendable {
     public static let minimumWidthFraction = 0.25
@@ -160,18 +155,13 @@ public struct SpaceState: Codable, Equatable, Sendable {
 
     /// The ribbon's tiles, left to right.
     public fileprivate(set) var tiles: [Tile] {
-        didSet {
-            indexMembers()
-            if tiles.isEmpty { focusedEdge = nil }
-        }
+        didSet { indexMembers() }
     }
     /// Every window, tile by tile, in reading order. Derived from `tiles` and
     /// rebuilt on each change, so per-frame readers do not allocate.
     public private(set) var windowIDs: [String] = []
     private var tileIndexByWindowID: [String: Int] = [:]
     public fileprivate(set) var focusedWindowID: String?
-    /// Set while a desktop panel holds focus instead of a window; never saved.
-    public private(set) var focusedEdge: RibbonEdge?
     /// The display the space belongs to. Nil means the fallback display.
     public fileprivate(set) var displayAnchor: DisplayID?
 
@@ -264,49 +254,6 @@ public struct SpaceState: Codable, Equatable, Sendable {
         guard let index = tileIndex(of: windowID) else { return }
         if tiles[index].activeWindowID != windowID { tiles[index].activeWindowID = windowID }
         focusedWindowID = windowID
-        focusedEdge = nil
-    }
-
-    fileprivate mutating func focusEdge(_ edge: RibbonEdge) -> Bool {
-        guard !tiles.isEmpty, focusedEdge != edge else { return false }
-        focusedWindowID = nil
-        focusedEdge = edge
-        return true
-    }
-
-    /// -1 while the start panel has focus, `tiles.count` while the end panel does.
-    var focusedRibbonSlot: Int? {
-        switch focusedEdge {
-        case .start: -1
-        case .end: tiles.count
-        case nil: focusedTileIndex
-        }
-    }
-
-    fileprivate mutating func focusRibbonSlot(_ slot: Int) {
-        if slot < 0 {
-            _ = focusEdge(.start)
-        } else if slot >= tiles.count {
-            _ = focusEdge(.end)
-        } else {
-            setFocus(windowID: tiles[slot].activeWindowID)
-        }
-    }
-
-    /// The tile index a window placed at the space's focus takes: after the
-    /// focused tile, or at the focused desktop panel's end.
-    fileprivate var insertionIndex: Int {
-        if focusedEdge == .start { return 0 }
-        return focusedTileIndex.map { $0 + 1 } ?? tiles.endIndex
-    }
-
-    /// The window beside the focused desktop panel, saved as the focus instead.
-    private var windowBesideFocusedEdge: String? {
-        switch focusedEdge {
-        case .start: tiles.first?.activeWindowID
-        case .end: tiles.last?.activeWindowID
-        case nil: nil
-        }
     }
 
     /// A one-window tile for `windowID` with an ID unused in this space.
@@ -314,12 +261,12 @@ public struct SpaceState: Codable, Equatable, Sendable {
         Tile(id: Self.uniqueTileID(windowID, used: Set(tiles.map(\.id))), windowID: windowID, widthFraction: width)
     }
 
-    /// Adds a window as its own tile after the focused tile, or at the focused
-    /// desktop panel.
+    /// Adds a window as its own tile after the focused tile.
     fileprivate mutating func insert(windowID: String, width: Double, focus: Bool) {
         guard !windowID.isEmpty, !contains(windowID: windowID) else { return }
+        let insertionIndex = focusedTileIndex.map { $0 + 1 } ?? tiles.endIndex
         tiles.insert(newTile(windowID: windowID, width: width), at: insertionIndex)
-        if focus || (focusedWindowID == nil && focusedEdge == nil) { setFocus(windowID: windowID) }
+        if focus || focusedWindowID == nil { setFocus(windowID: windowID) }
     }
 
     /// A focused window that leaves a multi-pane tile hands focus to the pane
@@ -396,13 +343,6 @@ public struct SpaceState: Codable, Equatable, Sendable {
             displayAnchor: try values.decodeIfPresent(DisplayID.self, forKey: .displayAnchor)
         )
     }
-
-    public func encode(to encoder: any Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(tiles, forKey: .tiles)
-        try values.encodeIfPresent(focusedWindowID ?? windowBesideFocusedEdge, forKey: .focusedWindowID)
-        try values.encodeIfPresent(displayAnchor, forKey: .displayAnchor)
-    }
 }
 
 public enum TileArrangement: Equatable, Sendable {
@@ -425,7 +365,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
 
     public var currentSpace: SpaceState { spaces[activeSpaceIndex] }
     public var focusedWindowID: String? { currentSpace.focusedWindowID }
-    public var focusedEdge: RibbonEdge? { currentSpace.focusedEdge }
     /// The focused display's picker: its occupied spaces and the active space.
     public var displayedSpaceIndices: [Int] {
         spaces.indices.filter {
@@ -468,7 +407,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
                     at: insertionIndex
                 )
             }
-            if spaces[index].focusedWindowID == nil, spaces[index].focusedEdge == nil,
+            if spaces[index].focusedWindowID == nil,
                let focus = savedSpace.focusedWindowID.flatMap({ spaces[index].contains(windowID: $0) ? $0 : nil })
                 ?? spaces[index].tiles.first?.activeWindowID {
                 spaces[index].setFocus(windowID: focus)
@@ -610,13 +549,15 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     }
 
     /// Moves a member, as a tile of its own, directly after the space's focused
-    /// tile, or to its focused desktop panel's end, then focuses it there, as
-    /// macOS does when the user reopens a window. A window in a multi-pane tile leaves it.
+    /// tile, then focuses it there, as macOS does when the user reopens a window.
+    /// A window in a multi-pane tile leaves it.
     @discardableResult
     public mutating func placeAfterFocused(windowID: String, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), spaces[index].contains(windowID: windowID) else { return false }
-        if spaces[index].focusedWindowID != windowID, let tile = spaces[index].detach(windowID: windowID) {
-            spaces[index].tiles.insert(tile, at: spaces[index].insertionIndex)
+        if let anchor = spaces[index].focusedWindowID, anchor != windowID,
+           let tile = spaces[index].detach(windowID: windowID) {
+            let anchorIndex = spaces[index].tileIndex(of: anchor) ?? spaces[index].tiles.endIndex - 1
+            spaces[index].tiles.insert(tile, at: anchorIndex + 1)
         }
         activate(spaceAt: index)
         spaces[index].setFocus(windowID: windowID)
@@ -716,18 +657,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     }
 
     /// Moves focus to the neighboring pane on that side. Left and right go on
-    /// into the adjacent tile, entering at its facing edge, and past the last
-    /// tile on that side to the desktop panel there; up and down stay in the tile.
+    /// into the adjacent tile, entering at its facing edge; up and down stay in
+    /// the tile. Nothing happens at an end.
     @discardableResult
     public mutating func focusPane(direction: PaneDirection) -> Bool {
-        if let edge = focusedEdge {
-            guard direction == (edge == .start ? .right : .left),
-                  let tile = edge == .start ? currentSpace.tiles.first : currentSpace.tiles.last else { return false }
-            let entry = tile.panes.entryPane(movingToward: direction, verticalRange: 0...1,
-                                             active: tile.activeWindowID) ?? tile.activeWindowID
-            spaces[activeSpaceIndex].setFocus(windowID: entry)
-            return true
-        }
         guard let windowID = focusedWindowID, let index = currentSpace.tileIndex(of: windowID) else { return false }
         let tile = currentSpace.tiles[index]
         if let neighbor = tile.panes.neighbor(of: windowID, toward: direction) {
@@ -735,11 +668,8 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             return true
         }
         let target = index + (direction.isForward ? 1 : -1)
-        guard direction.axis == .horizontal else { return false }
-        guard currentSpace.tiles.indices.contains(target) else {
-            return spaces[activeSpaceIndex].focusEdge(direction.isForward ? .end : .start)
-        }
-        guard let origin = tile.panes.unitFrame(of: windowID) else { return false }
+        guard direction.axis == .horizontal, currentSpace.tiles.indices.contains(target),
+              let origin = tile.panes.unitFrame(of: windowID) else { return false }
         let entered = currentSpace.tiles[target]
         let entry = entered.panes.entryPane(movingToward: direction, verticalRange: origin.minY...origin.maxY,
                                             active: entered.activeWindowID) ?? entered.activeWindowID
@@ -966,7 +896,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         case .togglePause:
             isPaused.toggle()
             return true
-        case .showSettings, .toggleShortcutHints:
+        case .showSettings, .toggleShortcutHints, .toggleFileExplorer:
             return false
         case .focusPaneAbove: return focusPane(direction: .up)
         case .focusPaneBelow: return focusPane(direction: .down)
@@ -1080,9 +1010,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
 
     /// A focus step left (`direction` < 0) or right. With `visibleTiles`, keys at
     /// the ribbon's end cross displays as `focusWindowCrossingDisplays` does. With
-    /// `linked`, every other space on any display takes the active ribbon's step,
-    /// desktop panels included, each stopping at its own panel, and still steps
-    /// when the active ribbon cannot. True when any space's focus moved.
+    /// `linked`, every other space on any display takes the active ribbon's tile
+    /// step, each stopping at its own end, and still steps when the active ribbon
+    /// cannot. True when any space's focus moved.
     @discardableResult
     public mutating func stepRibbon(by direction: Int, linked: Bool,
                                     crossingDisplays visibleTiles: ((Int) -> ClosedRange<Int>?)? = nil) -> Bool {
@@ -1096,11 +1026,11 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return linked && stepOtherRibbons(by: direction.signum())
     }
 
-    /// Nil when focus changed space or stayed on the same tile or panel.
+    /// Nil when focus changed space or stayed on the same tile.
     private func ribbonStep(since previous: WorkspaceState) -> Int? {
         guard previous.activeSpaceIndex == activeSpaceIndex,
-              let before = previous.currentSpace.focusedRibbonSlot,
-              let after = currentSpace.focusedRibbonSlot, after != before else { return nil }
+              let before = previous.currentSpace.focusedTileIndex,
+              let after = currentSpace.focusedTileIndex, after != before else { return nil }
         return after - before
     }
 
@@ -1108,19 +1038,19 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     private mutating func stepOtherRibbons(by steps: Int) -> Bool {
         var moved = false
         for index in spaces.indices where index != activeSpaceIndex {
-            guard let current = spaces[index].focusedRibbonSlot else { continue }
-            let target = min(max(current + steps, -1), spaces[index].tiles.count)
+            guard let current = spaces[index].focusedTileIndex else { continue }
+            let target = min(max(current + steps, 0), spaces[index].tiles.count - 1)
             guard target != current else { continue }
-            spaces[index].focusRibbonSlot(target)
+            spaces[index].setFocus(windowID: spaces[index].tiles[target].activeWindowID)
             moved = true
         }
         return moved
     }
 
-    /// ⌃⌥←/→ from the keyboard: the ribbon step, and past the ribbon's desktop
-    /// panel, the space shown on the neighboring display that way. Focus enters
-    /// it at the facing edge of `visibleTiles(space)` (its tile indices on screen;
-    /// nil means its focused tile or panel), then by the pane entry rule. Swipes never cross.
+    /// ⌃⌥←/→ from the keyboard: the ribbon step, and at the ribbon's end, the
+    /// space shown on the neighboring display that way. Focus enters it at the
+    /// facing edge of `visibleTiles(space)` (its tile indices on screen; nil
+    /// means its focused tile), then by the pane entry rule. Swipes never cross.
     @discardableResult
     public mutating func focusWindowCrossingDisplays(
         by direction: Int,

@@ -5,7 +5,7 @@ description: Debug Stagehand runtime failures, regressions, hangs, and incorrect
 
 # Debug with the diagnostic log
 
-Inspect `~/Library/Logs/Stagehand/stagehand.log` early in runtime debugging. It is JSONL, retains 24 hours, and records only while the user has enabled **Diagnostic logging** in Setup. Ask for a focused reproduction when the relevant events are missing.
+Inspect `~/Library/Logs/Stagehand/stagehand.log` early in runtime debugging. It is JSONL and keeps up to 30 days across the current file and up to 60 numbered archives (5 MiB each, `stagehand.1.log` is the newest archive). It records only while the user has enabled **Diagnostic logging** in Setup. Ask for a focused reproduction when the relevant events are missing.
 
 Correlate the event sequence with the reported behavior and the code that emits each event. Prefer evidence in the log over guesses, while accounting for actions that happened before logging was enabled or outside the retention window.
 

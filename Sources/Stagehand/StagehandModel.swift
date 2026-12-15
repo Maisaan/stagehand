@@ -7,6 +7,7 @@ import StagehandPlatform
 /// UserDefaults keys owned by the model. Keep every literal here so a renamed
 /// key cannot silently split a preference between its reader and writer.
 enum PreferenceKey {
+    static let fileExplorerHotCornerEnabled = "fileExplorerHotCornerEnabled"
     static let gesturesEnabled = "gesturesEnabled"
     static let shortcutSwipesEnabled = "shortcutSwipesEnabled"
     static let reverseShortcutSwipeDirection = "reverseShortcutSwipeDirection"
@@ -38,6 +39,12 @@ final class StagehandModel: ObservableObject {
     @Published internal(set) var warning: String? {
         didSet {
             if let warning, !isSuspended { overlays.showWarning(warning) }
+        }
+    }
+    @Published var fileExplorerHotCornerEnabled: Bool {
+        didSet {
+            preferences.set(fileExplorerHotCornerEnabled, forKey: PreferenceKey.fileExplorerHotCornerEnabled)
+            overlays.fileExplorerHotCornerEnabled = fileExplorerHotCornerEnabled
         }
     }
     @Published var gesturesEnabled: Bool {
@@ -460,6 +467,7 @@ final class StagehandModel: ObservableObject {
             logURL: diagnosticLogURL,
             enabled: preferences.bool(forKey: PreferenceKey.diagnosticLoggingEnabled)
         )
+        fileExplorerHotCornerEnabled = preferences.object(forKey: PreferenceKey.fileExplorerHotCornerEnabled) as? Bool ?? true
         gesturesEnabled = preferences.object(forKey: PreferenceKey.gesturesEnabled) as? Bool ?? false
         shortcutSwipesEnabled = preferences.bool(forKey: PreferenceKey.shortcutSwipesEnabled)
         reverseShortcutSwipeDirection = preferences.object(forKey: PreferenceKey.reverseShortcutSwipeDirection) as? Bool ?? true
@@ -508,6 +516,7 @@ final class StagehandModel: ObservableObject {
         overlays.navigationDisplays = { [weak self] in self?.navigationDisplays() ?? [] }
         overlays.spaceBorderColor = { [weak self] index in self?.focusBorderColor(forSpace: index) ?? BorderView.defaultColor }
         placeholders.onClick = { [weak self] id, display in self?.placeholderClicked(windowID: id, on: display) }
+        overlays.fileExplorerHotCornerEnabled = fileExplorerHotCornerEnabled
         overlays.canRevealNavigation = { [weak self] in
             guard let self, self.isRunning, !self.isSuspended else { return false }
             return self.desktopScope.refresh() == .home
@@ -619,7 +628,7 @@ final class StagehandModel: ObservableObject {
                 ].merging(measured) { current, _ in current })
             }
             resourceSampler = ResourceSampler { [weak self] name, details in
-                // The launch event ages out of a long-running session's 24-hour log.
+                // The launch event ages out of a long-running session's log.
                 self?.diagnostics.record(name, details: details.merging(BuildIdentity.running.diagnosticDetails) { value, _ in value })
             }
             mainThreadWatchdog?.setEnabled(diagnosticLoggingEnabled)
@@ -1166,6 +1175,10 @@ final class StagehandModel: ObservableObject {
         case .showSettings: showSettings?()
         case .togglePause: isRunning ? pause() : start()
         case .toggleShortcutHints: overlays.toggleShortcutHints()
+        case .toggleFileExplorer:
+            guard isRunning, !isSuspended, !isRecordingShortcut, !pointer.isButtonDown,
+                  desktopScope.refresh() == .home else { return }
+            overlays.toggleFileExplorer()
         default:
             // Tile changes go through the tile change queue, which refuses a tile
             // that would not fit instead of pausing.

@@ -252,6 +252,18 @@ struct SettingsView: View {
                 }
             }
 
+            SettingsSection("File explorer") {
+                SettingsCard {
+                    SettingsRow("Bottom-left hot corner") {
+                        Toggle("Bottom-left hot corner", isOn: $model.fileExplorerHotCornerEnabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                }
+            } footer: {
+                Text("Hold Control and Option (⌃⌥) in the bottom-left corner to browse and drag files from your Desktop.")
+            }
+
             SettingsSection("Gestures") {
                 SettingsCard {
                     SettingsRow {

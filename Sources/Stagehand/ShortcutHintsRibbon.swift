@@ -63,6 +63,7 @@ struct ShortcutHintSection: Equatable, Identifiable {
             Self(title: "Stagehand", hints:
                 hints("Pause", ["togglePause"])
                 + hints("Settings", ["showSettings"])
+                + hints("Files", ["toggleFileExplorer"])
                 + hints("Shortcuts", ["toggleShortcutHints"])),
         ]
         return sections.filter { !$0.hints.isEmpty }

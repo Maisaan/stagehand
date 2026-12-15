@@ -24,9 +24,9 @@ private struct LogFixture {
     func remove() { try? FileManager.default.removeItem(at: directory) }
 }
 
-/// Each prune reads, decodes, and replaces the whole log. That used to happen on
-/// the main thread from record(), and once the log covered 24 hours nearly every
-/// write pruned. Writes are now plain appends; pruning is a separate pass.
+private let day: TimeInterval = 24 * 60 * 60
+
+/// Writes are plain appends. Pruning is a separate pass.
 @MainActor
 @Test func recordingAppendsWithoutRewritingAndPruningRemovesOnlyExpiredEntries() async throws {
     let fixture = LogFixture()
@@ -36,10 +36,10 @@ private struct LogFixture {
                                   uptime: { 12.345_678_9 }, session: "s1")
 
     for _ in 0..<60 {
-        logger.record("yesterday")
+        logger.record("lastMonth")
         now += 1
     }
-    now += 24 * 60 * 60 - 60
+    now += 30 * day - 60
     logger.flush()
     let before = try fixture.fileNumber()
     for _ in 0..<60 {
@@ -52,7 +52,7 @@ private struct LogFixture {
     now += 2 * 60 * 60
     await logger.pruneExpiredEntries()
     var contents = fixture.contents()
-    #expect(!contents.contains("\"yesterday\""))
+    #expect(!contents.contains("\"lastMonth\""))
     #expect(contents.contains("\"today\""))
     #expect(contents.split(separator: "\n").count == 60)
 
@@ -74,7 +74,7 @@ private struct LogFixture {
     logger.record("old")
     logger.flush()
     #expect(fixture.contents().contains("\"old\""))
-    now += 25 * 60 * 60
+    now += 31 * day
 
     let deadline = ContinuousClock.now.advanced(by: .seconds(2))
     while fixture.contents().contains("\"old\""), ContinuousClock.now < deadline {
@@ -91,7 +91,7 @@ private struct LogFixture {
     var now = Date(timeIntervalSince1970: 1_000_000)
     let logger = DiagnosticLogger(logURL: fixture.logURL, enabled: true, now: { now })
     logger.record("old")
-    now += 25 * 60 * 60
+    now += 31 * day
 
     logger.isEnabled = false
     logger.flush()
@@ -106,26 +106,32 @@ private struct LogFixture {
     let fixture = LogFixture()
     defer { fixture.remove() }
     var now = Date(timeIntervalSince1970: 1_000_000)
-    let logger = DiagnosticLogger(logURL: fixture.logURL, enabled: true, now: { now }, rotationSize: 600)
-    for index in 0..<10 {
-        logger.record("entry\(index)")
-        now += 1
-    }
-
+    let logger = DiagnosticLogger(logURL: fixture.logURL, enabled: true, now: { now },
+                                  rotationSize: 600, archiveCount: 2)
+    logger.record("expired")
+    now += day
+    let large = String(repeating: "x", count: 600)
+    logger.record("recent", details: ["value": large])
+    logger.record("newer", details: ["value": large])
+    logger.record("current")
     logger.flush()
-    let rotated = (try? String(contentsOf: logger.rotatedLogURL, encoding: .utf8)) ?? ""
-    #expect(rotated.contains("\"entry0\""))
-    #expect(!rotated.isEmpty)
-    #expect(fixture.contents().contains("\"entry9\""))
-    #expect(!fixture.contents().contains("\"entry0\""))
+    let older = fixture.directory.appendingPathComponent("stagehand.2.log")
+    #expect(try String(contentsOf: older, encoding: .utf8).contains("\"expired\""))
+    #expect(fixture.contents().contains("\"current\""))
     let currentSize = try #require(FileManager.default.attributesOfItem(atPath: fixture.logURL.path)[.size] as? Int)
     #expect(currentSize < 600)
 
-    // The rotated file is removed once everything in it has expired.
-    try FileManager.default.setAttributes(
-        [.modificationDate: now.addingTimeInterval(-25 * 60 * 60)], ofItemAtPath: logger.rotatedLogURL.path
-    )
+    now += 29 * day
     await logger.pruneExpiredEntries()
+    let retained = try [older, logger.rotatedLogURL, fixture.logURL]
+        .map { try String(contentsOf: $0, encoding: .utf8) }.joined()
+    #expect(!retained.contains("\"expired\""))
+    #expect(retained.contains("\"recent\""))
+    #expect(retained.split(separator: "\n").count == 3)
+
+    now += day
+    await logger.pruneExpiredEntries()
+    #expect(!FileManager.default.fileExists(atPath: older.path))
     #expect(!FileManager.default.fileExists(atPath: logger.rotatedLogURL.path))
 }
 
@@ -194,16 +200,19 @@ private struct LogFixture {
 }
 
 @MainActor
-@Test func clearRemovesTheLogAndItsRotation() throws {
+@Test func rotationEvictsOnlyTheOldestArchiveAndClearRemovesAllLogs() throws {
     let fixture = LogFixture()
     defer { fixture.remove() }
-    let logger = DiagnosticLogger(logURL: fixture.logURL, enabled: true, rotationSize: 200)
-    for index in 0..<4 { logger.record("entry\(index)") }
+    let logger = DiagnosticLogger(logURL: fixture.logURL, enabled: true, rotationSize: 600, archiveCount: 2)
+    for index in 0..<3 { logger.record("entry\(index)", details: ["value": String(repeating: "x", count: 600)]) }
+    logger.record("current")
     logger.flush()
-    #expect(FileManager.default.fileExists(atPath: logger.rotatedLogURL.path))
+    let older = fixture.directory.appendingPathComponent("stagehand.2.log")
+    #expect(try String(contentsOf: older, encoding: .utf8).contains("entry1"))
+    #expect(try String(contentsOf: logger.rotatedLogURL, encoding: .utf8).contains("entry2"))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.directory.path).count == 3)
     logger.clear()
-    #expect(!FileManager.default.fileExists(atPath: fixture.logURL.path))
-    #expect(!FileManager.default.fileExists(atPath: logger.rotatedLogURL.path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.directory.path).isEmpty)
     logger.record("after")
     logger.flush()
     #expect(fixture.contents().contains("\"after\""))
@@ -218,7 +227,7 @@ private struct LogFixture {
     var now = Date(timeIntervalSince1970: 1_000_000)
     let logger = DiagnosticLogger(logURL: fixture.logURL, enabled: true, now: { now }, rotationSize: 300)
     for index in 0..<6 { logger.record("early\(index)") }
-    now += 25 * 60 * 60
+    now += 31 * day
     logger.isEnabled = false
     logger.clear()
     logger.isEnabled = true

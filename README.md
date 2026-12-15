@@ -59,7 +59,7 @@ Every shortcut can be changed or turned off in Settings > Controls. Previous wid
 A tile is one place in the ribbon. It can hold several windows, each in a pane: side by side, stacked, a 2×2 grid, or one wide window over two. The ribbon scrolls by tile, so a tile comes into view as one. A lone window is a tile with one pane and behaves as it always did.
 
 - ⌃⌥ S, T, G and W lay out the current window's tile side by side, stacked, as a 2×2 grid, or as one wide window over two. A tile that needs more windows takes the next ones in the ribbon, then the ones before it; extra windows become tiles of their own just after it. Side by side, the grid and wide over two take the whole screen width. ⌃⌥ U breaks the tile back into one tile per window.
-- ⌃⌥ ← / → moves focus by position: to the pane on that side in the tile, then into the neighboring tile at its facing edge. Going right and back left returns to the pane you left. Past the first or last tile is an empty desktop panel: the windows slide off and the desktop shows, and a window opened there takes that end of the ribbon. ⌃⌥ ↑ / ↓ moves to the pane above or below; from the tile's top or bottom pane, or a lone window, it goes to the previous or next space. Below the last occupied space is one empty space, where an opened window starts that space. ⌃⌥ 1–9 jumps straight to a space. Hold ⌃⌥ ← / → to keep going; ↑ / ↓ steps once per press.
+- ⌃⌥ ← / → moves focus by position: to the pane on that side in the tile, then into the neighboring tile at its facing edge. Going right and back left returns to the pane you left. On a single display, left and right stop at the first and last tiles. ⌃⌥ ↑ / ↓ moves to the pane above or below; from the tile's top or bottom pane, or a lone window, it goes to the previous or next space. Below the last occupied space is one empty space, where an opened window starts that space. ⌃⌥ 1–9 jumps straight to a space. Hold ⌃⌥ ← / → to keep going; ↑ / ↓ steps once per press.
 - ⌃⌥⌘ ← / → moves the current window: it swaps with the pane on that side; at the tile's edge it leaves as its own tile on that side; alone, it joins the neighboring tile at its facing edge, and the tile widens by its width (up to the whole screen). ⌃⌥⌘ ↑ / ↓ swaps it with the pane above or below, and at the tile's top or bottom edge moves it up or down a space. It keeps focus. ⌃⌥⌘⇧ ← / → moves the whole tile, or a lone window, along the ribbon.
 - Panes fill the screen's height and the tile's width, with the Pane gap (Settings > Layout, 0 to 40 pt) between them. The Tile gap sets the space between tiles; a negative Tile gap overlaps tiles but never panes. Panes in a row share their top and bottom edges.
 - Drag the edge between two panes to trade space, or a side edge to set the tile's width; the tile's top and bottom edges stay at the screen's edges. Drag a window by its title bar onto another pane of its tile to swap them, or out of the tile to make it its own tile.
@@ -71,12 +71,20 @@ A tile is one place in the ribbon. It can hold several windows, each in a pane: 
 
 The **app bar** appears under the notch (or top center) when you navigate or hover there. It shows the active app and space; click an app or space number to jump to it. A tile's apps sit together on one shared backing, and each can still be clicked. Each space can have its own accent color.
 
+### File explorer
+
+Hold Control and Option (⌃⌥) with the pointer in the bottom-left corner of a display. The explorer opens on Desktop, with the newest files first. Drag a file or folder into an app. The explorer disappears when the drag starts, so you can drop directly onto the window underneath.
+
+Drag the six-dot grip beside Search to move the explorer. Drag an edge or corner to resize it. The panel snaps to the left and bottom edges. Double-click the grip to return it to the bottom-left corner at its current size. Stagehand remembers your size and position on each display across launches.
+
+Click a folder to enter it, click the path to go back, or press Delete to go up. Type to filter the folder. Use ↑ / ↓ to select an item and Return to open it. Escape clears search, then closes the explorer. Turn off the hot corner in Settings > General. For keyboard-only access, enable ⌃⌥ D in Settings > Controls.
+
 ### Displays
 
 Each of the nine spaces belongs to one display, and each display shows one of its spaces. A display that connects with no space of its own takes the lowest-numbered empty space. Unplugging a display moves its spaces to the built-in display (or, with the lid closed, the main display); they return when it is plugged in again.
 
 - Swipes and shortcuts act on the focused display: the one showing the space with keyboard focus. ⌃⌥ ↑ / ↓ cycles only that display's spaces. ⌃⌥ 1–9 to a space on another display focuses that display.
-- ⌃⌥ ← / → past a ribbon's desktop panel crosses to the display on that side, entering its space at the facing edge. Three-finger swipes never leave the focused display.
+- ⌃⌥ ← / → at the end of a ribbon crosses to the display on that side, entering its space at the facing edge. Three-finger swipes never leave the focused display.
 - Move space to the display on the left / right (no default shortcut; set one in Settings > Controls) moves the current space to that display; focus goes with it.
 - A window shared into spaces shown on two displays is on the display under the pointer, unless it has keyboard focus; the other display shows a placeholder in its place. Click the placeholder to bring the window there.
 - The app bar appears on the focused display when you navigate, and on any display when you hover under its notch or top center.
@@ -100,7 +108,7 @@ After staging a change, run `./scripts/check-staged-build.sh` to compile the app
 
 Synthetic tests don't prove real focus or Accessibility behavior. Before trusting a change, run the [live acceptance checks](docs/ACCEPTANCE.md); for performance work see [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Contributor rules are in [AGENTS.md](AGENTS.md).
 
-Turn on **Diagnostic logging** in Setup to write `~/Library/Logs/Stagehand/stagehand.log` (JSON lines, last 24 hours, no app names, window titles, or typed input).
+Turn on **Diagnostic logging** in Setup to write `~/Library/Logs/Stagehand/stagehand.log` (JSON lines, no window titles or typed input). Stagehand keeps up to 30 days locally, with a 5 MiB active log and up to 60 numbered archives. Heavy usage can shorten that history. **Clear Log** removes all of them.
 
 Run `python3 -I scripts/analyze-log.py --usage` to see where swipes end, how often you go straight back, and which commands you repeat after nothing happens. The report runs locally. Use `--split` with a UTC timestamp to compare navigation before and after a change.
 

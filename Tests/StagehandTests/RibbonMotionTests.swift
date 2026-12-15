@@ -122,13 +122,12 @@ private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplaySh
     ) == .focusNext)
 }
 
-@MainActor @Test func aSwipePastTheRibbonsStartPanelCommitsOnlyWhenLinkedRibbonsCanStep() {
+@MainActor @Test func aSwipePastTheRibbonsEndCommitsOnlyWhenLinkedRibbonsCanStep() {
     let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
-    var state = WorkspaceState(spaces: [
+    let state = WorkspaceState(spaces: [
         SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a"),
         SpaceState(windowIDs: ["c", "d"], focusedWindowID: "d")
     ])
-    #expect(state.apply(.focusPrevious) && state.focusedEdge == .start)
     let base = Dictionary(uniqueKeysWithValues: WindowLayout.placements(for: state, availableFrame: viewport)
         .map { ($0.windowID, $0.frame) })
     func action(displacement: Double, linked: Bool) -> NavigationAction? {
@@ -541,16 +540,14 @@ func theAppBarShowsTheDestinationWhileTheSlideRuns() async {
     await harness.settle()
 }
 
-@MainActor @Test func aSwipePastTheLastWindowSlidesItOffAndCommitsToTheDesktopPanel() throws {
+@MainActor @Test func aSwipePastTheLastWindowResistsAndKeepsTheWindowOnScreen() throws {
     let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
     let state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b")])
     let base = Dictionary(uniqueKeysWithValues: WindowLayout.placements(for: state, availableFrame: viewport)
         .map { ($0.windowID, $0.frame) })
     let dragged = RibbonMotion.dragFrames(state: state, from: base, availableFrame: viewport, gap: 8,
                                           displacement: -0.25)
-    #expect(try #require(dragged["b"]).maxX <= viewport.minX)
+    #expect(try #require(dragged["b"]).intersects(viewport))
     #expect(RibbonMotion.horizontalCompletionAction(state: state, from: base, availableFrame: viewport, gap: 8,
-                                                    displacement: -0.25, velocity: 0) == .focusNext)
-    #expect(shouldSlideRibbon(from: state, to: { var next = state; next.apply(.focusNext); return next }(),
-                              source: .managed, hadPreview: false, reduceMotion: false))
+                                                    displacement: -0.25, velocity: -1.5) == nil)
 }

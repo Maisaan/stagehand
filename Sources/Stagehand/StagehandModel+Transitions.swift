@@ -3,17 +3,11 @@ import StagehandCore
 import StagehandPlatform
 
 extension WorkspaceState {
-    /// A missing window ID alone cannot distinguish the two desktop panels from an empty space.
     var diagnosticSurface: String {
-        switch focusedEdge {
-        case .start: return "startPanel"
-        case .end: return "endPanel"
-        case nil:
-            guard let index = currentSpace.focusedTileIndex else {
-                return currentSpace.tiles.isEmpty ? "emptySpace" : "unfocused"
-            }
-            return currentSpace.tiles[index].windowIDs.count > 1 ? "pane" : "window"
+        guard let index = currentSpace.focusedTileIndex else {
+            return currentSpace.tiles.isEmpty ? "emptySpace" : "unfocused"
         }
+        return currentSpace.tiles[index].windowIDs.count > 1 ? "pane" : "window"
     }
 }
 
@@ -529,8 +523,8 @@ extension StagehandModel {
         return .completed
     }
 
-    /// Gives the keyboard to the invisible holder on an empty space or a desktop panel.
-    private func takeKeyboardForDesktop(on availableFrame: CGRect, token: UInt64?,
+    /// Gives the keyboard to the invisible holder on an empty space.
+    private func takeKeyboardForEmptySpace(on availableFrame: CGRect, token: UInt64?,
                                         changeID: Int?) async -> LayoutOutcome {
         guard desktopScope.refresh() == .home else {
             nativeDesktopChanged()
@@ -550,8 +544,7 @@ extension StagehandModel {
                 "focusConfirmed": String(focus.isConfirmed),
                 "applicationActive": String(focus.applicationActive),
                 "windowKey": String(focus.windowKey),
-                "taskCancelled": String(Task.isCancelled),
-                "desktopPanel": state.focusedEdge.map { String(describing: $0) } ?? "none"
+                "taskCancelled": String(Task.isCancelled)
             ])
         }
         return .completed
@@ -771,12 +764,9 @@ extension StagehandModel {
                 }
             } else {
                 guard request == .navigation else { return .completed }
-                // A slide to a desktop panel takes the keyboard once the windows are out of the way.
-                if slideFrom == nil {
-                    let focus = await takeKeyboardForDesktop(on: availableFrame, token: token, changeID: changeID)
-                    guard focus == .completed else { return focus }
-                    destinationPID = ProcessInfo.processInfo.processIdentifier
-                }
+                let focus = await takeKeyboardForEmptySpace(on: availableFrame, token: token, changeID: changeID)
+                guard focus == .completed else { return focus }
+                destinationPID = ProcessInfo.processInfo.processIdentifier
             }
             break
         }
@@ -824,7 +814,7 @@ extension StagehandModel {
                 )
                 if completed {
                     slideFinished = true
-                    self.overlays.settleDesktopCards(state: self.state, windows: self.windows)
+                    self.overlays.settleDesktopCards(state: self.state)
                     return RibbonTranslationOutcome.readyForFocus
                 }
                 guard self.isRunning, !self.isSuspended, !Task.isCancelled else {
@@ -837,13 +827,6 @@ extension StagehandModel {
             }
             var focusOutcome = LayoutOutcome.completed
             let focus = {
-                if self.state.focusedEdge != nil {
-                    focusOutcome = await self.takeKeyboardForDesktop(on: availableFrame, token: token,
-                                                                     changeID: changeID)
-                    guard focusOutcome == .completed else { return false }
-                    destinationPID = ProcessInfo.processInfo.processIdentifier
-                    return true
-                }
                 guard let focusedID = self.state.focusedWindowID,
                       let record = self.windows.first(where: { $0.id == focusedID }) else {
                     focusOutcome = self.failLayout("focus_target_missing")
@@ -967,7 +950,7 @@ extension StagehandModel {
         overlays.setBorderColor(focusBorderColor)
         if request == .navigation { overlays.showNavigation(state: state, windows: windows) }
         else { overlays.updateNavigation(state: state, windows: windows) }
-        overlays.settleDesktopCards(state: state, windows: windows)
+        overlays.settleDesktopCards(state: state)
         return .completed
     }
 

@@ -89,6 +89,8 @@ final class NavigationOverlays {
     let hudModel = NavigationHUDModel()
     private let shortcutHints: ShortcutHintsRibbon
     private let desktopCards: DesktopCards
+    private var fileExplorer: FileExplorerPanel?
+    var fileExplorerHotCornerEnabled = false
     var onFocusWindow: ((String, Int?) -> Void)?
     var onSelectSpace: ((Int) -> Void)?
     var onShareWindow: ((String, Int) -> Void)?
@@ -103,7 +105,7 @@ final class NavigationOverlays {
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
     /// The pointer over one of these reveals the bar on that display.
-    private var hoverFrames: [(frame: CGRect, display: NavigationDisplay)] = []
+    private var hoverFrames: [(frame: CGRect, corner: FileExplorerCorner, display: NavigationDisplay)] = []
     private var contentFrame: CGRect?
     /// The display the bar was last presented on, and the workspace it last published.
     private var presentedDisplay: NavigationDisplay?
@@ -122,7 +124,6 @@ final class NavigationOverlays {
         self.pointerPressed = pointerPressed
         shortcutHints = ShortcutHintsRibbon(reduceMotion: reduceMotion)
         desktopCards = DesktopCards(reduceMotion: reduceMotion)
-        desktopCards.onFocusWindow = { [weak self] id, spaceIndex in self?.onFocusWindow?(id, spaceIndex) }
         desktopCards.spaceColor = { [weak self] index in self?.spaceBorderColor?(index) ?? BorderView.defaultColor }
         shortcutHints.screen = { [weak self] in self?.screen(of: self?.focusedNavigationDisplay) }
         hudModel.onFocusWindow = { [weak self] id in self?.onFocusWindow?(id, self?.presentedOtherSpaceIndex) }
@@ -237,6 +238,7 @@ final class NavigationOverlays {
     }
 
     func showNavigation(state: WorkspaceState, windows: [WindowRecord]) {
+        fileExplorer?.dismiss()
         presentedDisplay = focusedNavigationDisplay
         MainThreadActivity.during("navigation overlay show") {
             updateNavigation(state: state, windows: windows)
@@ -244,14 +246,14 @@ final class NavigationOverlays {
             if hudModel.warning != nil { hudModel.warning = nil }
             presentHUD(dismissAfter: Self.navigationHUDDwell)
         }
-        let wanted = desktopCardContents(state: state, windows: windows)
+        let wanted = desktopCardContents(state: state)
         desktopCards.fadeOut(keeping: Dictionary(wanted.map { ($0.display.number, $0.content) },
                                                  uniquingKeysWith: { first, _ in first }))
     }
 
-    func settleDesktopCards(state: WorkspaceState, windows: [WindowRecord]) {
+    func settleDesktopCards(state: WorkspaceState) {
         MainThreadActivity.during("desktopCard settle") {
-            desktopCards.settle(desktopCardContents(state: state, windows: windows))
+            desktopCards.settle(desktopCardContents(state: state))
         }
     }
 
@@ -259,13 +261,12 @@ final class NavigationOverlays {
         desktopCards.refreshSpaceColors()
     }
 
-    private func desktopCardContents(state: WorkspaceState, windows: [WindowRecord])
+    private func desktopCardContents(state: WorkspaceState)
         -> [(display: NavigationDisplay, content: DesktopCardContent)] {
-        let records = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return (navigationDisplays?() ?? []).compactMap { display in
             guard state.spaces.indices.contains(display.spaceIndex),
                   let content = DesktopCardContent(space: state.spaces[display.spaceIndex],
-                                                   spaceIndex: display.spaceIndex, records: records)
+                                                   spaceIndex: display.spaceIndex)
             else { return nil }
             return (display, content)
         }
@@ -273,6 +274,28 @@ final class NavigationOverlays {
 
     func setShortcutHints(_ bindings: [ShortcutBinding], swipeTip: String?) {
         shortcutHints.setContent(bindings, swipeTip: swipeTip)
+    }
+
+    func toggleFileExplorer() {
+        if fileExplorer?.isVisible == true {
+            fileExplorer?.dismiss()
+        } else if let screen = screen(of: focusedNavigationDisplay) {
+            showFiles(on: screen, atCorner: false)
+        }
+    }
+
+    private func showFiles(on screen: NSScreen, atCorner: Bool) {
+        let panel = fileExplorer ?? FileExplorerPanel()
+        fileExplorer = panel
+        panel.present(on: screen, atCorner: atCorner)
+    }
+
+    private func updateFileCorner(at point: CGPoint, modifiers: NSEvent.ModifierFlags) {
+        guard fileExplorerHotCornerEnabled,
+              let target = hoverFrames.first(where: { $0.corner.matches(point, modifiers: modifiers) }),
+              !pointerPressed(), fileExplorer?.isVisible != true, canRevealNavigation?() == true,
+              let screen = NSScreen.screen(displayNumber: target.display.number) else { return }
+        showFiles(on: screen, atCorner: true)
     }
 
     func toggleShortcutHints() {
@@ -331,12 +354,13 @@ final class NavigationOverlays {
         guard globalMouseMonitor == nil, localMouseMonitor == nil else { return }
         // No move follows a release until the pointer moves, so a press released over the
         // bar's padding would leave the padding catching the next click.
-        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseUp, .otherMouseUp]
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pointerMoved() }
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseUp,
+                                             .otherMouseUp, .flagsChanged]
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+            MainActor.assumeIsolated { self?.pointerMoved(event.type, modifiers: event.modifierFlags) }
         }
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
-            self?.pointerMoved()
+            self?.pointerMoved(event.type, modifiers: event.modifierFlags)
             return event
         }
         updateHoverFrames()
@@ -344,7 +368,10 @@ final class NavigationOverlays {
 
     private func updateHoverFrames() {
         hoverFrames = (navigationDisplays?() ?? []).compactMap { display in
-            NSScreen.screen(displayNumber: display.number).map { (hoverFrame(on: $0), display) }
+            NSScreen.screen(displayNumber: display.number).map { screen in
+                let corner = FileExplorerCorner(screenFrame: screen.frame)
+                return (hoverFrame(on: screen), corner, display)
+            }
         }
     }
 
@@ -368,9 +395,16 @@ final class NavigationOverlays {
         contentFrame?.contains(point) != true || hudModel.warning != nil || pointerCarriesDrop?() == true
     }
 
-    func pointerMoved() {
+    func pointerMoved(_ event: NSEvent.EventType = .mouseMoved, modifiers: NSEvent.ModifierFlags = []) {
+        // Pressing the keys while already in the corner also opens the explorer.
+        if event == .flagsChanged {
+            if fileExplorerHotCornerEnabled { updateFileCorner(at: pointerLocation(), modifiers: modifiers) }
+            return
+        }
         onPointerMoved?()
         let point = pointerLocation()
+        // A mouse-up after dropping a file in the corner must not open the explorer.
+        if event == .mouseMoved { updateFileCorner(at: point, modifiers: modifiers) }
         // A press keeps the panel as it was, so a press on the bar keeps its release,
         // and a drag that started elsewhere is not taken over.
         if let hud, hud.ignoresMouseEvents != hudIgnoresPointer(at: point), !pointerPressed() {
@@ -508,6 +542,7 @@ final class NavigationOverlays {
         // Desktop binds the panels there without making them visible on every Desktop.
         borderPanels = []
         hud = nil
+        fileExplorer = nil
         desktopCards.release()
     }
 
@@ -515,6 +550,7 @@ final class NavigationOverlays {
     /// the Desktop they were created on. A new HUD panel lays out and draws its content
     /// synchronously on first presentation, a 60-260 ms main-thread stall after unlock.
     func suspend() {
+        fileExplorer?.dismiss()
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
         if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
         globalMouseMonitor = nil

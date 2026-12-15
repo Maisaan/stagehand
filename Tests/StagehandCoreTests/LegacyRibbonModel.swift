@@ -343,7 +343,7 @@ public struct LegacyWorkspace: Codable, Equatable, Sendable {
         case .togglePause:
             isPaused.toggle()
             return true
-        case .showSettings, .toggleShortcutHints:
+        case .showSettings, .toggleShortcutHints, .toggleFileExplorer:
             return false
         // Tiles came after this model, which has one window per column; the
         // differential tests never send these.

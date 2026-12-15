@@ -86,13 +86,8 @@ struct ChangeTraceTests {
 
         harness.model.navigate(.focusPrevious)
         await harness.settle()
-        harness.model.navigate(.focusPrevious)
-        await harness.settle()
 
-        #expect(harness.model.state.focusedEdge == .start)
-        let plan = harness.events("navigation_motion_planned").map(details).last
-        #expect(plan?["previousSurface"] == "window")
-        #expect(plan?["destinationSurface"] == "startPanel")
+        #expect(harness.model.state.focusedWindowID == "a")
         #expect(ended(harness, outcome: "noEffect").map { $0["operation"] } == ["action.focusPrevious"])
         #expect(ended(harness, outcome: "noEffect").first?["reason"] == "state_unchanged")
         expectOneTerminalPerQueuedChange(harness)

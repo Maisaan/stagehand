@@ -84,21 +84,22 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
     }
 }
 
-@Test func defaultShortcutsNeverShareAChordAndTileBindingsComeLast() {
+@Test func defaultShortcutsNeverShareAChordAndNewBindingsComeLast() {
     let defaults = ShortcutBinding.defaults
     let enabled = defaults.filter(\.isEnabled)
     #expect(Set(enabled.map(\.chordIgnoringCapsLock)).count == enabled.count)
     #expect(defaults.filter { !$0.isEnabled }.map(\.id)
-        == ["previousWidthPreset", "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay"])
+        == ["previousWidthPreset", "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay", "toggleFileExplorer"])
     #expect(Set(defaults.map(\.id)).count == defaults.count)
     // Load turns off the later of two equal chords, so bindings added later must
     // come last for a user's recorded chord to win over a new default. The four
     // stack bindings were replaced in place.
-    #expect(defaults.suffix(15).map(\.id) == [
+    #expect(defaults.suffix(16).map(\.id) == [
         "moveWindowLeftInTile", "moveWindowRightInTile", "focusPaneAbove", "focusPaneBelow",
         "moveWindowUpInTile", "moveWindowDownInTile",
         "layoutSingle", "layoutSideBySide", "layoutStacked", "layoutGrid", "layoutWideOverTwo",
         "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay", "shareWindowUpSpace", "shareWindowDownSpace",
+        "toggleFileExplorer",
     ])
     #expect(defaults.filter { $0.group == .displayMoving }.map(\.action)
         == [.moveSpaceToDisplay(direction: -1), .moveSpaceToDisplay(direction: 1)])

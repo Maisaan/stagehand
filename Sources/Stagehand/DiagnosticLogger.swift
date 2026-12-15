@@ -2,7 +2,7 @@ import Foundation
 
 /// One JSON object per line in ~/Library/Logs/Stagehand/stagehand.log.
 ///
-/// Capture event order and timing on the main actor. One writer owns both files,
+/// Capture event order and timing on the main actor. One writer owns all files,
 /// including rotation and retention, so a prune cannot race a clear or append.
 @MainActor
 final class DiagnosticLogger {
@@ -12,7 +12,7 @@ final class DiagnosticLogger {
     private let file: DiagnosticLogFile
     var writeFailures: Int { queue.sync { file.writeFailures } }
     var writeAttempts: Int { queue.sync { file.writeAttempts } }
-    var rotatedLogURL: URL { file.rotatedLogURL }
+    var rotatedLogURL: URL { file.archives[0] }
 
     static var defaultLogURL: URL {
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
@@ -43,13 +43,16 @@ final class DiagnosticLogger {
          uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          session: String = DiagnosticLogger.launchSession,
          pruneInterval: Duration = DiagnosticLogger.defaultPruneInterval,
-         rotationSize: Int = DiagnosticLogger.defaultRotationSize) {
+         rotationSize: Int = DiagnosticLogger.defaultRotationSize,
+         archiveCount: Int? = nil) {
         self.logURL = logURL
         isEnabled = enabled
         self.now = now
         self.uptime = uptime
         self.session = session
-        file = DiagnosticLogFile(logURL: logURL, rotationSize: max(1, rotationSize))
+        // A custom --diagnostic-log path only reserves its original .1 sibling.
+        let count = archiveCount ?? (logURL == Self.defaultLogURL ? 60 : 1)
+        file = DiagnosticLogFile(logURL: logURL, rotationSize: max(1, rotationSize), archiveCount: max(1, count))
         let date = now()
         queue.async { [file] in file.prune(at: date) }
         pruneTimer = Task { [weak self] in
@@ -148,14 +151,13 @@ final class DiagnosticLogger {
 
 /// Mutable state is confined to the logger's serial queue.
 private final class DiagnosticLogFile: @unchecked Sendable {
-    private static let retentionDuration: TimeInterval = 24 * 60 * 60
+    private static let retentionDuration: TimeInterval = 30 * 24 * 60 * 60
     private static let maximumWriteBackoff: TimeInterval = 60
     private let logURL: URL
-    var rotatedLogURL: URL {
-        let name = logURL.deletingPathExtension().lastPathComponent
-        let extensionSuffix = logURL.pathExtension.isEmpty ? "" : ".\(logURL.pathExtension)"
-        return logURL.deletingLastPathComponent().appendingPathComponent("\(name).1\(extensionSuffix)")
-    }
+    /// Newest first. At 5 MiB each this allows about 10 MiB per day for a month.
+    let archives: [URL]
+    /// Archives never receive appends. Only rescan one when its oldest entry expires.
+    private var oldestEntry: [URL: Date] = [:]
     /// Consecutive failed writes. Each one doubles the pause before the next attempt.
     private(set) var writeFailures = 0
     private(set) var writeAttempts = 0
@@ -166,9 +168,13 @@ private final class DiagnosticLogFile: @unchecked Sendable {
     private var fileSize = 0
     private var writeSuspendedUntil: Date?
 
-    init(logURL: URL, rotationSize: Int) {
+    init(logURL: URL, rotationSize: Int, archiveCount: Int) {
         self.logURL = logURL
         self.rotationSize = rotationSize
+        let directory = logURL.deletingLastPathComponent()
+        let name = logURL.deletingPathExtension().lastPathComponent
+        let suffix = logURL.pathExtension.isEmpty ? "" : ".\(logURL.pathExtension)"
+        archives = (1...archiveCount).map { directory.appendingPathComponent("\(name).\($0)\(suffix)") }
         encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .custom { date, encoder in
@@ -202,27 +208,33 @@ private final class DiagnosticLogFile: @unchecked Sendable {
     func clear() {
         closeHandle()
         fileSize = 0
-        for url in [logURL, rotatedLogURL] where FileManager.default.fileExists(atPath: url.path) {
-            do {
-                try FileManager.default.removeItem(at: url)
-            } catch {
-                NSLog("Stagehand diagnostic log clear failed: %@", error.localizedDescription)
+        oldestEntry.removeAll()
+        for url in [logURL] + archives {
+            if unlink(url.path) != 0 && errno != ENOENT {
+                NSLog("Stagehand diagnostic log clear failed: %@", Self.posixError().localizedDescription)
             }
         }
     }
 
     func prune(at date: Date) {
         let cutoff = date.addingTimeInterval(-Self.retentionDuration)
-        if let modified = Self.modificationDate(of: rotatedLogURL), modified < cutoff {
-            try? FileManager.default.removeItem(at: rotatedLogURL)
-        }
-        guard let retained = Self.retainedEntries(at: logURL, cutoff: cutoff) else { return }
-        closeHandle()
-        do {
-            try Self.replaceLog(at: logURL, with: retained)
-            fileSize = retained.count
-        } catch {
-            NSLog("Stagehand diagnostic log retention failed: \(error.localizedDescription)")
+        for url in [logURL] + archives {
+            if let oldest = oldestEntry[url], oldest > cutoff { continue }
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                  let data = try? Data(contentsOf: url) else { continue }
+            let (retained, oldest) = Self.retainedEntries(in: data, cutoff: cutoff)
+            do {
+                if url != logURL && retained.isEmpty {
+                    if unlink(url.path) != 0 { throw Self.posixError() }
+                } else if retained != data {
+                    if url == logURL { closeHandle() }
+                    try Self.replaceLog(at: url, with: retained)
+                    if url == logURL { fileSize = retained.count }
+                }
+                if url != logURL { oldestEntry[url] = oldest }
+            } catch {
+                NSLog("Stagehand diagnostic log retention failed: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -253,34 +265,35 @@ private final class DiagnosticLogFile: @unchecked Sendable {
     private func rotate() {
         closeHandle()
         do {
-            if FileManager.default.fileExists(atPath: rotatedLogURL.path) {
-                try FileManager.default.removeItem(at: rotatedLogURL)
+            // Shift oldest first. rename atomically replaces the oldest archive at the limit.
+            for (source, destination) in zip([logURL] + archives, archives).reversed() {
+                if rename(source.path, destination.path) != 0 {
+                    if errno == ENOENT && source != logURL { continue }
+                    throw Self.posixError()
+                }
+                oldestEntry[destination] = oldestEntry.removeValue(forKey: source)
             }
-            try FileManager.default.moveItem(at: logURL, to: rotatedLogURL)
             fileSize = 0
         } catch {
             NSLog("Stagehand diagnostic log rotation failed: %@", error.localizedDescription)
         }
     }
 
-    /// Return nil when no rewrite is needed. A previous crash may have left a partial line.
-    private static func retainedEntries(at url: URL, cutoff: Date) -> Data? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+    /// A previous crash may have left a partial line. Wall time can step backwards.
+    private static func retainedEntries(in data: Data, cutoff: Date) -> (Data, Date?) {
         let decoder = JSONDecoder()
+        var oldest: Date?
         var retained = Data()
         retained.reserveCapacity(data.count)
         for line in data.split(separator: 0x0A) {
             guard let entry = try? decoder.decode(TimestampedEntry.self, from: line),
                   let timestamp = try? Date(entry.timestamp, strategy: .iso8601),
                   timestamp > cutoff else { continue }
+            oldest = min(oldest ?? timestamp, timestamp)
             retained.append(contentsOf: line)
             retained.append(0x0A)
         }
-        return retained == data ? nil : retained
-    }
-
-    nonisolated private static func modificationDate(of url: URL) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        return (retained, oldest)
     }
 
     /// Writes to a private temporary file in the same directory, then renames it

@@ -45,7 +45,6 @@ public enum WindowLayout {
     /// window's minimum and observed size. A window smaller than its pane is
     /// centered in it; a larger one starts at the pane's origin.
     /// A lone tile narrower than the available width is centered horizontally.
-    /// A focused desktop panel scrolls every tile just off screen on the other side.
     public static func placements(
         for space: SpaceState,
         availableFrame: CGRect,
@@ -111,14 +110,9 @@ public enum WindowLayout {
             cursor += max(1, tileWidth + gap)
         }
         let offset: CGFloat
-        switch space.focusedEdge {
-        case .start:
-            offset = -(availableFrame.width + max(gap, 1))
-        case .end:
-            offset = totalWidth + max(gap, 1)
-        case nil where space.tiles.count == 1:
+        if space.tiles.count == 1 {
             offset = min(0, (totalWidth - availableFrame.width) / 2)
-        case nil:
+        } else {
             let desiredOffset = gap < 0 ? focusedStart - (availableFrame.width - focusedWidth) / 2 : focusedStart
             offset = min(max(0, desiredOffset), max(0, totalWidth - availableFrame.width))
         }
