@@ -19,28 +19,22 @@ enum FrameWriteResult: Equatable {
         // Navigation usually changes only position. Avoid native resize animations
         // from the parking side, using layout's one-point size tolerance.
         if let current = MainThreadActivity.during("frame read before write", { readFrame() }),
-           sameSize(current.size, frame.size) {
-            if samePosition(current.origin, frame.origin) { return .matched }
+           FrameTolerance.withinOnePoint(current.size, frame.size) {
+            if FrameTolerance.withinOnePoint(current.origin, frame.origin) { return .matched }
             _ = setPosition(frame.origin)
             guard let actual = readBack() else { return .failed }
-            return samePosition(actual.origin, frame.origin) && sameSize(actual.size, frame.size) ? .matched : .failed
+            let matched = FrameTolerance.withinOnePoint(actual.origin, frame.origin)
+                && FrameTolerance.withinOnePoint(actual.size, frame.size)
+            return matched ? .matched : .failed
         }
         // Parked windows must leave the side before resizing. Other frame writes
         // retain size, position, size for display-dependent minimum sizes.
         if resizeFirst { _ = setSize(frame.size) }
         _ = setPosition(frame.origin)
-        guard let moved = readBack(), samePosition(moved.origin, frame.origin) else { return .failed }
+        guard let moved = readBack(), FrameTolerance.withinOnePoint(moved.origin, frame.origin) else { return .failed }
         let sizeAccepted = setSize(frame.size)
-        guard let actual = readBack(), samePosition(actual.origin, frame.origin) else { return .failed }
-        if sameSize(actual.size, frame.size) { return .matched }
+        guard let actual = readBack(), FrameTolerance.withinOnePoint(actual.origin, frame.origin) else { return .failed }
+        if FrameTolerance.withinOnePoint(actual.size, frame.size) { return .matched }
         return sizeAccepted ? .sizeChosenByApp : .failed
-    }
-
-    private static func sameSize(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
-        abs(lhs.width - rhs.width) <= 1 && abs(lhs.height - rhs.height) <= 1
-    }
-
-    static func samePosition(_ lhs: CGPoint, _ rhs: CGPoint) -> Bool {
-        abs(lhs.x - rhs.x) <= 1 && abs(lhs.y - rhs.y) <= 1
     }
 }

@@ -64,7 +64,7 @@ struct AccessibilityClient: Sendable {
         guard let firstPosition = readPosition(element),
               let size = readSize(element),
               let secondPosition = readPosition(element) else { return nil }
-        if FrameWriteResult.samePosition(firstPosition, secondPosition) {
+        if FrameTolerance.withinOnePoint(firstPosition, secondPosition) {
             return CGRect(origin: secondPosition, size: size)
         }
         // Position and size are separate AX attributes. If motion crossed the

@@ -15,10 +15,7 @@ struct SheetReader: Sendable {
             guard window.pid == pid,
                   window.windowNumber != kCGNullWindowID,
                   ownerNumber.map({ window.windowNumber != $0 }) ?? true,
-                  abs(window.frame.minX - frame.minX) <= 1,
-                  abs(window.frame.minY - frame.minY) <= 1,
-                  abs(window.frame.width - frame.width) <= 1,
-                  abs(window.frame.height - frame.height) <= 1 else {
+                  FrameTolerance.withinOnePoint(window.frame, frame) else {
                 return nil
             }
             return window.windowNumber

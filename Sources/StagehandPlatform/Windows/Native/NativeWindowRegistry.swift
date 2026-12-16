@@ -145,8 +145,7 @@ final class NativeWindowRegistry: NSObject {
         window.setFrame(accessibilityFrame(accepted), display: true, animate: false)
         guard restore(windowID: windowID) else { return false }
         let actual = accessibilityFrame(window.frame)
-        return abs(actual.minX - frame.minX) <= 1 && abs(actual.minY - frame.minY) <= 1 &&
-            abs(actual.width - frame.width) <= 1 && abs(actual.height - frame.height) <= 1
+        return FrameTolerance.withinOnePoint(actual, frame)
     }
 
     @discardableResult
@@ -159,7 +158,7 @@ final class NativeWindowRegistry: NSObject {
         frame.origin = position
         window.setFrameOrigin(accessibilityFrame(frame).origin)
         let actual = accessibilityFrame(window.frame).origin
-        return abs(actual.x - position.x) <= 1 && abs(actual.y - position.y) <= 1
+        return FrameTolerance.withinOnePoint(actual, position)
     }
 
     @discardableResult

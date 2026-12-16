@@ -7,10 +7,7 @@ func uniqueWindowID(
 ) -> String? {
     let matches = candidates.compactMap { candidate -> String? in
         guard let candidateFrame = candidate.frame,
-              abs(candidateFrame.minX - frame.minX) < 1,
-              abs(candidateFrame.minY - frame.minY) < 1,
-              abs(candidateFrame.width - frame.width) < 1,
-              abs(candidateFrame.height - frame.height) < 1 else { return nil }
+              FrameTolerance.sameBounds(candidateFrame, frame) else { return nil }
         return candidate.id
     }
     return matches.count == 1 ? matches[0] : nil

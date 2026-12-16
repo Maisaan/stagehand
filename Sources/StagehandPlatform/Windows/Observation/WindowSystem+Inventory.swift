@@ -46,7 +46,7 @@ extension WindowSystem {
                 let appeared = self.awaitedWindows.contains { awaited in
                     visible.contains { window in
                         window.pid == awaited.pid &&
-                        (awaited.windowNumber.map { $0 == window.windowNumber } ?? self.sameBounds(window.frame, awaited.frame))
+                        (awaited.windowNumber.map { $0 == window.windowNumber } ?? FrameTolerance.sameBounds(window.frame, awaited.frame))
                     }
                 }
                 if appeared {

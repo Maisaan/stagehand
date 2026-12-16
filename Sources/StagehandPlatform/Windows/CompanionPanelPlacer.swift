@@ -42,7 +42,7 @@ struct CompanionPanelPlacer: Sendable {
                 let origin = Self.companionPanelOrigin(size: frame.size, over: anchor, within: bounds)
                 var point = origin
                 var status = AXError.success
-                if !FrameWriteResult.samePosition(origin, frame.origin), let position = AXValueCreate(.cgPoint, &point) {
+                if !FrameTolerance.withinOnePoint(origin, frame.origin), let position = AXValueCreate(.cgPoint, &point) {
                     accessibility.enhancedUserInterface.prepareForFrameWrite(pid: pid)
                     status = accessibility.responsiveness.call(pid: pid, .write) {
                         AXUIElementSetAttributeValue(panel, kAXPositionAttribute as CFString, position)
@@ -78,8 +78,7 @@ struct CompanionPanelPlacer: Sendable {
         for window in info where (window[kCGWindowOwnerPID as String] as? Int32) == pid {
             guard let boundsInfo = window[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsInfo),
-                  abs(bounds.minX - frame.minX) <= 1, abs(bounds.minY - frame.minY) <= 1,
-                  abs(bounds.width - frame.width) <= 1, abs(bounds.height - frame.height) <= 1 else { continue }
+                  FrameTolerance.withinOnePoint(bounds, frame) else { continue }
             return window[kCGWindowLayer as String] as? Int
         }
         return nil

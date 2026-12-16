@@ -139,7 +139,7 @@ extension WindowSystem {
             windows.filter {
                 $0.value.record.pid == appPID &&
                 (candidate.windowNumber == nil || $0.value.windowNumber == nil) &&
-                sameBounds($0.value.record.frame, frame)
+                FrameTolerance.sameBounds($0.value.record.frame, frame)
             }.map(\.key)
         } ?? []
         return identityMatch ?? (geometryMatches.count == 1 ? geometryMatches[0] : nil)
@@ -227,10 +227,10 @@ extension WindowSystem {
             guard visible.pid == appPID,
                   !visible.isModalPanel || standaloneDialog else { return false }
             return candidate.windowNumber.map { $0 == visible.windowNumber }
-                ?? sameBounds(visible.frame, currentFrame)
+                ?? FrameTolerance.sameBounds(visible.frame, currentFrame)
         }
         let geometryMatches = scanned.candidates.filter({
-            $0.metadata.frame.map { sameBounds($0, currentFrame) } == true
+            $0.metadata.frame.map { FrameTolerance.sameBounds($0, currentFrame) } == true
         }).count
         guard visibleMatch, candidate.windowNumber != nil || geometryMatches == 1 else {
             if !visibleMatch, let created = windowCreatedAt[appPID],

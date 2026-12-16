@@ -127,12 +127,12 @@ extension WindowSystem {
         ownerBefore: CGPoint, ownerAfter: CGPoint,
         childBefore: CGPoint, childAfter: CGPoint?
     ) -> CGPoint? {
-        guard let childAfter, !FrameWriteResult.samePosition(ownerBefore, ownerAfter) else { return nil }
+        guard let childAfter, !FrameTolerance.withinOnePoint(ownerBefore, ownerAfter) else { return nil }
         let destination = CGPoint(
             x: childBefore.x + ownerAfter.x - ownerBefore.x,
             y: childBefore.y + ownerAfter.y - ownerBefore.y
         )
-        return FrameWriteResult.samePosition(childAfter, destination) ? nil : destination
+        return FrameTolerance.withinOnePoint(childAfter, destination) ? nil : destination
     }
 
     public func centerCompanionPanel(pid: pid_t, over anchor: CGRect, within bounds: CGRect) {

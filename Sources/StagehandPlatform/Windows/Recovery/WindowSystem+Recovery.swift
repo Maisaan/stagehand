@@ -337,7 +337,7 @@ extension WindowSystem {
 
     private func isAtOrReturnedTo(_ frame: CGRect, _ element: AXUIElement, windowID: String) -> Bool {
         guard let current = accessibility.readFrame(element) else { return false }
-        return sameBounds(current, frame) || returnToRecordedFrame(element, windowID: windowID, frame: frame)
+        return FrameTolerance.sameBounds(current, frame) || returnToRecordedFrame(element, windowID: windowID, frame: frame)
     }
 
     /// An app may clamp an AX resize at the screen edge, so a frame it placed past the edge cannot be written back.
