@@ -464,6 +464,7 @@ struct SettingsView: View {
                                 spaceIndex: selectedSpaceIndex,
                                 color: model.focusBorderColor(forSpace: selectedSpaceIndex)
                             )
+                            .id(selectedSpaceIndex)
                         }
                     }
 
