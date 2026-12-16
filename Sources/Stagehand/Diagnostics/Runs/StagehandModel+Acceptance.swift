@@ -71,58 +71,12 @@ extension StagehandModel {
         let originalFrames = Dictionary(windows.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
         let titles = Dictionary(windows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
 
-        // Rapid switches in both directions, reversing during transitions. Typing right
-        // after a switch belongs to that switch's destination once focus is verified.
-        var predicted = state
         var typed: [TypedProbe] = []
         var lines0: [String] = []
-        for index in 0..<switches {
-            navigate(Self.nextRapidSwitch(index, predicted: &predicted))
-            if index % 4 == 1, let destination = predicted.focusedWindowID {
-                let text = Self.probeText(index)
-                await type(text)
-                typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: true))
-            }
-            if index % 6 == 5 {
-                await waitUntilIdle()
-                if let destination = state.focusedWindowID {
-                    let text = Self.probeText(index + 1_000)
-                    await type(text)
-                    typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: false))
-                }
-            }
-            try? await Task.sleep(for: .milliseconds(index % 3 == 0 ? 0 : 40))
-        }
-        await waitUntilIdle()
+        await acceptanceRapidSwitches(switches, typed: &typed)
 
-        // Space switching: one window in space 2, the other two in space 1. Space
-        // changes park the whole outgoing space instead of sliding the ribbon.
-        navigate(.moveToSpace(index: 1, follow: false))
-        await waitUntilIdle()
-        let spaceSwitches = 12
-        var spacesReady = state.spaces[1].windowIDs.count == 1 && state.currentSpace.windowIDs.count == 2
-        if !spacesReady { lines0.append("FAIL: could not put one window in space 2") }
-        for index in 0..<(spacesReady ? spaceSwitches : 0) {
-            let action: NavigationAction = index % 2 == 0 ? .nextSpace : .previousSpace
-            predicted = state
-            guard predicted.apply(action) else { spacesReady = false; break }
-            navigate(action)
-            if index % 3 == 1, let destination = predicted.focusedWindowID {
-                let text = Self.probeText(index + 2_000)
-                await type(text)
-                typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: true))
-            } else if index % 3 == 2 {
-                await waitUntilIdle()
-                if let destination = state.focusedWindowID {
-                    let text = Self.probeText(index + 3_000)
-                    await type(text)
-                    typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: false))
-                }
-            } else {
-                await waitUntilIdle()
-            }
-        }
-        await waitUntilIdle()
+        let spaceSwitches = Self.acceptanceSpaceSwitches
+        let spacesReady = await acceptanceSpaceSwitching(typed: &typed, lines: &lines0)
 
         // Tiles, after the checks above so they run as before: all three windows into
         // one tile with a layout shortcut, typing during and after pane switches and
@@ -146,26 +100,11 @@ extension StagehandModel {
             failures += systemReport.failures
         }
         lines.append("Final focus matches the ribbon: \(finalFocusMatches)")
-        for probe in typed {
-            let landed = titles.compactMap { id, title -> String? in
-                let text = (try? String(contentsOf: reports.appendingPathComponent("\(title).txt"), encoding: .utf8)) ?? ""
-                return text.contains(probe.text) ? id : nil
-            }
-            let ok = landed == [probe.expectedWindowID]
-            if !ok { failures += 1 }
-            let moment = probe.moment ?? "\(probe.duringTransition ? "during" : "after ") switch"
-            lines.append("Typing \(moment) -> \(titles[probe.expectedWindowID] ?? "?"): "
-                + (ok ? "ok" : "FAIL, landed in \(landed.map { titles[$0] ?? $0 })"))
-        }
+        lines += Self.typingLines(typed, titles: titles, reports: reports, failures: &failures)
 
         pause()
         try? await Task.sleep(for: .milliseconds(200))
-        for (id, original) in originalFrames.sorted(by: { $0.key < $1.key }) {
-            let actual = system.observedFrame(windowID: id)
-            let restored = actual.map { framesMatch(observed: $0, target: original) } ?? false
-            if !restored { failures += 1 }
-            lines.append("Frame restored for \(titles[id] ?? id): \(restored ? "ok" : "FAIL")")
-        }
+        lines += restoredFrameLines(originalFrames, titles: titles, system: system, failures: &failures)
         lines.append(contentsOf: acceptanceLogSummary(since: startedAt, failures: &failures))
         let hangReport = hangStage ? await acceptanceHangStage(system: system, probeURL: probeURL, reports: reports) : nil
         if let hangReport {
@@ -180,6 +119,92 @@ extension StagehandModel {
             + (systemReport.map { ", system stage: \($0.summary)" } ?? "")
             + (hangReport.map { ", hang stage: \($0.summary)" } ?? ""), at: 0)
         return lines.joined(separator: "\n")
+    }
+
+    private func acceptanceRapidSwitches(_ switches: Int, typed: inout [TypedProbe]) async {
+        // Rapid switches in both directions, reversing during transitions. Typing right
+        // after a switch belongs to that switch's destination once focus is verified.
+        var predicted = state
+        for index in 0..<switches {
+            navigate(Self.nextRapidSwitch(index, predicted: &predicted))
+            if index % 4 == 1, let destination = predicted.focusedWindowID {
+                let text = Self.probeText(index)
+                await type(text)
+                typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: true))
+            }
+            if index % 6 == 5 {
+                await waitUntilIdle()
+                if let destination = state.focusedWindowID {
+                    let text = Self.probeText(index + 1_000)
+                    await type(text)
+                    typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: false))
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(index % 3 == 0 ? 0 : 40))
+        }
+        await waitUntilIdle()
+    }
+
+    static let acceptanceSpaceSwitches = 12
+
+    private func acceptanceSpaceSwitching(typed: inout [TypedProbe], lines: inout [String]) async -> Bool {
+        // Space switching: one window in space 2, the other two in space 1. Space
+        // changes park the whole outgoing space instead of sliding the ribbon.
+        navigate(.moveToSpace(index: 1, follow: false))
+        await waitUntilIdle()
+        var spacesReady = state.spaces[1].windowIDs.count == 1 && state.currentSpace.windowIDs.count == 2
+        if !spacesReady { lines.append("FAIL: could not put one window in space 2") }
+        for index in 0..<(spacesReady ? Self.acceptanceSpaceSwitches : 0) {
+            let action: NavigationAction = index % 2 == 0 ? .nextSpace : .previousSpace
+            var predicted = state
+            guard predicted.apply(action) else { spacesReady = false; break }
+            navigate(action)
+            if index % 3 == 1, let destination = predicted.focusedWindowID {
+                let text = Self.probeText(index + 2_000)
+                await type(text)
+                typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: true))
+            } else if index % 3 == 2 {
+                await waitUntilIdle()
+                if let destination = state.focusedWindowID {
+                    let text = Self.probeText(index + 3_000)
+                    await type(text)
+                    typed.append(TypedProbe(text: text, expectedWindowID: destination, duringTransition: false))
+                }
+            } else {
+                await waitUntilIdle()
+            }
+        }
+        await waitUntilIdle()
+        return spacesReady
+    }
+
+    private static func typingLines(_ typed: [TypedProbe], titles: [String: String], reports: URL,
+                                    failures: inout Int) -> [String] {
+        var lines: [String] = []
+        for probe in typed {
+            let landed = titles.compactMap { id, title -> String? in
+                let text = (try? String(contentsOf: reports.appendingPathComponent("\(title).txt"), encoding: .utf8)) ?? ""
+                return text.contains(probe.text) ? id : nil
+            }
+            let ok = landed == [probe.expectedWindowID]
+            if !ok { failures += 1 }
+            let moment = probe.moment ?? "\(probe.duringTransition ? "during" : "after ") switch"
+            lines.append("Typing \(moment) -> \(titles[probe.expectedWindowID] ?? "?"): "
+                + (ok ? "ok" : "FAIL, landed in \(landed.map { titles[$0] ?? $0 })"))
+        }
+        return lines
+    }
+
+    private func restoredFrameLines(_ originalFrames: [String: CGRect], titles: [String: String],
+                                    system: WindowSystem, failures: inout Int) -> [String] {
+        var lines: [String] = []
+        for (id, original) in originalFrames.sorted(by: { $0.key < $1.key }) {
+            let actual = system.observedFrame(windowID: id)
+            let restored = actual.map { framesMatch(observed: $0, target: original) } ?? false
+            if !restored { failures += 1 }
+            lines.append("Frame restored for \(titles[id] ?? id): \(restored ? "ok" : "FAIL")")
+        }
+        return lines
     }
 
     static func ownerInputLine(_ reading: OwnerInputReading) -> String {
