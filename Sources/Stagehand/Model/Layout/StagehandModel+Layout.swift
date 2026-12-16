@@ -141,5 +141,4 @@ extension StagehandModel {
         if let presentationFrames { frames.merge(presentationFrames) { _, moving in moving } }
         return frames
     }
-
 }

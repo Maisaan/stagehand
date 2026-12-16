@@ -342,5 +342,4 @@ extension StagehandModel {
     func benchmarkWaitUntilIdle() async -> Bool {
         await waitUntilIdle(timeout: .seconds(8), polling: .milliseconds(2))
     }
-
 }

@@ -211,5 +211,4 @@ extension StagehandModel {
             self.enqueue(.observedFocus(windowID))
         }
     }
-
 }

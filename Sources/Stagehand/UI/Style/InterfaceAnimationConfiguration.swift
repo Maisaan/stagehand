@@ -1,4 +1,3 @@
-
 struct InterfaceAnimationConfiguration: Equatable {
     static let `default` = Self(
         hudEnterDuration: 0.14,
