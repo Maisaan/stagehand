@@ -625,10 +625,7 @@ struct ModelScenarioTests {
 
         harness.model.navigate(.focusNext)
         // Stop at the pause; the automatic resume retries 100 ms later.
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while harness.events("automatic_pause").isEmpty, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { !harness.events("automatic_pause").isEmpty }
 
         let pause = harness.events("automatic_pause").first?["details"] as? [String: String]
         #expect(pause?["reason"] == "focus_confirmation_failed")
@@ -692,10 +689,7 @@ struct ModelScenarioTests {
         harness.windows.staleScansRemaining = 1
         harness.windows.onChange?()
         await harness.settle()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !harness.model.state.currentSpace.windowIDs.contains("new"), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { harness.model.state.currentSpace.windowIDs.contains("new") }
 
         #expect(harness.windows.offMainScans - scansBefore >= 2)
         #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
@@ -751,10 +745,7 @@ struct ModelScenarioTests {
         harness.windows.addWindow("new", pid: 300, frame: CGRect(x: 80, y: 60, width: 700, height: 500))
         harness.windows.staleScansRemaining = harness.model.refreshStaleScanFallback
         harness.windows.onChange?()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while !harness.model.state.currentSpace.windowIDs.contains("new"), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { harness.model.state.currentSpace.windowIDs.contains("new") }
         await harness.settle()
 
         #expect(harness.model.state.currentSpace.windowIDs.contains("new"))
@@ -775,10 +766,7 @@ struct ModelScenarioTests {
         // A gesture in progress blocks every refresh attempt.
         harness.model.gestureBase = [:]
         harness.windows.onChange?()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while harness.events("refresh_starved").isEmpty, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { !harness.events("refresh_starved").isEmpty }
         try? await Task.sleep(for: .milliseconds(250))
 
         let starved = harness.events("refresh_starved")
@@ -1066,10 +1054,7 @@ struct ModelScenarioTests {
         harness.windows.focusDelayMilliseconds = 400
 
         harness.model.navigate(.focusNext)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !harness.model.changes.isProcessing, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { harness.model.changes.isProcessing }
         try? await Task.sleep(for: .milliseconds(50))
         harness.model.systemWillSleep()
 
@@ -1162,10 +1147,7 @@ struct ModelScenarioTests {
         #expect(harness.model.isRunning)
 
         harness.windows.isAccessibilityTrusted = false
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while harness.model.isRunning, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { !harness.model.isRunning }
 
         #expect(!harness.model.isRunning)
         #expect(!harness.model.accessibilityGranted)
@@ -1182,9 +1164,7 @@ struct ModelScenarioTests {
         #expect((harness.events("start_failed").last?["details"] as? [String: String])?["reason"] == "accessibility_permission_missing")
 
         harness.windows.isAccessibilityTrusted = true
-        while !harness.model.accessibilityGranted, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { harness.model.accessibilityGranted }
         #expect(harness.model.accessibilityGranted)
         #expect(harness.events("accessibility_granted").count == 1)
         #expect(!harness.model.isRunning)

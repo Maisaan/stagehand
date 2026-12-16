@@ -44,13 +44,6 @@ struct ChangeTraceTests {
         #expect(Set(terminals.keys).isSubset(of: Set(queued)), sourceLocation: sourceLocation)
     }
 
-    private func waitFor(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     @Test func aCompletedSwitchCarriesItsIDOnMotionAndFocus() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
         defer { harness.cleanUp() }
@@ -118,7 +111,7 @@ struct ChangeTraceTests {
         await harness.settle()
 
         harness.model.navigate(.focusNext)
-        await waitFor { harness.model.ribbonMotion.isAnimating }
+        await waitUntil { harness.model.ribbonMotion.isAnimating }
         #expect(harness.model.ribbonMotion.isAnimating)
         harness.model.navigate(.focusNext)
         await harness.settle()
@@ -146,7 +139,7 @@ struct ChangeTraceTests {
         harness.windows.focusDelayMilliseconds = 400
 
         harness.model.navigate(.focusNext)
-        await waitFor {
+        await waitUntil {
             harness.events("change_started").contains { ModelHarness.eventDetails($0)["operation"] == "action.focusNext" }
         }
         harness.model.navigate(.focusNext)
@@ -179,7 +172,7 @@ struct ChangeTraceTests {
         harness.windows.focusDelayMilliseconds = 400
 
         harness.model.navigate(.focusNext)
-        await waitFor {
+        await waitUntil {
             harness.events("change_started").contains { ModelHarness.eventDetails($0)["operation"] == "action.focusNext" }
         }
         harness.model.enqueue(.refresh)
@@ -199,7 +192,7 @@ struct ChangeTraceTests {
         harness.windows.refusesFocus = ["b"]
 
         harness.model.navigate(.focusNext)
-        await waitFor { !harness.events("automatic_pause").isEmpty }
+        await waitUntil { !harness.events("automatic_pause").isEmpty }
 
         let failed = try #require(ended(harness, outcome: "failed").first)
         #expect(failed["operation"] == "action.focusNext")

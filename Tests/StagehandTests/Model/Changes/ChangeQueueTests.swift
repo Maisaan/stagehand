@@ -1,5 +1,6 @@
 import Testing
 @testable import Stagehand
+import StagehandTestSupport
 
 /// The queue's generation is how a worker that outlived a pause or Desktop
 /// change tells it must stop touching windows.
@@ -29,10 +30,7 @@ struct ChangeQueueTests {
         #expect(!queue.isCurrent(0))
 
         gate.open()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while queue.isProcessing, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { !queue.isProcessing }
         #expect(started == [1])
         #expect(!queue.isProcessing)
         // Items are the worker's to drain; finishing does not clear them.
@@ -62,10 +60,7 @@ struct ChangeQueueTests {
         #expect(!queue.isCurrent(generation))
 
         gate.open()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while finished == nil, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { finished != nil }
         #expect(finished == false)
         #expect(cancelledWhileWaiting)
 
@@ -75,9 +70,7 @@ struct ChangeQueueTests {
             newWorkerGeneration = generation
             _ = queue.finish(generation: generation)
         }
-        while newWorkerGeneration == nil, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { newWorkerGeneration != nil }
         #expect(newWorkerGeneration == generation + 2)
     }
 
@@ -92,10 +85,7 @@ struct ChangeQueueTests {
         #expect(queue.finish(generation: current - 1) == false)
         #expect(queue.isProcessing)
         gate.open()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while queue.isProcessing, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { !queue.isProcessing }
         #expect(!queue.isProcessing)
     }
 }

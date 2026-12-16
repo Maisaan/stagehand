@@ -125,13 +125,6 @@ struct GestureFollowTests {
         #expect(events == 0)
     }
 
-    private func waitFor(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     /// Starts a swipe from frames that landed `touchesLanded` and waits until its follow writes.
     private func beginSwipe(_ harness: ModelHarness, touchesLanded: TimeInterval) async {
         let writes = harness.windows.motionPositionWrites
@@ -141,7 +134,7 @@ struct GestureFollowTests {
             harness.model.handleGesture(.began(axis: .horizontal, displacement: -0.02, mode: .plain))
         }
         harness.model.handleGesture(.changed(displacement: -0.04, velocity: -0.5))
-        await waitFor { harness.windows.motionPositionWrites > writes }
+        await waitUntil { harness.windows.motionPositionWrites > writes }
     }
 
     private func followEnded(_ harness: ModelHarness) -> [[String: String]] {

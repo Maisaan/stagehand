@@ -825,7 +825,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     let bDown = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 11, keyDown: true))
     #expect(!gate.receiveFromTap(type: .keyDown, event: bDown))
     #expect(gate.pendingEventCount == 0)
-    try await waitUntil { !discarded.isEmpty }
+    #expect(await waitUntil { !discarded.isEmpty })
     #expect(discarded == [1])
     // The held key's release is no longer routed anywhere: it reaches the focused window itself.
     let aUp = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false))
@@ -907,7 +907,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         return gate.receiveFromTap(type: .keyDown, event: down)
     }.value
     #expect(consumed)
-    try await waitUntil { adopted != nil }
+    #expect(await waitUntil { adopted != nil })
     #expect(gate.pendingEventCount == 1)
     gate.commitTransfer(token: try #require(adopted), processIdentifier: 99)
     #expect(posted == [99])
@@ -919,24 +919,16 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         return gate.receiveFromTap(type: .keyDown, event: down)
     }.value
     #expect(consumedAgain)
-    try await waitUntil { posted.count == 2 }
+    #expect(await waitUntil { posted.count == 2 })
     #expect(posted == [99, 77])
     let releaseConsumed = await Task.detached {
         let up = CGEvent(keyboardEventSource: nil, virtualKey: 11, keyDown: false)!
         return gate.receiveFromTap(type: .keyUp, event: up)
     }.value
     #expect(releaseConsumed)
-    try await waitUntil { posted.count == 3 }
+    #expect(await waitUntil { posted.count == 3 })
     #expect(posted == [99, 77, 77])
     #expect(gate.pendingEventCount == 0)
-}
-
-@MainActor private func waitUntil(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-    while !condition(), ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(5))
-    }
-    #expect(condition())
 }
 
 @MainActor @Test func carbonSkipsNavigationChordsWhileTheTapConsumesThem() {
@@ -995,7 +987,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         return [gate.receiveFromTap(type: .keyDown, event: chord), gate.receiveFromTap(type: .keyDown, event: typing)]
     }.value
     #expect(consumed == [true, true])
-    try await waitUntil { adopted != nil }
+    #expect(await waitUntil { adopted != nil })
     #expect(gate.pendingEventCount == 1)
     gate.commitTransfer(token: try #require(adopted), processIdentifier: 99)
     #expect(posted == [99])
@@ -1015,7 +1007,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         let typing = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
         return [gate.receiveFromTap(type: .keyDown, event: chord), gate.receiveFromTap(type: .keyDown, event: typing)]
     }.value
-    try await waitUntil { adopted != nil }
+    #expect(await waitUntil { adopted != nil })
     gate.commitTransfer(token: earlier, processIdentifier: 11)
     #expect(posted.isEmpty)
     gate.commitTransfer(token: try #require(adopted), processIdentifier: 22)
@@ -1035,7 +1027,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         let typing = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
         return [gate.receiveFromTap(type: .keyDown, event: chord), gate.receiveFromTap(type: .keyDown, event: typing)]
     }.value
-    try await waitUntil { posted == [77] }
+    #expect(await waitUntil { posted == [77] })
     #expect(gate.pendingEventCount == 0)
 }
 
@@ -1084,7 +1076,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     }
     gate.commitTransfer(token: token, processIdentifier: 55)
     #expect(sink.consumedDuringReplay == true)
-    try await waitUntil { sink.posted.count == 3 }
+    #expect(await waitUntil { sink.posted.count == 3 })
     #expect(sink.posted.map(\.key) == [0, 1, 9])
     #expect(sink.posted.map(\.pid) == [55, 55, 55])
     // Its release follows the same route; a key pressed after the replay passes through.

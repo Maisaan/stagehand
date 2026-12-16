@@ -3,6 +3,7 @@ import Testing
 @testable import Stagehand
 import StagehandCore
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 @MainActor
 @Test func focusBorderStaysBetweenNormalAndFloatingWindows() throws {
@@ -175,10 +176,7 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     #expect(ribbon.isShowing)
     ribbon.toggle()
     // The fade runs on main-actor tasks; a loaded test host can delay them.
-    let deadline = ContinuousClock.now + .seconds(3)
-    while ribbon.panel?.isVisible == true, ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
-    }
+    await waitUntil { ribbon.panel?.isVisible != true }
     #expect(!ribbon.isShowing)
     #expect(ribbon.panel?.isVisible == false)
 }
@@ -209,10 +207,7 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
 
     pointer = CGPoint(x: -10_000, y: -10_000)
     ribbon.pointerMoved()
-    let deadline = ContinuousClock.now + .seconds(3)
-    while panel.isVisible, ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
-    }
+    await waitUntil { !panel.isVisible }
     #expect(!panel.isVisible)
 }
 

@@ -41,10 +41,7 @@ struct BenchmarkMeasurementTests {
         defer { harness.model.diagnostics.eventObserver = nil }
 
         harness.model.navigate(.focusNext)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while !observed.contains(where: { $0.hasPrefix("navigation_focus_") }), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await waitUntil { observed.contains(where: { $0.hasPrefix("navigation_focus_") }) }
 
         #expect(observed.filter { $0.hasPrefix("navigation_focus_") }.first == "navigation_focus_rejected")
         #expect(!observed.contains("navigation_focus_succeeded"))

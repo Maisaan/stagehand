@@ -2,6 +2,7 @@ import AppKit
 import StagehandPlatform
 import Testing
 @testable import Stagehand
+import StagehandTestSupport
 
 /// Key window status needs the test process to be the active application.
 /// The runner usually starts behind the terminal or editor that launched it,
@@ -32,15 +33,10 @@ private func testProcessIsActive(timeout: Duration = .seconds(2)) async -> Bool 
         applicationActiveBeforeTests = frontmost
     }
     app.activate(ignoringOtherApps: true)
-    let deadline = ContinuousClock.now.advanced(by: timeout)
     let currentPID = ProcessInfo.processInfo.processIdentifier
-    func active() -> Bool {
+    return await waitUntil(timeout: timeout) {
         app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == currentPID
     }
-    while !active() && ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(20))
-    }
-    return active()
 }
 
 @MainActor
@@ -179,31 +175,19 @@ func openingSettingsBringsTheAppToTheFrontEveryTime() async throws {
     }
 
     finder.activate()
-    try await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == finder.processIdentifier }
+    try #require(await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == finder.processIdentifier })
 
     delegate.openSettings()
-    try await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier }
+    try #require(await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier })
     let openedWindow = try #require(NSApp.windows.first { $0.title == "Stagehand" && $0.isVisible })
     settingsWindow = openedWindow
 
     finder.activate()
-    try await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == finder.processIdentifier }
+    try #require(await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == finder.processIdentifier })
 
     delegate.openSettings()
-    try await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier }
+    try #require(await waitUntil { NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier })
     #expect(settingsWindow?.isVisible == true)
-}
-
-@MainActor
-private func waitUntil(
-    timeout: Duration = .seconds(1),
-    condition: () -> Bool
-) async throws {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while !condition() && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    try #require(condition())
 }
 
 @MainActor

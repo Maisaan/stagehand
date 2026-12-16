@@ -437,10 +437,7 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
             update: { _ in }
         )
     }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-    while !motion.isRunning, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { motion.isRunning }
     #expect(motion.isRunning)
 
     task.cancel()
@@ -463,10 +460,7 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
             update: { _ in }
         )
     }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-    while !motion.isRunning, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { motion.isRunning }
     driver.emit(at: 1)
     #expect(await first.value == true)
 
@@ -529,10 +523,7 @@ func theAppBarShowsTheDestinationWhileTheSlideRuns() async {
     let shownBefore = harness.overlays.navigationShown
 
     harness.model.navigate(.focusNext)
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-    while !harness.model.ribbonMotion.isAnimating, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { harness.model.ribbonMotion.isAnimating }
 
     #expect(harness.model.ribbonMotion.isAnimating)
     #expect(harness.overlays.navigationShown > shownBefore)

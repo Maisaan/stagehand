@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Stagehand
+import StagehandTestSupport
 
 @MainActor
 private struct LogFixture {
@@ -76,10 +77,7 @@ private let day: TimeInterval = 24 * 60 * 60
     #expect(fixture.contents().contains("\"old\""))
     now += 31 * day
 
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-    while fixture.contents().contains("\"old\""), ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    await waitUntil { !fixture.contents().contains("\"old\"") }
     #expect(!fixture.contents().contains("\"old\""))
     _ = logger
 }

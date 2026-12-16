@@ -11,13 +11,6 @@ import StagehandTestSupport
 @MainActor
 @Suite(.serialized)
 struct LayoutReadbackTests {
-    private func waitFor(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     private func endings(_ harness: ModelHarness, operation: String) -> [[String: String]] {
         harness.events("change_ended").compactMap { $0["details"] as? [String: String] }
             .filter { $0["operation"] == operation }
@@ -43,7 +36,7 @@ struct LayoutReadbackTests {
         harness.windows.holdsFrameReadsOffMain = true
 
         harness.model.navigate(.nextSpace)
-        await waitFor { harness.windows.heldFrameReadCount > 0 }
+        await waitUntil { harness.windows.heldFrameReadCount > 0 }
 
         #expect(harness.windows.heldFrameReadCount == 1)
         #expect(harness.windows.frameReadsOffMain.last == ["a"])
@@ -75,7 +68,7 @@ struct LayoutReadbackTests {
         harness.windows.holdsFrameReadsOffMain = true
 
         harness.model.navigate(.nextSpace)
-        await waitFor { harness.windows.heldFrameReadCount > 0 }
+        await waitUntil { harness.windows.heldFrameReadCount > 0 }
         #expect(harness.windows.heldFrameReadCount == 1)
         switch interruption {
         case .pause:
@@ -109,7 +102,7 @@ struct LayoutReadbackTests {
         harness.windows.holdsFrameReadsOffMain = true
 
         harness.model.navigate(.focusNext)
-        await waitFor { harness.windows.heldFrameReadCount > 0 }
+        await waitUntil { harness.windows.heldFrameReadCount > 0 }
         #expect(harness.windows.frameReadsOffMain.last == ["b"])
         #expect(harness.windows.focused == "b")
         #expect(harness.events("ribbon_animation_completed").count == 1)
