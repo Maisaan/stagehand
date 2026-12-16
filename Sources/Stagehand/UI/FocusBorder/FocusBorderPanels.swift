@@ -41,15 +41,13 @@ final class FocusBorderPanels {
         let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: cornerRadius, sheet: sheet)
         let windowOpacity: CGFloat = (sheet != nil && sheet?.avoidsOverlay == false)
             ? BorderView.sheetOwnerOpacity : 1
-        func appKitFrame(_ rect: CGRect) -> CGRect {
-            CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
-        }
+        let primaryTop = primary.frame.maxY
         let shown = pieces.indices.map(panel(at:))
         // Frame changes remain synchronous, including throughout a native live resize.
         // Each is a WindowServer round trip, which queues behind a slow window-list call.
         MainThreadActivity.during("borderWindow setFrame") {
             for (panel, piece) in zip(shown, pieces) {
-                let converted = appKitFrame(piece.panel)
+                let converted = AccessibilityCoordinates.flipped(piece.panel, primaryTop: primaryTop)
                 if panel.frame != converted { panel.setFrame(converted, display: false) }
                 (panel.contentView as? BorderView)?.showOutline(
                     of: piece.outline, radius: piece.cornerRadius, from: piece.panel,

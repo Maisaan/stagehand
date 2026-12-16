@@ -76,7 +76,7 @@ final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
 
     private func setFrame(_ frame: CGRect, of panel: PlaceholderPanel) {
         guard let primary = NSScreen.screens.first else { return }
-        let converted = CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+        let converted = AccessibilityCoordinates.flipped(frame, primaryTop: primary.frame.maxY)
         panel.placeholderView.setCornerRadius(panel.corner.displayedRadius(for: frame))
         guard panel.frame != converted else { return }
         MainThreadActivity.during("placeholder setFrame") { panel.setFrame(converted, display: true) }

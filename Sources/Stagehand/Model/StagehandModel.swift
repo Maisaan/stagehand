@@ -162,8 +162,7 @@ final class StagehandModel: ObservableObject {
     var managedDisplayNumbers: [DisplayID: CGDirectDisplayID] = [:]
     /// In Accessibility coordinates. Tests substitute it.
     var pointerLocationProvider: @MainActor () -> CGPoint = {
-        let location = NSEvent.mouseLocation
-        return CGPoint(x: location.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - location.y)
+        AccessibilityCoordinates.flipped(NSEvent.mouseLocation, primaryTop: NSScreen.screens.first?.frame.maxY ?? 0)
     }
     var gestureAxis: GestureAxis?
     var motionWrittenPositions: [String: CGPoint] = [:]

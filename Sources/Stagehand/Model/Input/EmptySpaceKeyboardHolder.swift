@@ -42,7 +42,7 @@ final class EmptySpaceKeyboardHolder: EmptySpaceKeyboardHolding {
 
     func takeKeyboard(on frame: CGRect) async -> KeyboardHolderFocus {
         guard let primary = NSScreen.screens.first else { return focus }
-        window.setFrameOrigin(CGPoint(x: frame.minX, y: primary.frame.maxY - frame.maxY))
+        window.setFrameOrigin(AccessibilityCoordinates.flipped(frame, primaryTop: primary.frame.maxY).origin)
         MainThreadActivity.during("emptySpaceWindow orderFront") {
             OwnApplication.activate()
             window.makeKeyAndOrderFront(nil)

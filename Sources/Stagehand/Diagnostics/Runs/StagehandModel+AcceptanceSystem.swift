@@ -195,10 +195,7 @@ extension StagehandModel {
     private static func visibleFramesInWindowCoordinates() -> [CGRect] {
         let screens = NSScreen.screens
         guard let primaryTop = screens.first?.frame.maxY else { return [] }
-        return screens.map {
-            CGRect(x: $0.visibleFrame.minX, y: primaryTop - $0.visibleFrame.maxY,
-                   width: $0.visibleFrame.width, height: $0.visibleFrame.height)
-        }
+        return screens.map { AccessibilityCoordinates.flipped($0.visibleFrame, primaryTop: primaryTop) }
     }
 
     /// Parking leaves at most a side strip of `remnantWidth` showing so macOS does not
