@@ -355,6 +355,10 @@ public final class WindowSystem {
             guard let self, self.started else { return }
             self.onWindowDeminiaturized?(id)
         }
+        nativeWindows.onSheetChange = { [weak self] id in
+            guard let self, self.started else { return }
+            self.onSheetChange?(id)
+        }
     }
 
     /// Register Stagehand's settings explicitly. HUD and empty-space windows stay unmanaged.
@@ -1343,6 +1347,7 @@ public final class WindowSystem {
     /// Where the window's focused sheet sits when the window is at `frame`, plus its
     /// WindowServer identity and whether it must stay free of overlay windows.
     public func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo? {
+        if nativeWindows.contains(windowID: windowID) { return nativeWindows.attachedSheet(windowID: windowID, over: frame) }
         guard let sheet = windows[windowID]?.sheet,
               let sheetFrame = sheet.placement?.frame(over: frame) else { return nil }
         return AttachedSheetInfo(

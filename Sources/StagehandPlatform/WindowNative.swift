@@ -9,6 +9,7 @@ final class NativeWindowRegistry: NSObject {
     var onWindowDestroyed: ((String) -> Void)?
     var onWindowMiniaturized: ((String) -> Void)?
     var onWindowDeminiaturized: ((String) -> Void)?
+    var onSheetChange: ((String) -> Void)?
 
     private final class Registration {
         weak var window: NSWindow?
@@ -31,7 +32,8 @@ final class NativeWindowRegistry: NSObject {
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification,
                      NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
                      NSWindow.willMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
-                     NSWindow.willCloseNotification] {
+                     NSWindow.willCloseNotification,
+                     NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowChanged(_:)), name: name, object: nil)
         }
     }
@@ -210,6 +212,18 @@ final class NativeWindowRegistry: NSObject {
         return false
     }
 
+    /// Where the window's visible sheet sits when the window is at `frame`.
+    func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo? {
+        guard let entry = windows[windowID], !entry.closed, let window = entry.window,
+              let sheet = window.attachedSheet, sheet.isVisible else { return nil }
+        let windowFrame = accessibilityFrame(window.frame)
+        let sheetFrame = accessibilityFrame(sheet.frame)
+        return AttachedSheetInfo(
+            frame: sheetFrame.offsetBy(dx: frame.minX - windowFrame.minX, dy: frame.minY - windowFrame.minY),
+            windowNumber: CGWindowID(exactly: sheet.windowNumber).flatMap { $0 == kCGNullWindowID ? nil : $0 }
+        )
+    }
+
     func focusObservation(windowID: String) -> WindowFocusReport.NativeObservation {
         WindowFocusReport.NativeObservation(applicationActive: NSApp?.isActive == true,
                                              windowKey: windows[windowID]?.window.map(Self.isKeyOrHostsKeySheet) == true,
@@ -227,6 +241,7 @@ final class NativeWindowRegistry: NSObject {
         if notification.name == NSWindow.didBecomeKeyNotification, let parent = window.sheetParent,
            let entry = windows.values.first(where: { $0.window === parent }) {
             if focusedWindowID == entry.id { onFocusedWindowChange?(entry.id) }
+            onSheetChange?(entry.id)
             onChange?()
             return
         }
@@ -241,6 +256,10 @@ final class NativeWindowRegistry: NSObject {
             return
         } else if notification.name == NSWindow.didDeminiaturizeNotification {
             onWindowDeminiaturized?(entry.id)
+            return
+        } else if notification.name == NSWindow.willBeginSheetNotification
+                    || notification.name == NSWindow.didEndSheetNotification {
+            onSheetChange?(entry.id)
             return
         } else if notification.name == NSWindow.didMoveNotification || notification.name == NSWindow.didResizeNotification {
             onFrameChange?(entry.id, accessibilityFrame(window.frame))

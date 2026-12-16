@@ -454,9 +454,9 @@ struct WindowParkingTests {
 }
 
 /// 2026-12-16: onboarding opened from Settings is a sheet. It must ride on the Settings
-/// tile and never become a tile of its own.
+/// tile, never become a tile of its own, and report where it sits for the focus border.
 @MainActor
-@Test func aSheetRidesOnItsParkedParentAndIsNotATile() {
+@Test func aSheetRidesOnItsParkedParentAndIsNotATile() throws {
     let system = WindowSystem()
     let parent = NSWindow(contentRect: CGRect(x: 200, y: 200, width: 700, height: 600),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -471,6 +471,12 @@ struct WindowParkingTests {
     defer { parent.endSheet(sheet) }
 
     #expect(system.scanWindows().map(\.id) == [id])
+    let placed = try #require(system.frame(windowID: id))
+    let sheetInfo = try #require(system.attachedSheet(windowID: id, over: placed.offsetBy(dx: 300, dy: 40)))
+    let ownSheet = try #require(system.attachedSheet(windowID: id, over: placed))
+    #expect(sheetInfo.frame == ownSheet.frame.offsetBy(dx: 300, dy: 40))
+    #expect(ownSheet.frame.size == sheet.frame.size)
+    #expect(sheetInfo.windowNumber == CGWindowID(exactly: sheet.windowNumber))
     #expect(system.park(windowID: id, preferredSide: nil))
     #expect(!sheet.isVisible)
     #expect(system.restore(windowID: id))
