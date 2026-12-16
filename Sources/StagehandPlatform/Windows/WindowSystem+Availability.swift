@@ -37,18 +37,15 @@ extension WindowSystem {
     }
 
     struct ElementRead: @unchecked Sendable {
-        let system: WindowSystem
+        let accessibility: AccessibilityClient
         let element: AXUIElement
     }
 
     /// One kAXMinimized read on the focus queue, interpreted as `availability`.
     nonisolated static func readAvailability(_ read: ElementRead) async -> TargetAvailability {
-        await withCheckedContinuation { continuation in
-            accessibilityQueue.async {
-                let minimized = read.system.accessibility.copyAttribute(read.element, kAXMinimizedAttribute)
-                continuation.resume(returning: availability(minimizedStatus: minimized.error,
-                                                            minimized: minimized.value as? Bool))
-            }
+        await WindowQueues.result(on: WindowQueues.focusAccessibility) {
+            let minimized = read.accessibility.copyAttribute(read.element, kAXMinimizedAttribute)
+            return availability(minimizedStatus: minimized.error, minimized: minimized.value as? Bool)
         }
     }
 }

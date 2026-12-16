@@ -2,10 +2,6 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 extension WindowSystem {
-    /// Accessibility calls to other processes run here so a busy app blocks
-    /// neither ribbon motion nor the event taps.
-    nonisolated static let accessibilityQueue = DispatchQueue(label: "app.stagehand.focus-accessibility", qos: .userInteractive)
-
     public func focusedWindowID() -> String? {
         let id = NSApp?.isActive == true
             ? nativeWindows.focusedWindowID
@@ -28,7 +24,7 @@ extension WindowSystem {
         let request = FocusReadRequest(system: self, systemElement: systemElement,
                                        frontmostPID: Self.activeFrontmostPID(), identity: identityMatcher())
         let read = await withCheckedContinuation { (continuation: CheckedContinuation<FocusRead, Never>) in
-            Self.focusObservationQueue.async {
+            WindowQueues.focusObservation.async {
                 continuation.resume(returning: request.system.readFocus(
                     systemElement: request.systemElement, frontmostPID: request.frontmostPID, in: request.identity))
             }
@@ -133,7 +129,7 @@ extension WindowSystem {
         focusReportInFlight = true
         let request = FocusReadRequest(system: self, systemElement: systemElement,
                                        frontmostPID: Self.activeFrontmostPID(), identity: identityMatcher())
-        Self.focusObservationQueue.async {
+        WindowQueues.focusObservation.async {
             let read = request.system.readFocus(systemElement: request.systemElement,
                                                 frontmostPID: request.frontmostPID, in: request.identity)
             DispatchQueue.main.async {
@@ -171,10 +167,6 @@ extension WindowSystem {
         onFocusedWindowChange?(id)
     }
 
-    /// Separate from accessibilityQueue so a slow observation never delays a focus request.
-    nonisolated private static let focusObservationQueue = DispatchQueue(label: "app.stagehand.focus-observation",
-                                                                         qos: .userInitiated)
-
     /// Returns success only after the target application and its exact window own focus.
     /// Callers must not report a successful transition before this confirmation.
     public func focus(windowID: String) async -> Bool {
@@ -210,7 +202,7 @@ extension WindowSystem {
         // remaining windows just after one closes; that is not a minimized window,
         // and the attempt below already waits for the app to answer. The read runs
         // on the focus queue like the attempt's own calls, not on the main thread.
-        let availability = await Self.readAvailability(ElementRead(system: self, element: tracked.element))
+        let availability = await Self.readAvailability(ElementRead(accessibility: accessibility, element: tracked.element))
         guard !Task.isCancelled else { return false }
         let targetGone = !ProcessLiveness.isLive(app) || windows[windowID] == nil
         guard !targetGone, availability == .available || availability == .unknown else {

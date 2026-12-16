@@ -304,12 +304,8 @@ extension WindowSystem {
 
         func wait(milliseconds: Int) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
 
-        private static var queue: DispatchQueue { WindowSystem.accessibilityQueue }
-
         private static func accessibility<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-            await withCheckedContinuation { continuation in
-                queue.async { continuation.resume(returning: work()) }
-            }
+            await WindowQueues.result(on: WindowQueues.focusAccessibility, of: work)
         }
     }
 }

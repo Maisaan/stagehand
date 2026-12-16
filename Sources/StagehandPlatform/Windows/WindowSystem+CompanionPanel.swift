@@ -14,7 +14,7 @@ extension WindowSystem {
     public func centerCompanionPanel(pid: pid_t, over anchor: CGRect, within bounds: CGRect) {
         let appElement = AXUIElementCreateApplication(pid)
         let diagnostics = focusDiagnosticsEnabled
-        Self.companionQueue.async { [self] in
+        WindowQueues.companionPanel.async { [self] in
             // The panel can be created a moment after its process activates.
             for attempt in 0..<2 {
                 let focused = accessibility.copyAttribute(appElement, kAXFocusedWindowAttribute)
@@ -55,8 +55,6 @@ extension WindowSystem {
             }
         }
     }
-
-    nonisolated private static let companionQueue = DispatchQueue(label: "app.stagehand.companion-panel", qos: .userInteractive)
 
     /// A macOS agent with no Dock tile: authentication, Gatekeeper, alerts,
     /// permission prompts. Its panels serve whatever the user is working in.

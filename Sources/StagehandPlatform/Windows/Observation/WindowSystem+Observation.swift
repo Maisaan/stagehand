@@ -182,7 +182,7 @@ extension WindowSystem {
                 windowElements: windows.values.filter { $0.record.pid == pid }.map(\.element),
                 sheetElements: windows.values.compactMap { $0.record.pid == pid ? $0.sheet?.element : nil }
             )
-            (queue ?? Self.scanQueue).async { removal.perform() }
+            (queue ?? WindowQueues.scan).async { removal.perform() }
         }
         for id in Array(windows.keys) where windows[id]?.record.pid == pid {
             windows[id]?.observationComplete = false

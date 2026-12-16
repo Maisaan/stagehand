@@ -41,7 +41,7 @@ extension WindowSystem {
                 guard let self, self.started else { return }
                 self.awaitedWindows.removeAll { $0.deadline < .now }
                 guard !self.awaitedWindows.isEmpty else { return }
-                let visible = await Self.onScreenWindowsOffMain(includingModalPanels: true)
+                let visible = await VisibleWindowList.readOffMain(includingModalPanels: true)
                 guard self.started else { return }
                 let appeared = self.awaitedWindows.contains { awaited in
                     visible.contains { window in
@@ -68,7 +68,7 @@ extension WindowSystem {
 
     func startApplicationInventory() {
         applicationInventoryTask?.cancel()
-        let initialVisibleWindows = Self.onScreenWindows()
+        let initialVisibleWindows = VisibleWindowList.read()
         lastApplicationInventory = applicationInventory(
             eligible: eligibleApplications(from: NSWorkspace.shared.runningApplications,
                                            accessoryPIDs: Set(initialVisibleWindows.map(\.pid))),
@@ -87,7 +87,7 @@ extension WindowSystem {
                     continue
                 }
                 // The window list is read off the main thread; the rest is cheap.
-                let visibleWindows = await Self.onScreenWindowsOffMain()
+                let visibleWindows = await VisibleWindowList.readOffMain()
                 guard self.started, !Task.isCancelled else { return }
                 let eligible = self.eligibleApplications(from: NSWorkspace.shared.runningApplications,
                                                          accessoryPIDs: Set(visibleWindows.map(\.pid)))
@@ -144,36 +144,6 @@ extension WindowSystem {
                 for: app.activationPolicy,
                 hasVisibleOrTrackedWindow: accessoryPIDs.contains(pid)
             ) && ProcessLiveness.isLive(app)
-        }
-    }
-
-    typealias VisibleWindow = (pid: pid_t, windowNumber: CGWindowID, frame: CGRect, isModalPanel: Bool)
-
-    /// Normal-level windows on the current Desktop. App-modal alerts sit at the
-    /// modal panel level instead. A WindowServer round trip; see onScreenWindowsOffMain.
-    nonisolated static func onScreenWindows(includingModalPanels: Bool = false) -> [VisibleWindow] {
-        guard let info = MainThreadActivity.during("windowList", {
-            CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        }) as? [[String: Any]] else { return [] }
-        let modalPanelLevel = Int(CGWindowLevelForKey(.modalPanelWindow))
-        return info.compactMap { window in
-            guard let pid = window[kCGWindowOwnerPID as String] as? NSNumber,
-                  let windowNumber = window[kCGWindowNumber as String] as? NSNumber,
-                  let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue,
-                  layer == 0 || includingModalPanels && layer == modalPanelLevel,
-                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
-            return (pid.int32Value, windowNumber.uint32Value, frame, layer != 0)
-        }
-    }
-
-    /// The window list read on the scan queue. On 2026-10-25, with WindowServer
-    /// loaded, one main-thread read waited 9 s; the main thread's own window
-    /// ordering then waited behind it, so the callers also avoid reading during
-    /// a switch.
-    static func onScreenWindowsOffMain(includingModalPanels: Bool = false) async -> [VisibleWindow] {
-        await withCheckedContinuation { continuation in
-            scanQueue.async { continuation.resume(returning: onScreenWindows(includingModalPanels: includingModalPanels)) }
         }
     }
 }

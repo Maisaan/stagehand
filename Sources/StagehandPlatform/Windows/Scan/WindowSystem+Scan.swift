@@ -6,7 +6,7 @@ extension WindowSystem {
         guard isAccessibilityTrusted else {
             return windows.values.filter(\.isAdmitted).map(\.record) + nativeWindows.records
         }
-        let plan = beginScan(visibleWindows: Self.onScreenWindows(includingModalPanels: true))
+        let plan = beginScan(visibleWindows: VisibleWindowList.read(includingModalPanels: true))
         return applyScan(plan, reads: plan.reads.readAll())
     }
 
@@ -15,18 +15,14 @@ extension WindowSystem {
     /// during the read; callers should scan again later.
     public func scanWindowsOffMain() async -> [WindowRecord]? {
         guard isAccessibilityTrusted else { return scanWindows() }
-        let visibleWindows = await Self.onScreenWindowsOffMain(includingModalPanels: true)
+        let visibleWindows = await VisibleWindowList.readOffMain(includingModalPanels: true)
         guard started else { return nil }
         let plan = beginScan(visibleWindows: visibleWindows)
         let generation = trackedStateGeneration
-        let reads = await withCheckedContinuation { continuation in
-            Self.scanQueue.async { continuation.resume(returning: plan.reads.readAll()) }
-        }
+        let reads = await WindowQueues.result(on: WindowQueues.scan) { plan.reads.readAll() }
         guard started, generation == trackedStateGeneration else { return nil }
         return applyScan(plan, reads: reads)
     }
-
-    static let scanQueue = DispatchQueue(label: "app.stagehand.scan-accessibility", qos: .userInitiated)
 
     private struct ScanPlan: @unchecked Sendable {
         let apps: [NSRunningApplication]

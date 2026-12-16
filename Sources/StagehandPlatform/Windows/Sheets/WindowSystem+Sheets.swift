@@ -116,7 +116,7 @@ extension WindowSystem {
         let directNumber = accessibility.windowNumber(element).flatMap { $0 == owner.number ? nil : $0 }
         let paymentPIDs = Self.paymentExtensionPIDs()
         let needsWindows = directNumber == nil || paymentPIDs?.isEmpty == false
-        let visible = needsWindows ? Self.onScreenWindows(includingModalPanels: true).map {
+        let visible = needsWindows ? VisibleWindowList.read(includingModalPanels: true).map {
             (pid: $0.pid, windowNumber: $0.windowNumber, frame: $0.frame)
         } : []
         let sheetWindowNumber = directNumber ?? Self.matchingSheetWindowNumber(

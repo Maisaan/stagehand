@@ -41,17 +41,15 @@ extension WindowSystem {
             }
         }
         guard !appReads.isEmpty else { return frames }
-        let request = FrameReadRequest(system: self, elements: appReads.map(\.element))
-        let readFrames = await withCheckedContinuation { (continuation: CheckedContinuation<[CGRect?], Never>) in
-            Self.frameReadQueue.async {
-                let results = OSAllocatedUnfairLock(initialState: [CGRect?](repeating: nil,
-                                                                            count: request.elements.count))
-                DispatchQueue.concurrentPerform(iterations: request.elements.count) { index in
-                    let frame = request.system.accessibility.readFrame(request.elements[index])
-                    results.withLock { $0[index] = frame }
-                }
-                continuation.resume(returning: results.withLock { $0 })
+        let request = FrameReadRequest(accessibility: accessibility, elements: appReads.map(\.element))
+        let readFrames = await WindowQueues.result(on: WindowQueues.frameRead) { () -> [CGRect?] in
+            let results = OSAllocatedUnfairLock(initialState: [CGRect?](repeating: nil,
+                                                                        count: request.elements.count))
+            DispatchQueue.concurrentPerform(iterations: request.elements.count) { index in
+                let frame = request.accessibility.readFrame(request.elements[index])
+                results.withLock { $0[index] = frame }
             }
+            return results.withLock { $0 }
         }
         for (read, frame) in zip(appReads, readFrames) {
             frames[read.windowID] = frame
@@ -60,12 +58,9 @@ extension WindowSystem {
     }
 
     private struct FrameReadRequest: @unchecked Sendable {
-        let system: WindowSystem
+        let accessibility: AccessibilityClient
         let elements: [AXUIElement]
     }
-
-    nonisolated private static let frameReadQueue = DispatchQueue(label: "app.stagehand.frame-read",
-                                                                  qos: .userInitiated, attributes: .concurrent)
 
     public func isDialog(windowID: String) -> Bool {
         windows[windowID]?.isDialog == true
