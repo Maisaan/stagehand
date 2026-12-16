@@ -127,9 +127,17 @@ final class WindowRecoveryJournal {
     }
 
     func save(_ record: WindowRecoveryRecord) throws {
+        try checkWritable(record)
+        guard records[record.windowID] == nil else { return }
+        try store(record)
+    }
+
+    private func checkWritable(_ record: WindowRecoveryRecord) throws {
         guard record.isValid else { throw JournalError.invalidRecord }
         if let failure { throw failure }
-        guard records[record.windowID] == nil else { return }
+    }
+
+    private func store(_ record: WindowRecoveryRecord) throws {
         var updated = records
         updated[record.windowID] = record
         try write(updated)
