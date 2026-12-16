@@ -21,7 +21,7 @@ cd stagehand
 open dist/Stagehand.app
 ```
 
-The build signs with `STAGEHAND_SIGNING_IDENTITY`, else your first Apple Development certificate, else ad hoc. A certificate keeps the Accessibility grant across rebuilds; an ad-hoc build asks again each time.
+The build signs with `STAGEHAND_SIGNING_IDENTITY`, else a Developer ID Application certificate, else the local identity from `./scripts/create-signing-identity.sh` once it is trusted, else your first Apple Development certificate, else ad hoc. A stable identity keeps the Accessibility grant across rebuilds; an ad-hoc build asks again each time. Run `./scripts/create-signing-identity.sh` once for a local identity that lasts ten years.
 
 On first launch, grant Accessibility in Setup, quit other window managers, and press **Start Stagehand**. Later launches start automatically.
 
@@ -108,7 +108,10 @@ Each of the nine spaces belongs to one display, and each display shows one of it
 
 ```sh
 swift test
+python3 -B -m unittest discover -s scripts/tests
 ```
+
+The second command tests the benchmark and log-analysis scripts.
 
 After staging a change, run `./scripts/check-staged-build.sh` to compile the app and tests from exactly the files in the Git index. This catches missing companion edits even when the working copy builds.
 
@@ -120,10 +123,25 @@ Run `python3 -I scripts/analyze-log.py --usage` to see where swipes end, how oft
 
 | Path | Contents |
 | --- | --- |
-| `Sources/StagehandCore` | Workspace state and layout math |
-| `Sources/StagehandPlatform` | Accessibility, shortcuts, gestures, input buffering |
-| `Sources/Stagehand` | App lifecycle, settings UI, overlays |
-| `scripts/` | Build, acceptance, benchmark, and log-analysis tools |
+| `Sources/StagehandCore` | Pure state and math: `Workspace` (spaces and their windows), `Panes` (tiles and pane trees), `Displays`, `Layout` (window frames), `Support` |
+| `Sources/StagehandPlatform` | macOS access: `Windows` (Accessibility windows, focus, parking), `Spaces` (native Desktops), `Displays`, `Processes`, `Input` (shortcuts, gestures, input buffering), `Diagnostics` |
+| `Sources/Stagehand` | The app: `App` (lifecycle), `Model` (the controller), `Motion` (ribbon animation), `Diagnostics` (log, benchmark, acceptance), `UI` (settings and overlays) |
+| `scripts/` | Build, acceptance, benchmark, and log-analysis tools; `scripts/probes` holds the disposable probe apps |
+| `docs/macos-behavior/` | macOS facts that explain the code |
+
+Every script prints its usage with `--help`.
+
+| Script | Use |
+| --- | --- |
+| `scripts/build-app.sh` | Builds and signs `dist/Stagehand.app` |
+| `scripts/create-signing-identity.sh` | Creates a local signing identity so the Accessibility grant survives rebuilds |
+| `scripts/check-staged-build.sh` | Builds the app and tests from the files in the Git index |
+| `scripts/build-probe.sh` | Builds the acceptance or discovery probe app into `dist/` |
+| `scripts/run-acceptance.sh` | [Live acceptance](docs/ACCEPTANCE.md) against probe windows |
+| `scripts/run-benchmark.sh` | Live [benchmark](docs/PERFORMANCE.md) against probe windows |
+| `scripts/compare-benchmarks.py` | Compares two sets of saved benchmark results |
+| `scripts/analyze-log.py` | Summarizes real usage from the diagnostic log |
+| `scripts/find-dead-code.sh` | Lists unused code with Periphery |
 
 ## License
 
