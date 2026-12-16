@@ -26,7 +26,7 @@ final class MainThreadWatchdog: @unchecked Sendable {
     private let report: @MainActor (_ waitedMilliseconds: Int, _ activity: String, _ details: [String: String]) -> Void
     /// The main thread's Mach port, for reading its CPU time from the watchdog thread.
     /// Captured in init, which the model runs on the main thread; kept for the process.
-    private let mainThreadPort: thread_act_t = Thread.isMainThread ? mach_thread_self() : 0
+    private let mainThreadPort: thread_act_t = Thread.isMainThread ? pthread_mach_thread_np(pthread_self()) : 0
 
     init(report: @escaping @MainActor (_ waitedMilliseconds: Int, _ activity: String, _ details: [String: String]) -> Void) {
         self.report = report

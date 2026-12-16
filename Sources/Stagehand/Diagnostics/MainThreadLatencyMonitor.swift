@@ -27,7 +27,7 @@ final class MainThreadLatencyMonitor: @unchecked Sendable {
     private var recorded: [Wait] = []
     private var samplers = 0
     /// Captured on the main thread, where the benchmark creates the monitor.
-    private let mainThreadPort: thread_act_t = Thread.isMainThread ? mach_thread_self() : 0
+    private let mainThreadPort: thread_act_t = Thread.isMainThread ? pthread_mach_thread_np(pthread_self()) : 0
 
     var liveSamplers: Int { lock.withLock { samplers } }
     var waits: [Wait] { lock.withLock { recorded } }
