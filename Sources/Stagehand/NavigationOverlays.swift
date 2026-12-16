@@ -172,7 +172,7 @@ final class NavigationOverlays {
         frame: CGRect,
         sheet: FocusOutlineGeometry.Sheet? = nil,
         visible: Bool,
-        cornerRadius: CGFloat? = nil,
+        cornerRadius: CGFloat,
         focusChanged: Bool = false,
         raiseBorder: Bool = false
     ) {
@@ -180,16 +180,8 @@ final class NavigationOverlays {
             orderOutBorder()
             return
         }
-        let radius = BorderView.resolvedCornerRadius(cornerRadius, window: frame)
-        let resolvedSheet = sheet.map {
-            FocusOutlineGeometry.Sheet(
-                frame: $0.frame,
-                cornerRadius: min(max(0, $0.cornerRadius), max(0, min($0.frame.width, $0.frame.height) / 2)),
-                avoidsOverlay: $0.avoidsOverlay
-            )
-        }
-        let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: radius, sheet: resolvedSheet)
-        let windowOpacity: CGFloat = (resolvedSheet != nil && resolvedSheet?.avoidsOverlay == false)
+        let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: cornerRadius, sheet: sheet)
+        let windowOpacity: CGFloat = (sheet != nil && sheet?.avoidsOverlay == false)
             ? BorderView.sheetOwnerOpacity : 1
         func appKitFrame(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
@@ -844,31 +836,6 @@ enum EdgeLightMask {
 /// part inside this panel shows.
 final class BorderView: NSView {
     static let defaultColor = NSColor(srgbRed: 0.44, green: 0.85, blue: 0.71, alpha: 0.95)
-    static let glassAlertCornerRadius: CGFloat = 26
-
-    static func resolvedCornerRadius(
-        _ native: CGFloat?,
-        window: CGRect,
-        isSheetOrDialog: Bool = false,
-        majorOSVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-    ) -> CGFloat {
-        let raw: CGFloat
-        if let native, native.isFinite, native >= 0 {
-            if native == 0, isSheetOrDialog {
-                // macOS 26+ NSAlert sheets and dialogs use NSGlassContentFrameView in a
-                // clear window whose SkyLight corner radius reads as 0 instead of 26 pt.
-                raw = majorOSVersion >= 26
-                    ? glassAlertCornerRadius
-                    : WindowCornerRadius.fallback(majorOSVersion: majorOSVersion)
-            } else {
-                raw = native
-            }
-        } else {
-            raw = WindowCornerRadius.fallback(majorOSVersion: majorOSVersion)
-        }
-        return min(raw, max(0, min(window.width, window.height) / 2))
-    }
-
     var color = defaultColor {
         didSet {
             guard oldValue != color else { return }

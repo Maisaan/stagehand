@@ -103,7 +103,3 @@ extension EnvironmentValues {
     /// window's edge follows the same outline as the frame and the focus border.
     @Entry var windowCornerRadius: CGFloat = WindowCornerRadius.fallback
 }
-
-extension NSWindow {
-    var contentCornerRadius: CGFloat { nativeCornerRadius ?? WindowCornerRadius.fallback }
-}

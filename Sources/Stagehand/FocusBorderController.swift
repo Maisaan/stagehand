@@ -11,15 +11,10 @@ final class FocusBorderController {
     private(set) var windowID: String?
     /// The window frame the border was last drawn for, without its sheet.
     private(set) var frame: CGRect?
-    private(set) var cornerRadius: CGFloat?
-    private var cachedWindowNumber: CGWindowID?
-    private var cornerRadiusResolved = false
-    private var radiusFrameSize: CGSize?
-    private var hasCachedSheet = false
-    private var cachedSheetWindowNumber: CGWindowID?
-    private var sheetCornerRadius: CGFloat?
-    private var sheetCornerRadiusResolved = false
-    private var sheetRadiusFrameSize: CGSize?
+    private var windowCorner = CachedCorner()
+    private var sheetCorner = CachedCorner()
+
+    var cornerRadius: CGFloat? { windowCorner.radius }
 
     init(
         overlays: any NavigationPresenting,
@@ -40,22 +35,13 @@ final class FocusBorderController {
         self.frame = frame
         let changed = self.windowID != windowID
         let number = windowNumber(windowID)
-        let identityChanged = changed || cachedWindowNumber != number
-        let sizeChanged = radiusFrameSize != frame.size
-        if identityChanged || (refreshShape && (!cornerRadiusResolved || sizeChanged)) {
+        let identityChanged = changed || windowCorner.windowNumber != number
+        if windowCorner.update(windowNumber: number, size: frame.size, identityChanged: identityChanged,
+                               refreshShape: refreshShape, retryUnresolved: .onRefresh) {
             self.windowID = windowID
-            cachedWindowNumber = number
-            radiusFrameSize = frame.size
-            if let radius = number.flatMap({ WindowCornerRadius.cornerRadius(windowNumber: $0) }) {
-                cornerRadius = radius
-                cornerRadiusResolved = true
-            } else {
-                if identityChanged { cornerRadius = nil }
-                cornerRadiusResolved = false
-            }
         }
-        let resolvedOwnerRadius = BorderView.resolvedCornerRadius(
-            cornerRadius, window: frame, isSheetOrDialog: isDialog(windowID)
+        let resolvedOwnerRadius = WindowCornerRadius.displayedRadius(
+            windowCorner.radius, window: frame, isSheetOrDialog: isDialog(windowID)
         )
         let resolvedSheet = resolveSheet(sheet, ownerChanged: identityChanged, refreshShape: refreshShape)
         overlays.updateBorder(
@@ -77,47 +63,64 @@ final class FocusBorderController {
     func reset() {
         windowID = nil
         frame = nil
-        cachedWindowNumber = nil
-        cornerRadius = nil
-        cornerRadiusResolved = false
-        radiusFrameSize = nil
-        clearSheetCache()
+        windowCorner = CachedCorner()
+        sheetCorner = CachedCorner()
     }
 
     private func resolveSheet(_ sheet: AttachedSheetInfo?, ownerChanged: Bool,
                               refreshShape: Bool) -> FocusOutlineGeometry.Sheet? {
         guard let sheet else {
-            clearSheetCache()
+            sheetCorner = CachedCorner()
             return nil
         }
         if sheet.avoidsOverlay {
-            clearSheetCache()
+            sheetCorner = CachedCorner()
             return FocusOutlineGeometry.Sheet(frame: sheet.frame, cornerRadius: 0, avoidsOverlay: true)
         }
-        let sheetIdentityChanged = ownerChanged || !hasCachedSheet || cachedSheetWindowNumber != sheet.windowNumber
-        let sheetSizeChanged = sheetRadiusFrameSize != sheet.frame.size
-        if sheetIdentityChanged || (!sheetCornerRadiusResolved && sheet.windowNumber != nil)
-            || (refreshShape && sheetSizeChanged) {
-            hasCachedSheet = true
-            cachedSheetWindowNumber = sheet.windowNumber
-            sheetRadiusFrameSize = sheet.frame.size
-            if let number = sheet.windowNumber, let radius = WindowCornerRadius.cornerRadius(windowNumber: number) {
-                sheetCornerRadius = radius
-                sheetCornerRadiusResolved = true
-            } else {
-                if sheetIdentityChanged { sheetCornerRadius = nil }
-                sheetCornerRadiusResolved = false
-            }
-        }
-        let radius = BorderView.resolvedCornerRadius(sheetCornerRadius, window: sheet.frame, isSheetOrDialog: true)
+        let sheetIdentityChanged = ownerChanged || !sheetCorner.isCached
+            || sheetCorner.windowNumber != sheet.windowNumber
+        sheetCorner.update(windowNumber: sheet.windowNumber, size: sheet.frame.size,
+                           identityChanged: sheetIdentityChanged, refreshShape: refreshShape,
+                           retryUnresolved: .whenIdentified)
+        let radius = WindowCornerRadius.displayedRadius(sheetCorner.radius, window: sheet.frame, isSheetOrDialog: true)
         return FocusOutlineGeometry.Sheet(frame: sheet.frame, cornerRadius: radius, avoidsOverlay: false)
     }
+}
 
-    private func clearSheetCache() {
-        hasCachedSheet = false
-        cachedSheetWindowNumber = nil
-        sheetCornerRadius = nil
-        sheetCornerRadiusResolved = false
-        sheetRadiusFrameSize = nil
+/// One window's native corner radius, read again only when its identity or size changes
+/// or while it is unresolved.
+@MainActor
+struct CachedCorner {
+    enum UnresolvedRetry {
+        case onRefresh
+        case whenIdentified
+    }
+
+    private(set) var isCached = false
+    private(set) var windowNumber: CGWindowID?
+    private(set) var radius: CGFloat?
+    private var isResolved = false
+    private var size: CGSize?
+
+    /// Returns whether the radius was read again.
+    @discardableResult
+    mutating func update(windowNumber: CGWindowID?, size: CGSize, identityChanged: Bool, refreshShape: Bool,
+                         retryUnresolved: UnresolvedRetry) -> Bool {
+        let retriesUnresolved = switch retryUnresolved {
+        case .onRefresh: refreshShape && !isResolved
+        case .whenIdentified: !isResolved && windowNumber != nil
+        }
+        guard identityChanged || retriesUnresolved || (refreshShape && self.size != size) else { return false }
+        isCached = true
+        self.windowNumber = windowNumber
+        self.size = size
+        if let number = windowNumber, let radius = WindowCornerRadius.cornerRadius(windowNumber: number) {
+            self.radius = radius
+            isResolved = true
+        } else {
+            if identityChanged { radius = nil }
+            isResolved = false
+        }
+        return true
     }
 }

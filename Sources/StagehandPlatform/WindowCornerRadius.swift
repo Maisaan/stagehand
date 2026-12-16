@@ -25,6 +25,33 @@ public enum WindowCornerRadius {
         fallback(majorOSVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     }
 
+    nonisolated static let glassAlertCornerRadius: CGFloat = 26
+
+    /// The corner the focus border and placeholders draw for a window of `frame`'s size,
+    /// given the radius read for it, or nil when none could be read.
+    public nonisolated static func displayedRadius(
+        _ native: CGFloat?,
+        window frame: CGRect,
+        isSheetOrDialog: Bool = false,
+        majorOSVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    ) -> CGFloat {
+        let raw: CGFloat
+        if let native, native.isFinite, native >= 0 {
+            if native == 0, isSheetOrDialog {
+                // macOS 26+ NSAlert sheets and dialogs use NSGlassContentFrameView in a
+                // clear window whose SkyLight corner radius reads as 0 instead of 26 pt.
+                raw = majorOSVersion >= 26
+                    ? glassAlertCornerRadius
+                    : fallback(majorOSVersion: majorOSVersion)
+            } else {
+                raw = native
+            }
+        } else {
+            raw = fallback(majorOSVersion: majorOSVersion)
+        }
+        return min(raw, max(0, min(frame.width, frame.height) / 2))
+    }
+
     // Native window corners are a few dozen points; larger values come from an app, not macOS.
     static let maximumNativeRadius: CGFloat = 64
 
@@ -97,4 +124,7 @@ extension NSWindow {
         guard responds(to: Self.cornerRadiusSelector) else { return nil }
         return WindowCornerRadius.validatedRadius(appKitValue: value(forKey: "_cornerRadius"))
     }
+
+    @MainActor
+    public var contentCornerRadius: CGFloat { nativeCornerRadius ?? WindowCornerRadius.fallback }
 }
