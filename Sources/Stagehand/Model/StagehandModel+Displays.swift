@@ -71,4 +71,21 @@ extension StagehandModel {
             "withoutFreeEdge": managed.displayWithoutFreeEdge?.id.logPrefix ?? "none"
         ]
     }
+
+    var displayArrangement: DisplayArrangement { displayArrangementProvider() }
+
+    /// The display showing the focused space; before Start sets the displays, the
+    /// arrangement's fallback: the built-in display, else the menu-bar display.
+    var focusedDisplay: Display? { focusedDisplay(in: displayArrangement) }
+
+    func focusedDisplay(in arrangement: DisplayArrangement) -> Display? {
+        (state.focusedDisplay ?? arrangement.fallback).flatMap(arrangement.display)
+    }
+
+    // Kept for StagehandModel+Benchmark.swift until slice B.
+    var builtInScreen: NSScreen? {
+        displayArrangement.builtIn.flatMap { NSScreen.screen(displayNumber: $0.number) }
+    }
+
+    var availableFrame: CGRect? { focusedDisplay?.visibleFrame }
 }

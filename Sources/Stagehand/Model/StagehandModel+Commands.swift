@@ -86,4 +86,24 @@ extension StagehandModel {
         guard isRunning, !isSuspended else { return }
         enqueue(.focusInSpace(windowID: id, spaceIndex: spaceIndex))
     }
+
+    func adjustFocusedWindowHeight(growing: Bool) -> Bool {
+        guard let windowID = state.focusedWindowID,
+              let availableFrame else { return false }
+        // The height shortcuts set a lone window's preferred height. A pane's
+        // height is its share of the tile; changing the preference there would
+        // only change the height it takes when it is alone again.
+        if let tile = state.currentSpace.tileIndex(of: windowID),
+           state.currentSpace.tiles[tile].isMultiPane { return false }
+        let currentHeight = windowSystem.frame(windowID: windowID)?.height
+            ?? preferredHeights[windowID]
+            ?? availableFrame.height
+        guard let height = adjustedWindowHeight(
+            current: currentHeight,
+            available: availableFrame.height,
+            growing: growing
+        ) else { return false }
+        preferredHeights[windowID] = height
+        return true
+    }
 }
