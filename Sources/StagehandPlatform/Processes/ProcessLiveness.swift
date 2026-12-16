@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 
-enum ProcessLiveness {
+public enum ProcessLiveness {
     nonisolated static func isAlive(_ pid: pid_t) -> Bool {
         guard pid > 0 else { return false }
         guard let (info, size) = KernelProcessInfo.record(pid: pid),
@@ -11,7 +11,7 @@ enum ProcessLiveness {
     }
 
     @MainActor
-    static func isLive(_ app: NSRunningApplication) -> Bool {
+    public static func isLive(_ app: NSRunningApplication) -> Bool {
         !app.isTerminated && isAlive(app.resolvedProcessIdentifier)
     }
 

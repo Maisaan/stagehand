@@ -66,7 +66,7 @@ What macOS does that shapes the model, motion, app and diagnostic code, each anc
 
 - `AppDelegate.applicationDidFinishLaunching`: a main-actor Task created before `NSApplication.run` can run before AppKit finishes launching, so launch commands start from here.
 - `AppDelegate.deliverRunReport`: a LaunchServices launch uses Stagehand's own Accessibility grant and has no stdout, so reports go to `--acceptance-output`.
-- `AppDelegate.claimSingleInstance`: the kernel drops the instance lock if its holder crashes; two controllers would park and restore each other's windows.
+- `AppDelegate.claimSingleInstance`: the kernel drops the instance lock if its holder crashes; two controllers would park and restore each other's windows. `NSRunningApplication` can still list a copy that has exited (a relaunch was refused on 2026-12-16), so the kernel decides whether it is alive.
 - `AppDelegate.renderPreviews`: `cacheDisplay` cannot capture transparent title bars.
 - `AppDelegate.recordLaunchWindowOrder`: on 2026-10-26 16:42 local a neighbour (Finder) stayed drawn over the focused window after launch.
 - `main.swift` termination signal sources: kill, Ctrl-C or a closed login session skip `applicationWillTerminate`, which left windows parked offscreen.

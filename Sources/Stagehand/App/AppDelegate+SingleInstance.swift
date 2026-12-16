@@ -7,7 +7,7 @@ extension AppDelegate {
         let pid = ProcessInfo.processInfo.processIdentifier
         if let bundleID = Bundle.main.bundleIdentifier,
            let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-               .first(where: { $0.processIdentifier != pid && !$0.isTerminated }) {
+               .first(where: { $0.processIdentifier != pid && ProcessLiveness.isLive($0) }) {
             return "Another Stagehand (process \(other.processIdentifier)) is already running. Quit it first."
         }
         do {
