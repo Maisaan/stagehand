@@ -34,9 +34,7 @@ final class FileExplorerPanel: NSPanel, NSDraggingSource {
 
     func present(on screen: NSScreen, reduceMotion: Bool) {
         guard !isOpen else { return }
-        let notch = NavigationHUDGeometry.cameraHousing(
-            screenFrame: screen.frame, safeAreaTop: screen.safeAreaInsets.top,
-            auxiliaryLeft: screen.auxiliaryTopLeftArea, auxiliaryRight: screen.auxiliaryTopRightArea)
+        let notch = NavigationHUDGeometry.cameraHousing(on: screen)
         let placement = FileExplorerPlacement(visibleFrame: screen.visibleFrame, notch: notch,
                                                displayID: screen.displayNumber.flatMap(DisplayID.init(displayNumber:)))
         let home = FileManager.default.homeDirectoryForCurrentUser

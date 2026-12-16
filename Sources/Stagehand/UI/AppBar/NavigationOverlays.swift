@@ -310,11 +310,7 @@ final class NavigationOverlays {
     }
 
     private func hoverFrame(on screen: NSScreen) -> CGRect {
-        let geometry = NavigationHUDGeometry.layout(
-            screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
-            safeAreaTop: screen.safeAreaInsets.top,
-            auxiliaryLeft: screen.auxiliaryTopLeftArea, auxiliaryRight: screen.auxiliaryTopRightArea,
-            windowCount: hudModel.displayedItemCount)
+        let geometry = NavigationHUDGeometry.layout(on: screen, windowCount: hudModel.displayedItemCount)
         let width = max(120, (screen.auxiliaryTopRightArea?.minX ?? 0) - (screen.auxiliaryTopLeftArea?.maxX ?? 0))
         return CGRect(x: geometry.contentFrame.midX - width / 2,
                       y: geometry.contentFrame.maxY - 4, width: width,
@@ -378,11 +374,8 @@ final class NavigationOverlays {
                 options: [.usesLineFragmentOrigin, .usesFontLeading],
                 attributes: [.font: NSFont.systemFont(ofSize: 12)]).height) + 36
         }
-        let geometry = NavigationHUDGeometry.layout(
-            screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
-            safeAreaTop: screen.safeAreaInsets.top,
-            auxiliaryLeft: screen.auxiliaryTopLeftArea, auxiliaryRight: screen.auxiliaryTopRightArea,
-            windowCount: hudModel.displayedItemCount, warningHeight: warningHeight)
+        let geometry = NavigationHUDGeometry.layout(on: screen, windowCount: hudModel.displayedItemCount,
+                                                    warningHeight: warningHeight)
         contentFrame = geometry.contentFrame
         hud.ignoresMouseEvents = hudIgnoresPointer(at: pointerLocation())
         updateHoverFrames()
