@@ -49,31 +49,17 @@ extension StagehandModel {
         let activityWasEnabled = MainThreadActivity.isEnabled
         MainThreadActivity.setEnabled(true)
         defer { MainThreadActivity.setEnabled(activityWasEnabled) }
-        let busy = options.busy
-        let logging = options.logging
-        let measuresStacking = options.measuresStacking
-        let arrangesTile = options.arrangesTile
-        let drivesGestures = options.drivesGestures
         guard let probeWindows = Self.probeWindows(total: options.probeWindowTotal ?? Self.defaultProbeWindowCount) else {
             return fail("--probe-windows needs a whole number of at least \(Self.probeLabels.count).")
         }
         let windowCount = probeWindows.reduce(0, +)
         let ribbonFramesPerSecond = Double(preferredRibbonFrameRate(maximum: screen.maximumFramesPerSecond))
-        record.environment = .init(
-            displayWidthPoints: screen.frame.width,
-            displayHeightPoints: screen.frame.height,
-            backingScale: screen.backingScaleFactor,
-            maximumFramesPerSecond: screen.maximumFramesPerSecond,
-            ribbonFramesPerSecond: ribbonFramesPerSecond,
-            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        )
-        record.settings = .init(gap: gap, widthPresets: widthPresets, loggingEnabled: logging, busyProbes: busy,
-                                measuresStacking: measuresStacking, tiles: arrangesTile, switches: switches,
-                                gestures: drivesGestures, probeWindows: probeWindows)
+        recordBenchmarkSettings(screen: screen, options: options, switches: switches,
+                                probeWindows: probeWindows, record: &record)
         let stallKinds = BenchmarkRecord.StallKind.Thresholds()
         record.stallKindThresholds = stallKinds
-        diagnostics.isEnabled = logging
-        windowSystem.focusDiagnosticsEnabled = logging
+        diagnostics.isEnabled = options.logging
+        windowSystem.focusDiagnosticsEnabled = options.logging
         // Marks the probe-driven run so scripts/analyze-log.py can leave it out of real usage.
         diagnostics.record("diagnostic_run_began", details: ["kind": "benchmark"])
         let reports = FileManager.default.temporaryDirectory
@@ -94,261 +80,92 @@ extension StagehandModel {
             windowSystem.focusDiagnosticsEnabled = diagnosticLoggingEnabled
         }
         for (label, count) in zip(Self.probeLabels, probeWindows) {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.createsNewApplicationInstance = true
-            configuration.arguments = ["--windows", String(count), "--report", reports.path, "--label", label]
-                + (busy ? ["--busy"] : [])
-            guard let probe = try? await NSWorkspace.shared.openApplication(at: probeURL, configuration: configuration) else {
+            guard let probe = await launchBenchmarkProbe(probeURL, label: label, windows: count,
+                                                         reports: reports, busy: options.busy) else {
                 return fail("could not launch the probe.")
             }
             probes.append(probe)
         }
         system.managedBundleIdentifiers = ["dev.stagehand.AcceptanceProbe"]
+        guard await Self.waitForProbeWindows(windowCount, in: system) else {
+            return fail("the probe windows did not appear.")
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+        let scans = Self.measureWindowScans(system)
+
+        lines.append(Self.benchmarkHeading(options: options, windowCount: windowCount, probeWindows: probeWindows,
+                                           switches: switches))
+        if let launchFinishedMilliseconds { lines.append("Launch to didFinishLaunching: \(launchFinishedMilliseconds) ms") }
+        if let modelInitMilliseconds { lines.append("Model init: \(modelInitMilliseconds) ms") }
+        lines.append("Window scan (\(probeWindows.count) apps): " + Self.percentiles(scans, digits: 1))
+        let run = BenchmarkRun(options: options, switches: switches, probes: probes,
+                               monitor: MainThreadLatencyMonitor(), frameInterval: 1 / ribbonFramesPerSecond,
+                               stallKinds: stallKinds)
+        await measureStartPhase(run, record: &record, lines: &lines)
+        guard isRunning else { return fail("Stagehand did not start. Warning: \(warning ?? "none")") }
+        if options.arrangesTile, let reason = await arrangeBenchmarkTile() { return fail(reason) }
+        await measureSequentialPhase(run, record: &record, lines: &lines)
+        await measureRapidPhase(run, record: &record, lines: &lines)
+        if options.drivesGestures { await measureGestures(run, record: &record, lines: &lines) }
+        if options.arrangesTile, let tile = state.currentSpace.tiles.first(where: \.isMultiPane) {
+            await measurePanePhase(in: tile, run, record: &record, lines: &lines)
+        }
+        await measureSpacePhase(run, record: &record, lines: &lines)
+        await measureInterfacePhase(record: &record, lines: &lines)
+        await measureIdlePhase(record: &record, lines: &lines)
+        measurePausePhase(record: &record, lines: &lines)
+    }
+
+    private func recordBenchmarkSettings(screen: NSScreen, options: BenchmarkOptions, switches: Int,
+                                         probeWindows: [Int], record: inout BenchmarkRecord) {
+        record.environment = .init(
+            displayWidthPoints: screen.frame.width,
+            displayHeightPoints: screen.frame.height,
+            backingScale: screen.backingScaleFactor,
+            maximumFramesPerSecond: screen.maximumFramesPerSecond,
+            ribbonFramesPerSecond: Double(preferredRibbonFrameRate(maximum: screen.maximumFramesPerSecond)),
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+        record.settings = .init(gap: gap, widthPresets: widthPresets, loggingEnabled: options.logging, busyProbes: options.busy,
+                                measuresStacking: options.measuresStacking, tiles: options.arrangesTile, switches: switches,
+                                gestures: options.drivesGestures, probeWindows: probeWindows)
+    }
+
+    private func launchBenchmarkProbe(_ probeURL: URL, label: String, windows count: Int, reports: URL,
+                                      busy: Bool) async -> NSRunningApplication? {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = ["--windows", String(count), "--report", reports.path, "--label", label]
+            + (busy ? ["--busy"] : [])
+        return try? await NSWorkspace.shared.openApplication(at: probeURL, configuration: configuration)
+    }
+
+    private static func waitForProbeWindows(_ windowCount: Int, in system: WindowSystem) async -> Bool {
         let discoveryDeadline = ContinuousClock.now.advanced(by: .seconds(5))
         while system.scanWindows().count < windowCount, ContinuousClock.now < discoveryDeadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard system.scanWindows().count == windowCount else { return fail("the probe windows did not appear.") }
-        try? await Task.sleep(for: .milliseconds(400))
+        return system.scanWindows().count == windowCount
+    }
+
+    private static func measureWindowScans(_ system: WindowSystem) -> [Double] {
         var scans: [Double] = []
         for _ in 0..<9 {
             let began = CACurrentMediaTime()
             _ = system.scanWindows()
             scans.append((CACurrentMediaTime() - began) * 1_000)
         }
+        return scans
+    }
 
-        lines.append("Benchmark (\(busy ? "busy" : "responsive") probes, \(windowCount) windows in "
-            + "\(probeWindows.count) apps (\(probeWindows.map(String.init).joined(separator: "+"))), \(switches) switches"
-            + (arrangesTile ? ", two windows side by side in one tile, tiles "
-                + String(format: "%.2f", Self.tileBenchmarkWidthFraction) + " of the screen wide" : "")
-            + (drivesGestures ? ", synthetic gestures" : "")
-            + (logging ? ")" : ", diagnostic logging off)"))
-        if let launchFinishedMilliseconds { lines.append("Launch to didFinishLaunching: \(launchFinishedMilliseconds) ms") }
-        if let modelInitMilliseconds { lines.append("Model init: \(modelInitMilliseconds) ms") }
-        lines.append("Window scan (\(probeWindows.count) apps): " + Self.percentiles(scans, digits: 1))
-        let monitor = MainThreadLatencyMonitor()
-
-        // Startup: Start through the first settled layout.
-        let startRecorder = BenchmarkSwitchRecorder()
-        diagnostics.eventObserver = { startRecorder.observe($0) }
-        changeTraceSink = { startRecorder.observe($0) }
-        monitor.start()
-        let startCostBegan = BenchmarkRecord.ResourceMark.now()
-        let startBegan = CACurrentMediaTime()
-        start()
-        let startReturned = CACurrentMediaTime()
-        let startIdle = await benchmarkWaitUntilIdle()
-        let startSettled = CACurrentMediaTime()
-        let startWaitSamples = monitor.stop()
-        let startCost = BenchmarkRecord.ResourceCost(from: startCostBegan, to: .now())
-        diagnostics.eventObserver = nil
-        changeTraceSink = nil
-        let startWaits = startWaitSamples.map(\.milliseconds)
-        let startStalls = Self.stalls(in: startWaitSamples, recorder: startRecorder, thresholds: stallKinds)
-        record.phases.start = .init(callMs: (startReturned - startBegan) * 1_000,
-                                    settledMs: (startSettled - startBegan) * 1_000,
-                                    timedOut: !startIdle, mainThreadWaitsMs: startWaits, stalls: startStalls,
-                                    resourceCost: startCost)
-        lines.append(String(format: "Start: call %.0f ms, settled %.0f ms", (startReturned - startBegan) * 1_000,
-                            (startSettled - startBegan) * 1_000) + (startIdle ? "" : " (timed out)"))
-        lines.append("  main thread: " + Self.stallSummary(startWaits))
-        lines += Self.stallAttributionLines(startStalls)
-        lines.append("  cost: " + Self.costSummary(startCost))
-        if !startIdle { record.failures.append("start: idle wait timed out") }
-        guard isRunning else { return fail("Stagehand did not start. Warning: \(warning ?? "none")") }
-        if arrangesTile {
-            // The focused window shares a tile with a neighbor, so every switch between
-            // tiles crosses or reveals a multi-pane tile: several windows written for one place.
-            navigate(.arrangeTile(.sideBySide))
-            guard await benchmarkWaitUntilIdle() else { return fail("arranging two probe windows did not settle.") }
-            guard state.currentSpace.tiles.contains(where: \.isMultiPane) else {
-                return fail("could not arrange two probe windows side by side.")
-            }
-            // Three tiles at the probes' own 640-point width fit a wide screen with a
-            // negative gap (1640 of 1800 points at -140), so no switch would slide and
-            // the run would measure no motion. Tiles this wide overflow the screen for
-            // every allowed gap, so each switch between tiles scrolls.
-            state = Self.widenedForTileBenchmark(state)
-            enqueue(.refresh)
-            guard await benchmarkWaitUntilIdle() else { return fail("widening the probe tiles did not settle.") }
-            guard let availableFrame,
-                  Self.everyTileSwitchScrolls(state, availableFrame: availableFrame, gap: gap, paneGap: paneGap) else {
-                return fail("the probe tiles fit on screen, so switches would not slide.")
-            }
-        }
-        let frameInterval = 1 / ribbonFramesPerSecond
-
-        // Sequential switches: one at a time, settled between them.
-        var forward = true
-        let sequential = await measureSwitchPhase(count: switches, busy: busy, probes: probes,
-                                                  measuresStacking: measuresStacking, monitor: monitor,
-                                                  frameInterval: frameInterval, stallKinds: stallKinds) {
-            var predicted = state
-            if !predicted.apply(forward ? .focusNext : .focusPrevious) { forward.toggle() }
-            return forward ? .focusNext : .focusPrevious
-        }
-        record.phases.sequential = sequential
-        record.failures += BenchmarkRecord.switchFailures(sequential, name: "sequential")
-        lines.append("Sequential switches:")
-        lines += Self.switchPhaseLines(sequential, measuresStacking: measuresStacking, attributesStalls: true)
-
-        // Rapid switches with reversals, as in acceptance.
-        var rapidRejections = 0
-        let rapidRecorder = BenchmarkSwitchRecorder()
-        diagnostics.eventObserver = { event in
-            rapidRecorder.observe(event)
-            if event == "navigation_focus_rejected" { rapidRejections += 1 }
-        }
-        changeTraceSink = { rapidRecorder.observe($0) }
-        monitor.start()
-        let rapidCostBegan = BenchmarkRecord.ResourceMark.now()
-        let rapidBegan = CACurrentMediaTime()
-        var predicted = state
-        for index in 0..<switches {
-            let action: NavigationAction = index % 7 == 3 || index % 11 == 5 ? .focusPrevious : .focusNext
-            if !predicted.apply(action) {
-                let reverse: NavigationAction = action == .focusNext ? .focusPrevious : .focusNext
-                predicted.apply(reverse)
-                navigate(reverse)
-            } else {
-                navigate(action)
-            }
-            try? await Task.sleep(for: .milliseconds(index % 3 == 0 ? 0 : 40))
-        }
-        let rapidIdle = await benchmarkWaitUntilIdle()
-        let rapidSettled = (CACurrentMediaTime() - rapidBegan) * 1_000
-        let rapidWaitSamples = monitor.stop()
-        let rapidCost = BenchmarkRecord.ResourceCost(from: rapidCostBegan, to: .now())
-        diagnostics.eventObserver = nil
-        changeTraceSink = nil
-        let rapidWaits = rapidWaitSamples.map(\.milliseconds)
-        let rapidStalls = Self.stalls(in: rapidWaitSamples, recorder: rapidRecorder, thresholds: stallKinds)
-        // A busy probe spins 150 ms on activation, longer than the 100 ms Accessibility
-        // timeout, so focus is read after the same pause the other phases leave.
-        try? await Task.sleep(for: .milliseconds(busy ? 300 : 150))
-        let rapidFocusMismatch = finalFocusMismatch()
-        let rapidFocusMatches = rapidFocusMismatch == nil
-        record.phases.rapid = .init(settledMs: rapidSettled, timedOut: !rapidIdle, mainThreadWaitsMs: rapidWaits,
-                                    stalls: rapidStalls, finalFocusMatches: rapidFocusMatches, resourceCost: rapidCost)
-        if !rapidIdle { record.failures.append("rapid: idle wait timed out") }
-        if rapidRejections > 0 { record.failures.append("rapid: focus rejected \(rapidRejections) times") }
-        if let rapidFocusMismatch { record.failures.append("rapid: final focus does not match the ribbon: \(rapidFocusMismatch)") }
-        lines.append(String(format: "Rapid switches: settled %.0f ms after the first", rapidSettled)
-            + (rapidIdle ? "" : " (timed out)"))
-        lines.append("  main thread: " + Self.stallSummary(rapidWaits))
-        lines += Self.stallAttributionLines(rapidStalls)
-        lines.append("  cost: " + Self.costSummary(rapidCost))
-        lines.append("Final focus matches the ribbon: \(rapidFocusMatches)" + (rapidFocusMismatch.map { " (\($0))" } ?? ""))
-
-        if drivesGestures {
-            let gestures = await measureGesturePhase(busy: busy, monitor: monitor, frameInterval: frameInterval,
-                                                     stallKinds: stallKinds)
-            record.phases.gestures = gestures
-            record.failures += BenchmarkRecord.gestureFailures(gestures)
-            lines.append("Gestures (model path: fixed displacement schedules through the gesture handler, "
-                + "not trackpad recognition or delivery):")
-            lines += Self.gesturePhaseLines(gestures)
-        }
-
-        if arrangesTile, let tile = state.currentSpace.tiles.first(where: \.isMultiPane) {
-            // Focus moving between the two panes of the tile: no slide, one focus each.
-            focusWindow(tile.windowIDs[0])
-            if await benchmarkWaitUntilIdle() {
-                var paneIndex = 0
-                let panes = await measureSwitchPhase(count: 16, busy: busy, probes: probes,
-                                                     measuresStacking: false, monitor: monitor,
-                                                     frameInterval: frameInterval, stallKinds: stallKinds) {
-                    defer { paneIndex += 1 }
-                    return paneIndex.isMultiple(of: 2) ? .focusNext : .focusPrevious
-                }
-                record.phases.panes = panes
-                record.failures += BenchmarkRecord.switchFailures(panes, name: "panes")
-                lines.append("Pane switches in the tile:")
-                lines += Self.switchPhaseLines(panes, measuresStacking: false, attributesStalls: false)
-            } else {
-                record.failures.append("panes: focusing the tile's first pane did not settle")
-            }
-        }
-
-        // Space switches: no slide; the outgoing space is parked as a whole.
-        navigate(.moveToSpace(index: 1, follow: false))
-        let spaceSetupIdle = await benchmarkWaitUntilIdle()
-        if spaceSetupIdle, state.spaces[1].windowIDs.count == 1 {
-            var spaceIndex = 0
-            let spaces = await measureSwitchPhase(count: 16, busy: busy, probes: probes,
-                                                  measuresStacking: measuresStacking, monitor: monitor,
-                                                  frameInterval: frameInterval, stallKinds: stallKinds) {
-                defer { spaceIndex += 1 }
-                return spaceIndex.isMultiple(of: 2) ? .nextSpace : .previousSpace
-            }
-            record.phases.spaces = spaces
-            record.failures += BenchmarkRecord.switchFailures(spaces, name: "spaces")
-            lines.append("Space switches:")
-            lines += Self.switchPhaseLines(spaces, measuresStacking: measuresStacking, attributesStalls: false)
-        } else {
-            record.failures.append("spaces: setup failed")
-            lines.append("Space switches: setup failed")
-        }
-
-        // Interface load times.
-        let interfaceCostBegan = BenchmarkRecord.ResourceMark.now()
-        var appBar: [Double] = []
-        for _ in 0..<5 {
-            let began = CACurrentMediaTime()
-            overlays.showNavigation(state: state, windows: windows)
-            appBar.append((CACurrentMediaTime() - began) * 1_000)
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        lines.append("App bar show: " + appBar.map { String(format: "%.1f", $0) }.joined(separator: ", ") + " ms")
-        var settingsTimes: [Double] = []
-        for _ in 0..<2 {
-            let began = CACurrentMediaTime()
-            let settings = SettingsWindow.make(model: self, showOnboarding: {})
-            settings.orderFront(nil)
-            settings.displayIfNeeded()
-            settingsTimes.append((CACurrentMediaTime() - began) * 1_000)
-            settings.close()
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        lines.append("Settings open (create, order front, first draw): "
-            + settingsTimes.map { String(format: "%.0f", $0) }.joined(separator: ", ") + " ms")
-        var quickTimes: [Double] = []
-        for _ in 0..<2 {
-            let began = CACurrentMediaTime()
-            let panel = QuickControlsPanel(contentView: NSHostingView(rootView: QuickControlsView(
-                model: self, openSettings: {}, quit: {}, requestAccessibility: {}
-            )))
-            panel.present(at: CGPoint(x: 400, y: 400))
-            panel.displayIfNeeded()
-            quickTimes.append((CACurrentMediaTime() - began) * 1_000)
-            panel.orderOut(nil)
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        lines.append("Quick controls open: " + quickTimes.map { String(format: "%.0f", $0) }.joined(separator: ", ") + " ms")
-        let interfaceCost = BenchmarkRecord.ResourceCost(from: interfaceCostBegan, to: .now())
-        record.phases.interface = .init(appBarShowMs: appBar, settingsOpenMs: settingsTimes,
-                                        quickControlsOpenMs: quickTimes, resourceCost: interfaceCost)
-        lines.append("Interface cost: " + Self.costSummary(interfaceCost))
-
-        // Idle: nothing driven and no latency monitor, so the cost is Stagehand's own.
-        _ = await benchmarkWaitUntilIdle()
-        try? await Task.sleep(for: Self.idleSettleDelay)
-        let idleBegan = BenchmarkRecord.ResourceMark.now()
-        try? await Task.sleep(for: Self.idleDuration)
-        let idleCost = BenchmarkRecord.ResourceCost(from: idleBegan, to: .now())
-        record.phases.idle = .init(seconds: idleCost.durationMs / 1_000, resourceCost: idleCost)
-        lines.append(String(format: "Idle %.0f s, latency monitor stopped: ", idleCost.durationMs / 1_000)
-            + Self.costSummary(idleCost))
-
-        // The restore runs inside the call, so the call's duration is the main-thread stall.
-        let pauseCostBegan = BenchmarkRecord.ResourceMark.now()
-        let pauseBegan = CACurrentMediaTime()
-        pause()
-        let pauseMilliseconds = (CACurrentMediaTime() - pauseBegan) * 1_000
-        let pauseCost = BenchmarkRecord.ResourceCost(from: pauseCostBegan, to: .now())
-        record.phases.pause = .init(callMs: pauseMilliseconds, resourceCost: pauseCost)
-        lines.append(String(format: "Pause and restore frames: %.0f ms", pauseMilliseconds))
-        lines.append("  cost: " + Self.costSummary(pauseCost))
+    private static func benchmarkHeading(options: BenchmarkOptions, windowCount: Int, probeWindows: [Int],
+                                         switches: Int) -> String {
+        "Benchmark (\(options.busy ? "busy" : "responsive") probes, \(windowCount) windows in "
+        + "\(probeWindows.count) apps (\(probeWindows.map(String.init).joined(separator: "+"))), \(switches) switches"
+        + (options.arrangesTile ? ", two windows side by side in one tile, tiles "
+            + String(format: "%.2f", Self.tileBenchmarkWidthFraction) + " of the screen wide" : "")
+        + (options.drivesGestures ? ", synthetic gestures" : "")
+        + (options.logging ? ")" : ", diagnostic logging off)")
     }
 
     static let probeLabels = ["a", "b", "c"]
@@ -367,7 +184,7 @@ extension StagehandModel {
     static let idleSettleDelay: Duration = .seconds(2)
 
     /// Runs `count` navigations, each settled before the next, and times motion, focus and frames.
-    private func measureSwitchPhase(count: Int, busy: Bool, probes: [NSRunningApplication], measuresStacking: Bool,
+    func measureSwitchPhase(count: Int, busy: Bool, probes: [NSRunningApplication], measuresStacking: Bool,
                                     monitor: MainThreadLatencyMonitor, frameInterval: Double,
                                     stallKinds: BenchmarkRecord.StallKind.Thresholds,
                                     nextAction: () -> NavigationAction) async -> BenchmarkRecord.SwitchPhase {
@@ -452,14 +269,14 @@ extension StagehandModel {
     }
 
     /// Nil when macOS reports the ribbon's focused window; otherwise what each side says.
-    private func finalFocusMismatch() -> String? {
+    func finalFocusMismatch() -> String? {
         guard isRunning else { return "Stagehand is not running" }
         let observed = windowSystem.focusedWindowID()
         guard observed != state.focusedWindowID else { return nil }
         return "macOS reports \(observed ?? "no readable focused window"), the ribbon \(state.focusedWindowID ?? "none")"
     }
 
-    private static func switchPhaseLines(_ phase: BenchmarkRecord.SwitchPhase, measuresStacking: Bool,
+    static func switchPhaseLines(_ phase: BenchmarkRecord.SwitchPhase, measuresStacking: Bool,
                                          attributesStalls: Bool) -> [String] {
         let switches = phase.switches
         var lines = [
