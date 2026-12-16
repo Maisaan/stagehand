@@ -124,9 +124,13 @@ final class NativeWindowRegistry: NSObject {
               frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite,
               frame.width > 0, frame.height > 0, !window.styleMask.contains(.fullScreen) else { return false }
         captureOriginalFrame(windowID: windowID)
+        // AppKit resizes any window it is told to; Accessibility refuses a size for a
+        // window without a resize control. Refuse it here too, so layout sees a fixed size.
+        var accepted = frame
+        if !window.styleMask.contains(.resizable) { accepted.size = accessibilityFrame(window.frame).size }
         // Converting between AppKit and AX coordinates is the same vertical reflection in both directions.
         // Update parked windows while hidden so they never reveal the previous ribbon frame.
-        window.setFrame(accessibilityFrame(frame), display: true, animate: false)
+        window.setFrame(accessibilityFrame(accepted), display: true, animate: false)
         guard restore(windowID: windowID) else { return false }
         let actual = accessibilityFrame(window.frame)
         return abs(actual.minX - frame.minX) <= 1 && abs(actual.minY - frame.minY) <= 1 &&

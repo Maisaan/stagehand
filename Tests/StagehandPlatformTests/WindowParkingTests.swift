@@ -409,6 +409,25 @@ struct WindowParkingTests {
     #expect(!window.isVisible)
 }
 
+/// 2026-12-16: onboarding is fixed-size. Written like Settings, it would have been
+/// stretched to a full tile; an app's fixed window refuses the size through AX.
+@MainActor
+@Test func ownWindowWithoutResizeControlKeepsItsSizeWhenPlaced() {
+    let system = WindowSystem()
+    let window = NSWindow(contentRect: CGRect(x: 200, y: 200, width: 400, height: 300),
+                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.orderFront(nil)
+    let id = system.registerOwnWindow(window: window)
+    let size = window.frame.size
+
+    #expect(!system.setFrame(windowID: id, frame: CGRect(x: 120, y: 80, width: 900, height: 700)))
+    let placed = system.frame(windowID: id)
+    #expect(placed?.origin == CGPoint(x: 120, y: 80))
+    #expect(placed?.size == size)
+}
+
 /// A parked window verified at the side is trusted without reading it again until its
 /// move, resize, or minimize notification clears the check, the parking request (bounds, side, width) changes,
 /// the displays change, or the check is older than the backstop.

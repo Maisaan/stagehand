@@ -73,7 +73,7 @@ extension StagehandModel {
         if let settings {
             settings.makeKeyAndOrderFront(nil)
             NSApp.activate()
-            registerSettingsWindow(settings)
+            manageOwnWindow(settings)
         }
         let began = ContinuousClock.now
         start()

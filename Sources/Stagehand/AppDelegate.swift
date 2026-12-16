@@ -323,7 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSApp.activate()
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
-        if let settingsWindow { model.registerSettingsWindow(settingsWindow) }
+        if let settingsWindow { model.manageOwnWindow(settingsWindow) }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -341,6 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.refreshPermissions()
         NSApp.activate()
         onboardingWindow?.makeKeyAndOrderFront(nil)
+        if let onboardingWindow { model.manageOwnWindow(onboardingWindow) }
     }
 
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
@@ -434,7 +435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func completeOnboarding() {
         UserDefaults.standard.set(true, forKey: Self.onboardingCompleteKey)
-        onboardingWindow?.orderOut(nil)
+        onboardingWindow?.close()
         onboardingWindow = nil
         if model?.accessibilityGranted == true, model?.recoverInterruptedSession() == false { model?.start() }
     }

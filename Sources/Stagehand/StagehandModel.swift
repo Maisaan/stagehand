@@ -788,7 +788,7 @@ final class StagehandModel: ObservableObject {
 
     var focusedWindow: WindowRecord? { windows.first { $0.id == state.focusedWindowID } }
 
-    func registerSettingsWindow(_ window: NSWindow) {
+    func manageOwnWindow(_ window: NSWindow) {
         _ = windowSystem.registerOwnWindow(window: window)
         if isRunning && !isSuspended { scheduleRefresh() }
     }
