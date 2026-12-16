@@ -5,8 +5,7 @@ extension WindowSystem {
     public func focusedWindowID() -> String? {
         let id = NSApp?.isActive == true
             ? nativeWindows.focusedWindowID
-            : resolveFocus(readFocus(systemElement: systemElement, frontmostPID: Self.activeFrontmostPID(),
-                                     in: identityMatcher()))
+            : resolveFocus(focusReader().read())
         lastObservedFocusedWindowID = id
         return id
     }
@@ -21,14 +20,8 @@ extension WindowSystem {
             lastObservedFocusedWindowID = id
             return id
         }
-        let request = FocusReadRequest(system: self, systemElement: systemElement,
-                                       frontmostPID: Self.activeFrontmostPID(), identity: identityMatcher())
-        let read = await withCheckedContinuation { (continuation: CheckedContinuation<FocusRead, Never>) in
-            WindowQueues.focusObservation.async {
-                continuation.resume(returning: request.system.readFocus(
-                    systemElement: request.systemElement, frontmostPID: request.frontmostPID, in: request.identity))
-            }
-        }
+        let reader = focusReader()
+        let read = await WindowQueues.result(on: WindowQueues.focusObservation) { reader.read() }
         let id = resolveFocus(read)
         lastObservedFocusedWindowID = id
         return id
@@ -38,14 +31,6 @@ extension WindowSystem {
         if nativeWindows.contains(windowID: windowID) { return NSApp?.isActive == true }
         guard let pid = windows[windowID]?.record.pid else { return false }
         return Self.activeFrontmostPID() == pid
-    }
-
-    private enum FocusRead: Sendable {
-        case none
-        case own
-        /// `sheet` is set when the focused element was an attached sheet of the window.
-        case external(String?, sheet: SheetRead?)
-        case focusedSheet(String, AXUIElement)
     }
 
     private func resolveFocus(_ read: FocusRead) -> String? {
@@ -69,47 +54,14 @@ extension WindowSystem {
         }
     }
 
+    private func focusReader() -> FocusReader {
+        let frontmostPID = Self.activeFrontmostPID()
+        return FocusReader(identity: identityMatcher(), systemElement: systemElement, frontmostPID: frontmostPID)
+    }
+
     private static func activeFrontmostPID() -> pid_t? {
         guard let frontmost = NSWorkspace.shared.frontmostApplication, frontmost.isActive else { return nil }
         return frontmost.resolvedProcessIdentifier
-    }
-
-    /// The AX part of focusedWindowID(). It waits on the focused app, so it may run off the main thread.
-    nonisolated private func readFocus(systemElement: AXUIElement, frontmostPID: pid_t?,
-                                       in identity: WindowIdentityMatcher) -> FocusRead {
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let result = accessibility.copyAttribute(systemElement, kAXFocusedApplicationAttribute)
-        let focusedApp: AXUIElement
-        if let value = result.value, CFGetTypeID(value) == AXUIElementGetTypeID() {
-            let reportedApp = unsafeDowncast(value, to: AXUIElement.self)
-            var reportedPID: pid_t = 0
-            // Global AX names a process that is not the active frontmost app:
-            // Stagehand after its Start menu closes, or a non-activating panel
-            // such as Raycast. The frontmost app's focused window is the one
-            // the keyboard returns to.
-            if AXUIElementGetPid(reportedApp, &reportedPID) == .success,
-               let frontmostPID, frontmostPID != reportedPID {
-                focusedApp = AXUIElementCreateApplication(frontmostPID)
-            } else {
-                focusedApp = reportedApp
-            }
-        } else if result.error == .noValue, let frontmostPID {
-            // Match focus()'s narrow fallback. A remembered window in a background
-            // app is not evidence of keyboard focus.
-            focusedApp = AXUIElementCreateApplication(frontmostPID)
-        } else {
-            return .none
-        }
-        var focusedPID: pid_t = 0
-        if AXUIElementGetPid(focusedApp, &focusedPID) == .success, focusedPID == ownPID { return .own }
-        guard let focusedWindow = accessibility.elementAttribute(focusedApp, kAXFocusedWindowAttribute) else { return .none }
-        let isSheet = accessibility.attribute(focusedWindow, kAXRoleAttribute) as? String == kAXSheetRole
-        let id = identity.windowID(of: focusedWindow, isSheet: isSheet)
-        guard isSheet, let id else { return .external(id, sheet: nil) }
-        // A synchronous focus check only needs the owner. Leave an existing
-        // sheet intact, and resolve a new one on the same queue as AXSheetCreated.
-        if Thread.isMainThread { return .focusedSheet(id, focusedWindow) }
-        return .external(id, sheet: SheetReader(accessibility: identity.accessibility).read(focusedWindow, ownerID: id, in: identity.snapshot))
     }
 
     /// Reports focus changes macOS made, such as a click or Command-Tab. The newly
@@ -127,22 +79,13 @@ extension WindowSystem {
             return
         }
         focusReportInFlight = true
-        let request = FocusReadRequest(system: self, systemElement: systemElement,
-                                       frontmostPID: Self.activeFrontmostPID(), identity: identityMatcher())
-        WindowQueues.focusObservation.async {
-            let read = request.system.readFocus(systemElement: request.systemElement,
-                                                frontmostPID: request.frontmostPID, in: request.identity)
+        let reader = focusReader()
+        WindowQueues.focusObservation.async { [weak self] in
+            let read = reader.read()
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { request.system.deliverFocusReport(read) }
+                MainActor.assumeIsolated { self?.deliverFocusReport(read) }
             }
         }
-    }
-
-    private struct FocusReadRequest: @unchecked Sendable {
-        let system: WindowSystem
-        let systemElement: AXUIElement
-        let frontmostPID: pid_t?
-        let identity: WindowIdentityMatcher
     }
 
     private func deliverFocusReport(_ read: FocusRead) {
@@ -247,7 +190,10 @@ extension WindowSystem {
             }
             return false
         }
-        let driver = FocusDriver(system: self, tracked: tracked, app: app, recordsDiagnostics: focusDiagnosticsEnabled)
+        let targetID = tracked.record.id
+        let driver = AccessibilityFocusDriver(tracked: tracked, app: app, systemElement: systemElement,
+                                              identities: identityMatcher(), recordsDiagnostics: focusDiagnosticsEnabled,
+                                              isTracked: { [weak self] in self?.windows[targetID] != nil })
         let report = await WindowFocusAttempt.run(driver: driver, recordDiagnostics: focusDiagnosticsEnabled)
         if focusDiagnosticsEnabled { lastFocusReport = report }
         if report.outcome == .focused { lastObservedFocusedWindowID = windowID }
