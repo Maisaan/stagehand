@@ -61,6 +61,7 @@ final class WindowRecoveryJournal {
 
     private(set) var records: [String: WindowRecoveryRecord] = [:]
     private(set) var failure: JournalError?
+    private var holdsRemovalWrites = false
     private let url: URL?
 
     convenience init() {
@@ -141,8 +142,17 @@ final class WindowRecoveryJournal {
         guard !present.isEmpty else { return }
         var updated = records
         for id in present { updated.removeValue(forKey: id) }
-        try write(updated)
+        if !holdsRemovalWrites { try write(updated) }
         records = updated
+    }
+
+    func writingRemovalsOnce(_ body: () -> Void) {
+        let onDisk = records
+        holdsRemovalWrites = true
+        body()
+        holdsRemovalWrites = false
+        guard records != onDisk else { return }
+        do { try write(records) } catch { records.merge(onDisk) { current, _ in current } }
     }
 
     private func write(_ records: [String: WindowRecoveryRecord]) throws {

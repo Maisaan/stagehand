@@ -16,27 +16,24 @@ extension WindowSystem {
             return recovery.interrupted.contains { recovery.journal.records[$0] != nil }
         }
         var foundInterruptedWindow = false
-        var deferredRemovals = Set<String>()
-        for id in recovery.interrupted {
-            if recoverInterruptedWindow(id, deferringJournalRemovalInto: &deferredRemovals) {
-                foundInterruptedWindow = true
+        recovery.journal.writingRemovalsOnce {
+            for id in recovery.interrupted {
+                if recoverInterruptedWindow(id) { foundInterruptedWindow = true }
             }
         }
-        if !deferredRemovals.isEmpty { try? recovery.journal.remove(windowIDs: deferredRemovals) }
         recovery.interrupted = recovery.interrupted.filter { recovery.journal.records[$0] != nil }
         recovery.deferred = recovery.deferred.filter { recovery.journal.records[$0] != nil }
         return foundInterruptedWindow
     }
 
-    private func recoverInterruptedWindow(_ id: String,
-                                          deferringJournalRemovalInto deferredRemovals: inout Set<String>) -> Bool {
+    private func recoverInterruptedWindow(_ id: String) -> Bool {
         guard let record = recovery.journal.records[id] else { return false }
         if Self.ownerIsLive(record) {
             let ownRecord = record.ownerPID == ProcessInfo.processInfo.processIdentifier
             guard ownRecord, !started else { return true }
         }
         guard Self.applicationIsLive(record) else {
-            deferredRemovals.insert(record.windowID)
+            try? recovery.journal.remove(windowID: record.windowID)
             return false
         }
         let element: AXUIElement
@@ -46,14 +43,14 @@ extension WindowSystem {
         case .unavailable:
             return true
         case .fullScreen:
-            forgetRecovery(windowID: record.windowID, deferringJournalRemovalInto: &deferredRemovals)
+            forgetRecovery(windowID: record.windowID)
             return false
         case .onOtherSpace:
             recovery.missing.remove(id)
             return true
         case .absent:
             if recovery.missing.insert(id).inserted { return true }
-            deferredRemovals.insert(id)
+            try? recovery.journal.remove(windowID: id)
             return false
         }
         recovery.missing.remove(id)
@@ -61,11 +58,11 @@ extension WindowSystem {
         let fullscreen = accessibility.copyAttribute(element, "AXFullScreen")
         guard fullscreen.error != .cannotComplete else { return true }
         if fullscreen.value as? Bool == true {
-            forgetRecovery(windowID: record.windowID, deferringJournalRemovalInto: &deferredRemovals)
+            forgetRecovery(windowID: record.windowID)
             return true
         }
         if isAtOrReturnedTo(record.frame, element, windowID: id) {
-            forgetRecovery(windowID: record.windowID, deferringJournalRemovalInto: &deferredRemovals)
+            forgetRecovery(windowID: record.windowID)
         } else if minimized {
             recovery.deferred.insert(id)
         }
@@ -130,19 +127,9 @@ extension WindowSystem {
         }
     }
 
-    private func forgetRecovery(windowID: String, deferringJournalRemovalInto deferredRemovals: inout Set<String>) {
-        if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery forgotten=\(windowID, privacy: .public)") }
-        deferredRemovals.insert(windowID)
-        clearRecoveryState(windowID: windowID)
-    }
-
     private func forgetRecovery(windowID: String) {
         if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery forgotten=\(windowID, privacy: .public)") }
         try? recovery.journal.remove(windowID: windowID)
-        clearRecoveryState(windowID: windowID)
-    }
-
-    private func clearRecoveryState(windowID: String) {
         recovery.interrupted.remove(windowID)
         recovery.deferred.remove(windowID)
         if windows[windowID] != nil {
@@ -223,21 +210,18 @@ extension WindowSystem {
 
     public func restoreAll(retrying: Bool = true) {
         nativeWindows.restoreAll()
-        var deferredRemovals = Set<String>()
-        defer {
-            if !deferredRemovals.isEmpty { try? recovery.journal.remove(windowIDs: deferredRemovals) }
-        }
+        recovery.journal.writingRemovalsOnce { restoreTrackedWindows(retrying: retrying) }
+    }
+
+    private func restoreTrackedWindows(retrying: Bool) {
         var failed = Set<String>()
-        for id in Array(windows.keys)
-        where returnToOriginalFrame(windowID: id, deferringJournalRemovalInto: &deferredRemovals) == .failed {
+        for id in Array(windows.keys) where returnToOriginalFrame(windowID: id) == .failed {
             failed.insert(id)
         }
         for delay in WindowTuning.restoreRetryDelaysMilliseconds
         where retrying && failed.contains(where: { !isNotAnswering(windowID: $0) }) {
             MainThreadActivity.during("restoreAll wait") { Thread.sleep(forTimeInterval: Double(delay) / 1_000) }
-            failed = failed.filter {
-                returnToOriginalFrame(windowID: $0, deferringJournalRemovalInto: &deferredRemovals) == .failed
-            }
+            failed = failed.filter { returnToOriginalFrame(windowID: $0) == .failed }
         }
         for id in failed where recovery.journal.records[id] != nil {
             recovery.interrupted.insert(id)
@@ -255,18 +239,10 @@ extension WindowSystem {
     }
 
     private func returnToOriginalFrame(windowID id: String) -> RestoreOutcome {
-        var removals = Set<String>()
-        let outcome = returnToOriginalFrame(windowID: id, deferringJournalRemovalInto: &removals)
-        if !removals.isEmpty { try? recovery.journal.remove(windowIDs: removals) }
-        return outcome
-    }
-
-    private func returnToOriginalFrame(windowID id: String,
-                                       deferringJournalRemovalInto deferredRemovals: inout Set<String>) -> RestoreOutcome {
         guard let tracked = windows[id] else { return .restored }
         guard tracked.parking.restoreFrame != nil || tracked.originalFrame != nil else { return .restored }
         guard NSRunningApplication(processIdentifier: tracked.record.pid).map(ProcessLiveness.isLive) == true else {
-            forgetRecovery(windowID: id, deferringJournalRemovalInto: &deferredRemovals)
+            forgetRecovery(windowID: id)
             return .restored
         }
         guard accessibility.attribute(tracked.element, "AXFullScreen") as? Bool != true else { return .deferred }
@@ -281,7 +257,7 @@ extension WindowSystem {
                 }
                 return .deferred
             }
-            forgetRecovery(windowID: id, deferringJournalRemovalInto: &deferredRemovals)
+            forgetRecovery(windowID: id)
             return .restored
         }
         guard restore(windowID: id) else { return .failed }
@@ -290,7 +266,7 @@ extension WindowSystem {
                 returnToRecordedFrame(tracked.element, windowID: id, frame: originalFrame)
             }) else { return .failed }
             windows[id]?.originalFrame = nil
-            deferredRemovals.insert(id)
+            try? recovery.journal.remove(windowID: id)
             if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery restored=\(id, privacy: .public) frame=\(String(describing: originalFrame), privacy: .public)") }
         }
         recovery.interrupted.remove(id)
