@@ -118,9 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if let index = arguments.firstIndex(of: "--benchmark"), arguments.indices.contains(index + 1) {
             Task { @MainActor in
-                let rawOutput = self.argumentValue(after: "--raw-output", in: arguments).map { URL(fileURLWithPath: $0) }
                 let report = await model.runBenchmark(probeURL: URL(fileURLWithPath: arguments[index + 1]),
-                                                      busy: arguments.contains("--busy"), rawOutput: rawOutput)
+                                                      options: BenchmarkOptions(arguments: arguments))
                 print(report)
                 if let output = self.acceptanceOutputPath(in: arguments) {
                     try? Data((report + "\n").utf8).write(to: URL(fileURLWithPath: output))
@@ -279,12 +278,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func acceptanceOutputPath(in arguments: [String]) -> String? {
         argumentValue(after: "--acceptance-output", in: arguments)
-    }
-
-    private func argumentValue(after flag: String, in arguments: [String]) -> String? {
-        arguments.firstIndex(of: flag).flatMap {
-            arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
-        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

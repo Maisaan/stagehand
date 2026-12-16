@@ -12,16 +12,16 @@ import StagehandPlatform
 /// `--benchmark`: measures startup, navigation latency, ribbon frame cost, main-thread
 /// stalls, and interface load times against the disposable acceptance probe windows.
 extension StagehandModel {
-    func runBenchmark(probeURL: URL, busy: Bool, switches: Int = 24, rawOutput: URL? = nil) async -> String {
+    func runBenchmark(probeURL: URL, options: BenchmarkOptions, switches: Int = 24) async -> String {
         var record = BenchmarkRecord()
         record.build = .running
         var lines: [String] = []
         let ownerInput = OwnerInputMonitor()
         ownerInput.start()
-        await performBenchmark(probeURL: probeURL, busy: busy, switches: switches, record: &record, lines: &lines)
+        await performBenchmark(probeURL: probeURL, options: options, switches: switches, record: &record, lines: &lines)
         record.noteOwnerInput(ownerInput.stop())
         lines.append("Owner input during run: \(record.ownerInput ?? "unknown")")
-        if let rawOutput {
+        if let rawOutput = options.rawOutput {
             do {
                 try record.jsonData().write(to: rawOutput)
             } catch {
@@ -32,7 +32,7 @@ extension StagehandModel {
         return lines.joined(separator: "\n")
     }
 
-    private func performBenchmark(probeURL: URL, busy: Bool, switches: Int,
+    private func performBenchmark(probeURL: URL, options: BenchmarkOptions, switches: Int,
                                   record: inout BenchmarkRecord, lines: inout [String]) async {
         func fail(_ reason: String) {
             record.failures.append("setup: " + reason)
@@ -49,14 +49,12 @@ extension StagehandModel {
         let activityWasEnabled = MainThreadActivity.isEnabled
         MainThreadActivity.setEnabled(true)
         defer { MainThreadActivity.setEnabled(activityWasEnabled) }
-        let logging = !ProcessInfo.processInfo.arguments.contains("--no-diagnostics")
-        let measuresStacking = ProcessInfo.processInfo.arguments.contains("--stacking")
-        let arrangesTile = ProcessInfo.processInfo.arguments.contains("--tiles")
-        let drivesGestures = ProcessInfo.processInfo.arguments.contains("--gestures")
-        let arguments = ProcessInfo.processInfo.arguments
-        let requestedWindows = arguments.firstIndex(of: "--probe-windows")
-            .flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
-        guard let probeWindows = Self.probeWindows(total: requestedWindows ?? Self.defaultProbeWindowCount) else {
+        let busy = options.busy
+        let logging = options.logging
+        let measuresStacking = options.measuresStacking
+        let arrangesTile = options.arrangesTile
+        let drivesGestures = options.drivesGestures
+        guard let probeWindows = Self.probeWindows(total: options.probeWindowTotal ?? Self.defaultProbeWindowCount) else {
             return fail("--probe-windows needs a whole number of at least \(Self.probeLabels.count).")
         }
         let windowCount = probeWindows.reduce(0, +)
