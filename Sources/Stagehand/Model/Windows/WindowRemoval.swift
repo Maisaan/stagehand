@@ -10,12 +10,8 @@ func removeTerminatedApplication(
     restoration: inout WorkspaceRestoration,
     trackedWindowIDs: Set<String>
 ) -> Set<String> {
-    let removedIDs = Set(windows.lazy.filter { $0.pid == pid }.map(\.id))
-    guard !removedIDs.isEmpty else { return [] }
-    windows.removeAll { removedIDs.contains($0.id) }
-    restoration.reconcile(state: &state, windowIDs: windows.map(\.id),
-                          trackedWindowIDs: trackedWindowIDs.subtracting(removedIDs))
-    return removedIDs
+    removeWindows(ofApplication: pid, windows: &windows, state: &state, restoration: &restoration,
+                  trackedWindowIDs: trackedWindowIDs, forgettingRemoved: true)
 }
 
 /// The app's windows leave the layout but stay tracked, so their memberships are
@@ -27,10 +23,23 @@ func removeApplicationWindows(
     restoration: inout WorkspaceRestoration,
     trackedWindowIDs: Set<String>
 ) -> Set<String> {
+    removeWindows(ofApplication: pid, windows: &windows, state: &state, restoration: &restoration,
+                  trackedWindowIDs: trackedWindowIDs, forgettingRemoved: false)
+}
+
+private func removeWindows(
+    ofApplication pid: Int32,
+    windows: inout [WindowRecord],
+    state: inout WorkspaceState,
+    restoration: inout WorkspaceRestoration,
+    trackedWindowIDs: Set<String>,
+    forgettingRemoved: Bool
+) -> Set<String> {
     let removedIDs = Set(windows.lazy.filter { $0.pid == pid }.map(\.id))
     guard !removedIDs.isEmpty else { return [] }
     windows.removeAll { removedIDs.contains($0.id) }
-    restoration.reconcile(state: &state, windowIDs: windows.map(\.id), trackedWindowIDs: trackedWindowIDs)
+    restoration.reconcile(state: &state, windowIDs: windows.map(\.id),
+                          trackedWindowIDs: forgettingRemoved ? trackedWindowIDs.subtracting(removedIDs) : trackedWindowIDs)
     return removedIDs
 }
 
