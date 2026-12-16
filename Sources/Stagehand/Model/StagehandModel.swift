@@ -27,17 +27,17 @@ enum PreferenceKey {
 @MainActor
 final class StagehandModel: ObservableObject {
     // Written only by StagehandModel and its extensions; views treat these as read-only.
-    @Published internal(set) var state = WorkspaceState() {
+    @Published var state = WorkspaceState() {
         didSet { if isRunning, state != oldValue { scheduleLayoutSave() } }
     }
-    @Published internal(set) var windows: [WindowRecord] = []
+    @Published var windows: [WindowRecord] = []
     @Published private(set) var isRunning = false
     @Published private(set) var isSuspended = false
     @Published private(set) var accessibilityGranted = false
     @Published private(set) var launchAtLoginEnabled = false
     @Published private(set) var launchAtLoginRequiresApproval = false
     @Published private(set) var inputIssues: [String] = []
-    @Published internal(set) var warning: String? {
+    @Published var warning: String? {
         didSet {
             if let warning, !isSuspended { overlays.showWarning(warning) }
         }
@@ -921,7 +921,6 @@ final class StagehandModel: ObservableObject {
         }
         warning = nil
         if !waitingPIDs.isEmpty {
-            let names = Self.applicationNames(waitingPIDs)
             diagnostics.record("start_with_applications_set_aside", details: [
                 "pids": waitingPIDs.map(String.init).sorted().joined(separator: ","),
                 "apps": Self.bundleIdentifiers(waitingPIDs).joined(separator: ",")
