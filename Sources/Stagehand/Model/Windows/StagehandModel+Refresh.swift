@@ -12,19 +12,7 @@ extension StagehandModel {
 
     func scheduleRefresh(immediately: Bool = false) {
         guard isManaging else { return }
-        // A change during a read: keep that read and scan once more after it.
-        // Cancelling it threw the read away and waited out the debounce again
-        // (a launch on 2026-10-26 15:25:15 local lost ~110 ms and a full scan).
-        if let scanning = refreshScanningGeneration, scanning == refreshGeneration,
-           refreshTask?.isCancelled == false {
-            refreshRescanRequested = true
-            return
-        }
-        // A scan due at once already covers a later change; restarting the debounce
-        // delayed a new window's scan 100 ms (observer registration, 2026-11-21 09:45:20 local).
-        if !immediately, refreshImmediateGeneration == refreshGeneration, refreshTask?.isCancelled == false {
-            return
-        }
+        if refreshAlreadyCovers(immediately: immediately) { return }
         refreshTask?.cancel()
         refreshGeneration &+= 1
         let generation = refreshGeneration
@@ -44,53 +32,30 @@ extension StagehandModel {
                 guard !Task.isCancelled, let self, self.isRunning, !self.isSuspended else { return }
                 attempts += 1
                 guard attempts <= self.refreshRetryLimit else {
-                    // Something has kept the ribbon busy or unreadable for the whole
-                    // budget. Stop polling; the next window change schedules again.
-                    self.diagnostics.record("refresh_starved", details: [
-                        "attempts": String(attempts - 1),
-                        "staleScans": String(staleScans),
-                        "workerActive": String(self.changes.isProcessing),
-                        "motionRunning": String(self.ribbonMotion.isRunning),
-                        "gestureActive": String(self.gestureBase != nil)
-                    ])
+                    self.recordRefreshStarved(attempts: attempts, staleScans: staleScans)
                     return
                 }
                 delay = Self.refreshRetryDelay(staleScans: staleScans)
-                guard !self.changes.isProcessing, !self.ribbonMotion.isRunning,
-                      self.gestureBase == nil, !self.isLayingOutWindows else { continue }
+                guard !self.refreshMustWait else { continue }
                 // Scanning on another Desktop could admit its windows.
-                guard self.desktopScope.refresh() == .home else {
-                    self.nativeDesktopChanged()
-                    return
-                }
+                guard self.confirmHomeDesktop() else { return }
                 let current: [WindowRecord]
                 self.endImmediateRefreshWait(generation)
                 self.refreshScanningGeneration = generation
                 defer { if self.refreshScanningGeneration == generation { self.refreshScanningGeneration = nil } }
-                if staleScans >= self.refreshStaleScanFallback {
-                    // Windows keep changing under the background reader. One
-                    // synchronous scan cannot be invalidated the same way.
-                    self.diagnostics.record("refresh_scan_fallback", details: ["staleScans": String(staleScans)])
-                    current = self.windowSystem.scanWindows()
-                } else {
-                    // Read windows off the main thread. Windows changed during the read
-                    // (closed, minimized, another scan) make it stale; try again.
-                    guard let scanned = await self.windowSystem.scanWindowsOffMain() else {
-                        staleScans += 1
-                        delay = Self.refreshRetryDelay(staleScans: staleScans)
-                        continue
-                    }
-                    current = scanned
+                // Windows changed during an off-main read (closed, minimized, another scan)
+                // make it stale; try again.
+                guard let scanned = await self.readWindowsForRefresh(staleScans: staleScans) else {
+                    staleScans += 1
+                    delay = Self.refreshRetryDelay(staleScans: staleScans)
+                    continue
                 }
+                current = scanned
                 // Focus, like the scan, is read off the main thread.
                 let observedFocus = await self.windowSystem.focusedWindowIDOffMain()
                 guard !Task.isCancelled, self.isRunning, !self.isSuspended else { return }
-                guard !self.changes.isProcessing, !self.ribbonMotion.isRunning,
-                      self.gestureBase == nil, !self.isLayingOutWindows else { continue }
-                guard self.desktopScope.refresh() == .home else {
-                    self.nativeDesktopChanged()
-                    return
-                }
+                guard !self.refreshMustWait else { continue }
+                guard self.confirmHomeDesktop() else { return }
                 self.applyRefresh(current, observedFocusedWindowID: .some(observedFocus))
                 guard self.refreshRescanRequested, !Task.isCancelled else { return }
                 self.refreshRescanRequested = false
@@ -99,6 +64,47 @@ extension StagehandModel {
                 delay = .zero
             }
         }
+    }
+
+    private func refreshAlreadyCovers(immediately: Bool) -> Bool {
+        // A change during a read: keep that read and scan once more after it.
+        // Cancelling it threw the read away and waited out the debounce again
+        // (a launch on 2026-10-26 15:25:15 local lost ~110 ms and a full scan).
+        if let scanning = refreshScanningGeneration, scanning == refreshGeneration,
+           refreshTask?.isCancelled == false {
+            refreshRescanRequested = true
+            return true
+        }
+        // A scan due at once already covers a later change; restarting the debounce
+        // delayed a new window's scan 100 ms (observer registration, 2026-11-21 09:45:20 local).
+        if !immediately, refreshImmediateGeneration == refreshGeneration, refreshTask?.isCancelled == false {
+            return true
+        }
+        return false
+    }
+
+    private var refreshMustWait: Bool {
+        changes.isProcessing || ribbonMotion.isRunning || gestureBase != nil || isLayingOutWindows
+    }
+
+    // Something has kept the ribbon busy or unreadable for the whole
+    // budget. Stop polling; the next window change schedules again.
+    private func recordRefreshStarved(attempts: Int, staleScans: Int) {
+        diagnostics.record("refresh_starved", details: [
+            "attempts": String(attempts - 1),
+            "staleScans": String(staleScans),
+            "workerActive": String(changes.isProcessing),
+            "motionRunning": String(ribbonMotion.isRunning),
+            "gestureActive": String(gestureBase != nil)
+        ])
+    }
+
+    private func readWindowsForRefresh(staleScans: Int) async -> [WindowRecord]? {
+        guard staleScans >= refreshStaleScanFallback else { return await windowSystem.scanWindowsOffMain() }
+        // Windows keep changing under the background reader. One
+        // synchronous scan cannot be invalidated the same way.
+        diagnostics.record("refresh_scan_fallback", details: ["staleScans": String(staleScans)])
+        return windowSystem.scanWindows()
     }
 
     private func endImmediateRefreshWait(_ generation: Int) {
