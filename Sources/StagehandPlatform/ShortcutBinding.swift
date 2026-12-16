@@ -182,7 +182,7 @@ public struct ShortcutBinding: Identifiable, Equatable, Sendable {
                   action: .shareWindowDownSpace),
         ]
         bindings.append(.init(id: "toggleFileExplorer", title: "Show or hide file explorer", group: .stagehand,
-                              key: UInt32(kVK_ANSI_D), modifiers: base, keyLabel: "D", isEnabled: false,
+                              key: UInt32(kVK_Space), modifiers: UInt32(controlKey), keyLabel: "space", isEnabled: true,
                               action: .toggleFileExplorer))
         return bindings
     }()

@@ -7,6 +7,7 @@ import StagehandPlatform
 /// UserDefaults keys owned by the model. Keep every literal here so a renamed
 /// key cannot silently split a preference between its reader and writer.
 enum PreferenceKey {
+    static let fileExplorerRequiresNotchHover = "fileExplorerRequiresNotchHover"
     static let fileExplorerHotCornerEnabled = "fileExplorerHotCornerEnabled"
     static let gesturesEnabled = "gesturesEnabled"
     static let shortcutSwipesEnabled = "shortcutSwipesEnabled"
@@ -40,6 +41,9 @@ final class StagehandModel: ObservableObject {
         didSet {
             if let warning, !isSuspended { overlays.showWarning(warning) }
         }
+    }
+    @Published var fileExplorerRequiresNotchHover: Bool {
+        didSet { preferences.set(fileExplorerRequiresNotchHover, forKey: PreferenceKey.fileExplorerRequiresNotchHover) }
     }
     @Published var fileExplorerHotCornerEnabled: Bool {
         didSet {
@@ -467,6 +471,7 @@ final class StagehandModel: ObservableObject {
             logURL: diagnosticLogURL,
             enabled: preferences.bool(forKey: PreferenceKey.diagnosticLoggingEnabled)
         )
+        fileExplorerRequiresNotchHover = preferences.bool(forKey: PreferenceKey.fileExplorerRequiresNotchHover)
         fileExplorerHotCornerEnabled = preferences.object(forKey: PreferenceKey.fileExplorerHotCornerEnabled) as? Bool ?? true
         gesturesEnabled = preferences.object(forKey: PreferenceKey.gesturesEnabled) as? Bool ?? false
         shortcutSwipesEnabled = preferences.bool(forKey: PreferenceKey.shortcutSwipesEnabled)
@@ -1178,7 +1183,7 @@ final class StagehandModel: ObservableObject {
         case .toggleFileExplorer:
             guard isRunning, !isSuspended, !isRecordingShortcut, !pointer.isButtonDown,
                   desktopScope.refresh() == .home else { return }
-            overlays.toggleFileExplorer()
+            overlays.toggleFileExplorer(requiresNotchHover: fileExplorerRequiresNotchHover)
         default:
             // Tile changes go through the tile change queue, which refuses a tile
             // that would not fit instead of pausing.

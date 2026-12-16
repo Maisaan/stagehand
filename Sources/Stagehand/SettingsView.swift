@@ -259,9 +259,15 @@ struct SettingsView: View {
                             .labelsHidden()
                             .toggleStyle(.switch)
                     }
+                    Divider()
+                    SettingsRow("Require notch hover") {
+                        Toggle("Require notch hover", isOn: $model.fileExplorerRequiresNotchHover)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
                 }
             } footer: {
-                Text("Hold Control and Option (⌃⌥) in the bottom-left corner to browse and drag files from your Desktop.")
+                Text("When hover is required, use the shortcut with the pointer at the top center of the display. The ⌃⌥ bottom-left hot corner works independently.")
             }
 
             SettingsSection("Gestures") {

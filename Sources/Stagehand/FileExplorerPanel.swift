@@ -16,68 +16,72 @@ struct FileExplorerCorner {
     }
 }
 
-/// Store offsets from the usable bottom-left corner so moving a display or
-/// changing the Dock doesn't strand the explorer on a different screen.
+/// AppKit coordinates. On a display without a camera housing, use the same
+/// top-center location just below the menu bar.
 struct FileExplorerPlacement {
-    static let initialSize = CGSize(width: 370, height: 268)
-    static let minimumSize = CGSize(width: 260, height: 160)
-    static let inset: CGFloat = 10
-    let bounds: CGRect
+    static let initialSize = CGSize(width: 408, height: 271)
+    static let shoulder: CGFloat = 10
+    static let rowHeight: CGFloat = 32
+    static let rowSpacing: CGFloat = 4
+    static let listTop: CGFloat = 6
+    static let listBottom: CGFloat = 11
+    let notch: CGRect?
+    let visibleFrame: CGRect
     private let key: String
     private let defaults: UserDefaults
 
-    init(visibleFrame: CGRect, displayID: DisplayID?, defaults: UserDefaults = .standard) {
-        bounds = visibleFrame.insetBy(dx: Self.inset, dy: Self.inset)
-        key = "fileExplorerFrame.\(displayID?.rawValue ?? "default")"
+    init(visibleFrame: CGRect, notch: CGRect?, displayID: DisplayID?, defaults: UserDefaults = .standard) {
+        self.visibleFrame = visibleFrame
+        self.notch = notch
         self.defaults = defaults
+        key = "fileExplorerFrame.\(displayID?.rawValue ?? "default")"
     }
 
-    func restoredFrame(atCorner: Bool) -> CGRect {
-        if let saved = defaults.string(forKey: key) {
-            let relative = NSRectFromString(saved)
-            if !relative.isEmpty {
-                return fitted(relative.offsetBy(dx: bounds.minX, dy: bounds.minY))
-            }
-        }
-        let size = Self.initialSize
-        let center = CGPoint(x: (bounds.midX - size.width / 2).rounded(),
-                             y: (bounds.midY - size.height / 2).rounded())
-        return fitted(CGRect(origin: atCorner ? bounds.origin : center, size: size))
+    var headerHeight: CGFloat { max(42, notch?.height ?? 0) }
+    var minimumWidth: CGFloat { max(300, (notch?.width ?? 0) + 216) }
+    private var singleRowHeight: CGFloat { headerHeight + Self.listTop + Self.rowHeight + Self.listBottom }
+
+    func restoredFrame() -> CGRect {
+        // The old floating explorer's height becomes the scrolling limit.
+        let saved = defaults.string(forKey: key).map(NSRectFromString)
+        return frame(for: saved.flatMap { $0.isEmpty ? nil : $0.size } ?? Self.initialSize)
     }
 
-    func fitted(_ frame: CGRect) -> CGRect {
-        let width = min(bounds.width, max(Self.minimumSize.width, frame.width))
-        let height = min(bounds.height, max(Self.minimumSize.height, frame.height))
-        return CGRect(x: min(max(bounds.minX, frame.minX), bounds.maxX - width),
-                      y: min(max(bounds.minY, frame.minY), bounds.maxY - height),
-                      width: width, height: height)
+    func frame(for size: CGSize) -> CGRect {
+        let center = notch?.midX ?? visibleFrame.midX
+        let top = notch?.maxY ?? visibleFrame.maxY - 6
+        let available = 2 * min(center - visibleFrame.minX, visibleFrame.maxX - center)
+        let width = min(max(minimumWidth, size.width), available - 2 * Self.shoulder)
+        let height = min(max(singleRowHeight, size.height), top - visibleFrame.minY - 10)
+        return CGRect(x: center - width / 2 - Self.shoulder, y: top - height,
+                      width: width + 2 * Self.shoulder, height: height)
     }
 
-    func save(_ frame: CGRect) {
-        let relative = frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
-        defaults.set(NSStringFromRect(relative), forKey: key)
+    func fittedFrame(limit: CGRect, itemCount: Int) -> CGRect {
+        // Keep one row for the empty state or a folder access message.
+        let extraRows = CGFloat(max(0, itemCount - 1))
+        let height = min(limit.height, singleRowHeight + extraRows * (Self.rowHeight + Self.rowSpacing))
+        return CGRect(x: limit.minX, y: limit.maxY - height, width: limit.width, height: height)
     }
 
-    static func snappedOrigin(_ origin: CGPoint, visibleFrame: CGRect) -> CGPoint {
-        let anchor = visibleFrame.insetBy(dx: inset, dy: inset).origin
-        let distance: CGFloat = 14
-        return CGPoint(x: abs(origin.x - anchor.x) <= distance ? anchor.x : origin.x,
-                       y: abs(origin.y - anchor.y) <= distance ? anchor.y : origin.y)
+    func saveSize(of frame: CGRect) {
+        let content = frame.insetBy(dx: Self.shoulder, dy: 0)
+        defaults.set(NSStringFromRect(CGRect(origin: .zero, size: content.size)), forKey: key)
     }
 }
 
 @MainActor
-final class FileExplorerPanel: NSPanel, NSDraggingSource, NSWindowDelegate {
+final class FileExplorerPanel: NSPanel, NSDraggingSource {
     private var explorer: FileExplorer?
     private var outsideClick: Any?
     private var localClick: Any?
+    private var reduceMotion = false
+    var isOpen: Bool { explorer != nil }
 
     init() {
         super.init(contentRect: CGRect(origin: .zero, size: FileExplorerPlacement.initialSize),
-                   styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
-        delegate = self
-        contentMinSize = FileExplorerPlacement.minimumSize
-        isMovableByWindowBackground = false
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isMovable = false
         isOpaque = false
         backgroundColor = .clear
         appearance = NSAppearance(named: .darkAqua)
@@ -91,37 +95,30 @@ final class FileExplorerPanel: NSPanel, NSDraggingSource, NSWindowDelegate {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    private func placement(on screen: NSScreen) -> FileExplorerPlacement {
-        FileExplorerPlacement(visibleFrame: screen.visibleFrame,
-                              displayID: screen.displayNumber.flatMap(DisplayID.init(displayNumber:)))
-    }
+    // The header occupies the menu bar on either side of the physical camera.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    func windowDidEndLiveResize(_ notification: Notification) {
-        finishAdjustment()
-    }
-
-    func finishAdjustment(resetToCorner: Bool = false) {
-        guard let screen else { return }
-        let placement = placement(on: screen)
-        let proposed = resetToCorner ? CGRect(origin: placement.bounds.origin, size: frame.size) : frame
-        let target = placement.fitted(proposed)
-        if target != frame { setFrame(target, display: true) }
-        placement.save(target)
-    }
-
-    func present(on screen: NSScreen, atCorner: Bool) {
-        guard !isVisible else { return }
+    func present(on screen: NSScreen, reduceMotion: Bool) {
+        guard !isOpen else { return }
+        let notch = NavigationHUDGeometry.cameraHousing(
+            screenFrame: screen.frame, safeAreaTop: screen.safeAreaInsets.top,
+            auxiliaryLeft: screen.auxiliaryTopLeftArea, auxiliaryRight: screen.auxiliaryTopRightArea)
+        let placement = FileExplorerPlacement(visibleFrame: screen.visibleFrame, notch: notch,
+                                               displayID: screen.displayNumber.flatMap(DisplayID.init(displayNumber:)))
         let home = FileManager.default.homeDirectoryForCurrentUser
         let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
             ?? home.appending(path: "Desktop", directoryHint: .isDirectory)
         let model = FileExplorer(home: home, desktop: desktop)
         model.onDismiss = { [weak self] in self?.dismiss() }
         explorer = model
-        let hosting = FirstMouseHostingView(rootView: FileExplorerView(explorer: model))
-        hosting.sizingOptions = []
-        contentView = hosting
-        setFrame(placement(on: screen).restoredFrame(atCorner: atCorner), display: false)
+        self.reduceMotion = reduceMotion
+        ignoresMouseEvents = false
+        let surface = FileExplorerSurface(explorer: model, placement: placement)
+        contentView = surface
+        setFrame(surface.fittedFrame, display: false)
+        surface.layoutSubtreeIfNeeded()
         makeKeyAndOrderFront(nil)
+        if !reduceMotion { surface.transition(opening: true) }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         outsideClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss() }
@@ -132,20 +129,30 @@ final class FileExplorerPanel: NSPanel, NSDraggingSource, NSWindowDelegate {
         }
     }
 
-    func dismiss() {
-        guard explorer != nil else { return }
+    func dismiss(animated: Bool = true) {
+        guard isOpen || (!animated && isVisible) else { return }
         if let outsideClick { NSEvent.removeMonitor(outsideClick) }
         if let localClick { NSEvent.removeMonitor(localClick) }
         outsideClick = nil
         localClick = nil
+        explorer?.onListingChange = nil
         explorer = nil
-        orderOut(nil)
-        contentView = nil
+        ignoresMouseEvents = true
+        if animated, !reduceMotion, let surface = contentView as? FileExplorerSurface {
+            surface.transition(opening: false) { [weak self, weak surface] in
+                guard let self, let surface, self.contentView === surface else { return }
+                self.orderOut(nil)
+                self.contentView = nil
+            }
+        } else {
+            orderOut(nil)
+            contentView = nil
+        }
     }
 
-    // The panel outlives its rows, including when the source row disappears mid-drag.
+    // Release the entire drop target immediately, even when Reduce Motion is off.
     func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
-        dismiss()
+        dismiss(animated: false)
     }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -180,49 +187,6 @@ final class FileExplorerPanel: NSPanel, NSDraggingSource, NSWindowDelegate {
             } else {
                 super.sendEvent(event)
             }
-        }
-    }
-}
-
-/// Only the gap in the header moves the panel. The path, search field and file
-/// rows keep their own mouse handling, including while the panel is inactive.
-struct FileExplorerGrip: NSViewRepresentable {
-    func makeNSView(context: Context) -> GripView { GripView() }
-    func updateNSView(_ view: GripView, context: Context) {}
-
-    final class GripView: NSView {
-        private var grabOffset: CGPoint?
-        private var moved = false
-
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-
-        override func mouseDown(with event: NSEvent) {
-            moved = false
-            if event.clickCount == 2 {
-                grabOffset = nil
-                (window as? FileExplorerPanel)?.finishAdjustment(resetToCorner: true)
-            } else {
-                grabOffset = event.locationInWindow
-            }
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            guard let window, let grabOffset else { return }
-            let point = window.convertPoint(toScreen: event.locationInWindow)
-            var origin = CGPoint(x: point.x - grabOffset.x, y: point.y - grabOffset.y)
-            if let screen = window.screen {
-                origin = FileExplorerPlacement.snappedOrigin(origin, visibleFrame: screen.visibleFrame)
-            }
-            if origin != window.frame.origin {
-                moved = true
-                window.setFrameOrigin(origin)
-            }
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            grabOffset = nil
-            if moved { (window as? FileExplorerPanel)?.finishAdjustment() }
         }
     }
 }

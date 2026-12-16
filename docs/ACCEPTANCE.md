@@ -138,11 +138,12 @@ Use ordinary apps with Diagnostic logging on and the Tile gap at your usual valu
 
 ## File explorer
 
-- Drag the six-dot grip to move the explorer clear of the destination. Resize from the edges and corners. Check that dragging a row still starts a file drag. Reopen from the corner and check that the panel retains its size and position. Repeat after relaunch and on a second display.
-- Drag near the left edge, the bottom edge, then both. Each edge should snap independently. Move away and double-click the grip. Check that the panel returns to the bottom-left corner at the same size and stays there on reopening.
-- Hold ⌃⌥ and move the pointer to the bottom-left corner over a destination app. Check that Desktop appears immediately without moving the windows. Navigate into a folder, click a parent in the path, type a partial filename and use the arrow keys. Escape exits search and a second Escape returns keyboard input to the destination app.
-- Move to the bottom-left corner with no keys held. The explorer should stay closed until you hold ⌃⌥. Check that it opens immediately on Desktop. Carrying or releasing a drag in the corner should leave it closed. Disable the corner in General and enable the optional ⌃⌥ D shortcut in Controls. Check that the shortcut opens the explorer on its own.
-- Drag a file onto the app underneath. Check that the panel disappears when dragging begins, the app receives the file and the original stays in place. Repeat with a folder, and with a swipe to a different window during the drag. Check that clicking outside dismisses the panel.
+- With Require notch hover off, press ⌃ Space away from the notch. The black panel expands around the camera into a Desktop list. The path and search controls sit clear of the camera. On an external display without a notch, it opens below the menu bar. Click the up chevron to collapse. With Reduce Motion on, opening and closing are immediate.
+- With Require notch hover on, press the shortcut away from the notch. The explorer stays closed. Hover the notch and press the shortcut. The list replaces the app bar. Move away and press the shortcut again to close. Repeat with a different shortcut in Controls, then reset it.
+- Open a long folder and drag the bottom edge to set a height limit. Scroll to the last file. Filter down to one result, drag a side to change width, then clear the filter. The list should shrink to fit and grow back to the chosen limit. Check that the top stays centered, short folders fit without empty space below the rows, and each display's width and height limit survive reopening and relaunch.
+- With the bottom-left hot corner enabled, hold ⌃⌥ and move to that corner. Repeat with the pointer there first. The explorer opens at the notch immediately in both cases, regardless of the shortcut's hover requirement. Crossing the corner while carrying a drag or dropping there must leave it closed.
+- Browse into a folder and back, type part of a filename, then select with the arrow keys. Escape clears the filter. A second Escape returns keyboard input to the destination app.
+- Drag a file onto the app underneath. The explorer should disappear immediately and the original file should stay in place. Repeat with a folder and while swiping to a different window. Check that clicking outside dismisses the panel.
 
 ## Multiple displays
 

@@ -89,7 +89,7 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
     let enabled = defaults.filter(\.isEnabled)
     #expect(Set(enabled.map(\.chordIgnoringCapsLock)).count == enabled.count)
     #expect(defaults.filter { !$0.isEnabled }.map(\.id)
-        == ["previousWidthPreset", "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay", "toggleFileExplorer"])
+        == ["previousWidthPreset", "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay"])
     #expect(Set(defaults.map(\.id)).count == defaults.count)
     // Load turns off the later of two equal chords, so bindings added later must
     // come last for a user's recorded chord to win over a new default. The four

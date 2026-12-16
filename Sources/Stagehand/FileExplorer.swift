@@ -54,6 +54,7 @@ final class FileExplorer: ObservableObject {
     private var contents: [ExplorerItem]?
     private var preferredSelection: URL?
     var onDismiss: (() -> Void)?
+    var onListingChange: (() -> Void)?
 
     init(home: URL, desktop: URL) {
         path = [home, desktop]
@@ -80,6 +81,7 @@ final class FileExplorer: ObservableObject {
             message = (error as? CocoaError)?.code == .fileReadNoPermission
                 ? "Allow folder access in System Settings → Privacy & Security → Files and Folders."
                 : "Couldn’t read this folder."
+            onListingChange?()
         }
     }
 
@@ -126,19 +128,21 @@ final class FileExplorer: ObservableObject {
         items = query.isEmpty ? contents : contents.filter { $0.name.localizedStandardContains(query) }
         selection = items.first?.url
         message = items.isEmpty ? (query.isEmpty ? "Empty folder" : "No matching files") : nil
+        onListingChange?()
     }
 }
 
 struct FileExplorerView: View {
     @ObservedObject var explorer: FileExplorer
+    let notchWidth: CGFloat
+    let headerHeight: CGFloat
     @FocusState private var editing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 15)
         VStack(spacing: 0) {
             header
-                .frame(height: 42)
+                .frame(height: headerHeight)
                 .overlay(alignment: .bottom) { Color.white.opacity(0.08).frame(height: 1) }
                 .padding(.horizontal, 12)
             if let message = explorer.message {
@@ -146,73 +150,76 @@ struct FileExplorerView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
-                    .padding(20)
+                    .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 rows
             }
         }
-        .background(Color(white: 0.075).opacity(0.97), in: shape)
-        .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .task(id: explorer.folder) { await explorer.load() }
     }
 
     private var header: some View {
-        HStack(spacing: 1) {
-            if explorer.searching {
-                Image(systemName: "magnifyingglass").padding(.horizontal, 6)
-                TextField("Search \(explorer.folder.lastPathComponent)", text: $explorer.query)
-                    .textFieldStyle(.plain)
-                    .focused($editing)
-                    .onAppear { editing = true }
-            } else {
-                ForEach(explorer.path.suffix(3), id: \.self) { folder in
-                    if folder != explorer.path.first {
-                        PhosphorIcon(.caretRight).frame(width: 10, height: 10).opacity(0.6)
-                    }
-                    Button {
-                        explorer.go(to: folder)
-                    } label: {
-                        HStack(spacing: 6) {
-                            if folder == explorer.path.first { Image(systemName: "house.fill") }
-                            Text(folder.lastPathComponent).lineLimit(1)
+        HStack(spacing: 0) {
+            Group {
+                if explorer.searching {
+                    TextField("Search", text: $explorer.query)
+                        .textFieldStyle(.plain)
+                        .focused($editing)
+                        .onAppear { editing = true }
+                } else {
+                    HStack(spacing: 3) {
+                        if let parent = explorer.path.dropLast().last {
+                            Button { explorer.go(to: parent) } label: {
+                                Image(systemName: explorer.path.count == 2 ? "house.fill" : "chevron.left")
+                                    .frame(width: 22, height: 28)
+                            }
+                            .help("Back to \(parent.lastPathComponent)")
+                            if explorer.path.count == 2 {
+                                PhosphorIcon(.caretRight).frame(width: 10, height: 10).opacity(0.6)
+                            }
                         }
-                        .padding(.horizontal, 5).frame(height: 27)
-                        .foregroundStyle(.white.opacity(folder == explorer.folder ? 1 : 0.65))
-                        .fontWeight(folder == explorer.folder ? .semibold : .medium)
+                        Text(explorer.folder.lastPathComponent)
+                            .lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(.white).fontWeight(.semibold)
+                            .help(explorer.folder.path)
                     }
-                    .help(folder.path)
                 }
             }
-            Spacer(minLength: 32)
-                .frame(height: 32)
-                .overlay(alignment: .trailing) {
-                    PhosphorIcon(.dotsSixVertical)
-                        .frame(width: 16, height: 16)
-                        .padding(.horizontal, 8)
-                        .opacity(0.65)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+            // Keep the physical camera clear. Both wings have equal widths.
+            Color.clear.frame(width: notchWidth)
+            HStack(spacing: 5) {
+                Button {
+                    if explorer.searching { explorer.endSearch() } else { explorer.searching = true }
+                } label: {
+                    Image(systemName: explorer.searching ? "xmark" : "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 28, height: 28)
                 }
-                .overlay { FileExplorerGrip() }
-                .help("Drag to move. Double-click to return to the bottom-left corner.")
-            Button {
-                if explorer.searching { explorer.endSearch() } else { explorer.searching = true }
-            } label: {
-                Image(systemName: explorer.searching ? "xmark" : "magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 28, height: 28)
+                .help(explorer.searching ? "Close search" : "Search this folder")
+                Rectangle().fill(.white.opacity(0.18)).frame(width: 1, height: 13)
+                Button { explorer.onDismiss?() } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .help("Collapse file explorer")
             }
-            .help(explorer.searching ? "Close search" : "Search this folder")
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
         }
         .buttonStyle(ResponsiveButtonStyle(reduceMotion: reduceMotion, configuration: .default))
         .font(.system(size: 12.5))
-        .foregroundStyle(.white.opacity(0.65))
+        .foregroundStyle(.white.opacity(0.75))
     }
 
     private var rows: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: 4) {
+                LazyVStack(spacing: FileExplorerPlacement.rowSpacing) {
                     ForEach(explorer.items) { item in
                         ExplorerRow(item: item, explorer: explorer)
                     }
@@ -224,8 +231,8 @@ struct FileExplorerView: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
+        .padding(.top, FileExplorerPlacement.listTop)
+        .padding(.bottom, FileExplorerPlacement.listBottom)
     }
 }
 
@@ -261,7 +268,7 @@ private struct ExplorerRow: View {
         }
         .foregroundStyle(.white.opacity(0.46))
         .padding(.leading, 6).padding(.trailing, 11)
-        .frame(height: 32)
+        .frame(height: FileExplorerPlacement.rowHeight)
         .background(.white.opacity(explorer.selection == item.url ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
             FileDragSource(url: item.url) { clicks in

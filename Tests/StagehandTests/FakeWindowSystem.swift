@@ -463,7 +463,11 @@ final class FakeOverlays: NavigationPresenting {
     func setShortcutHints(_ bindings: [ShortcutBinding], swipeTip: String?) {}
     var fileExplorerHotCornerEnabled = false
     var fileExplorerToggles = 0
-    func toggleFileExplorer() { fileExplorerToggles += 1 }
+    var fileExplorerRequiresNotchHover = false
+    func toggleFileExplorer(requiresNotchHover: Bool) {
+        fileExplorerRequiresNotchHover = requiresNotchHover
+        fileExplorerToggles += 1
+    }
     func toggleShortcutHints() { shortcutHintToggles += 1 }
     func hide() {
         if borderFrame != nil { borderVisibility.append(false) }

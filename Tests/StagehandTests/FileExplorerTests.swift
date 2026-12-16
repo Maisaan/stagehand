@@ -120,9 +120,9 @@ import StagehandPlatform
 @MainActor
 @Test func fileExplorerShortcutAndHotCornerLeaveTheRibbonAlone() async throws {
     let binding = try #require(ShortcutBinding.defaults.first { $0.action == .toggleFileExplorer })
-    #expect(!binding.isEnabled && binding.action.isStagehandCommand)
-    #expect(binding.key == UInt32(kVK_ANSI_D))
-    #expect(binding.modifiers == UInt32(controlKey | optionKey))
+    #expect(binding.isEnabled && binding.action.isStagehandCommand)
+    #expect(binding.key == UInt32(kVK_Space))
+    #expect(binding.modifiers == UInt32(controlKey))
     let harness = ModelHarness(windowIDs: ["a", "b"], focused: "b")
     defer { harness.cleanUp() }
     harness.model.navigateFromKeyboard(binding.action)
@@ -137,10 +137,15 @@ import StagehandPlatform
     #expect(defaults.object(forKey: PreferenceKey.fileExplorerHotCornerEnabled) as? Bool == false)
     harness.model.navigateFromKeyboard(binding.action)
     #expect(harness.overlays.fileExplorerToggles == 1)
+    #expect(!harness.overlays.fileExplorerRequiresNotchHover)
+    harness.model.fileExplorerRequiresNotchHover = true
+    harness.model.navigateFromKeyboard(binding.action)
+    #expect(harness.overlays.fileExplorerRequiresNotchHover)
+    #expect(defaults.bool(forKey: PreferenceKey.fileExplorerRequiresNotchHover))
     #expect(harness.model.state == initial)
     harness.pointer.beginWindowDrag()
     harness.model.navigateFromKeyboard(binding.action)
-    #expect(harness.overlays.fileExplorerToggles == 1)
+    #expect(harness.overlays.fileExplorerToggles == 2)
     harness.pointer.release()
 }
 
@@ -163,37 +168,49 @@ import StagehandPlatform
     #expect(harness.events("drag_and_drop_ended").count == 1)
 }
 
-@Test func fileExplorerSnapsEachEdgeIndependentlyNearTheBottomLeft() {
-    let screen = CGRect(x: -1440, y: 24, width: 1440, height: 850)
-    let corner = screen.insetBy(dx: FileExplorerPlacement.inset, dy: FileExplorerPlacement.inset).origin
-    func snapped(x: CGFloat, y: CGFloat) -> CGPoint {
-        FileExplorerPlacement.snappedOrigin(CGPoint(x: corner.x + x, y: corner.y + y), visibleFrame: screen)
+@MainActor
+@Test func fileExplorerShortcutCanRequireThePointerOverTheNotch() throws {
+    let screen = try #require(NSScreen.screens.first)
+    let number = try #require(screen.displayNumber)
+    var pointer = CGPoint(x: screen.frame.midX, y: screen.frame.midY)
+    let overlays = NavigationOverlays(pointerLocation: { pointer }, pointerPressed: { false })
+    defer { overlays.hide() }
+    overlays.navigationDisplays = {
+        [NavigationDisplay(id: DisplayID(rawValue: "test"), number: number, spaceIndex: 0, isFocused: true)]
     }
-    #expect(snapped(x: -4, y: 6) == corner)
-    #expect(snapped(x: 8, y: 70) == CGPoint(x: corner.x, y: corner.y + 70))
-    #expect(snapped(x: 120, y: -5) == CGPoint(x: corner.x + 120, y: corner.y))
-    #expect(snapped(x: 120, y: 70) == CGPoint(x: corner.x + 120, y: corner.y + 70))
+    overlays.canRevealNavigation = { false }
+    overlays.updateNavigation(state: WorkspaceState(), windows: [])
+    #expect(overlays.fileExplorerScreen(requiresNotchHover: true) == nil)
+    #expect(overlays.fileExplorerScreen(requiresNotchHover: false) === screen)
+    pointer = CGPoint(x: screen.frame.midX, y: screen.frame.maxY)
+    #expect(overlays.fileExplorerScreen(requiresNotchHover: true) === screen)
+    pointer.x = screen.frame.minX + 20
+    #expect(overlays.fileExplorerScreen(requiresNotchHover: true) == nil)
 }
 
-@Test func fileExplorerRestoresTheChosenFramePerDisplayAndKeepsItReachable() throws {
+@Test func fileExplorerRestoresOnlySizeAndKeepsTheCameraCentered() throws {
     let suite = "FileExplorerPlacementTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let screen = CGRect(x: -1600, y: 24, width: 1600, height: 960)
-    func placement(_ id: String, on frame: CGRect) -> FileExplorerPlacement {
-        FileExplorerPlacement(visibleFrame: frame, displayID: DisplayID(rawValue: id), defaults: defaults)
-    }
-    let chosen = CGRect(x: -850, y: 330, width: 620, height: 450)
-    placement("A", on: screen).save(chosen)
-    #expect(placement("A", on: screen).restoredFrame(atCorner: true) == chosen)
-    #expect(placement("A", on: screen).restoredFrame(atCorner: false) == chosen)
-    let other = placement("B", on: screen)
-    #expect(other.restoredFrame(atCorner: true).origin == other.bounds.origin)
-    let moved = placement("A", on: screen.offsetBy(dx: 1600, dy: -24))
-    #expect(moved.restoredFrame(atCorner: true) == chosen.offsetBy(dx: 1600, dy: -24))
-    let small = placement("A", on: CGRect(x: 0, y: 0, width: 600, height: 420))
-    #expect(small.bounds.contains(small.restoredFrame(atCorner: true)))
-    #expect(placement("A", on: screen).restoredFrame(atCorner: true) == chosen)
+    let visible = CGRect(x: -1800, y: 0, width: 1800, height: 1130)
+    let notch = CGRect(x: -1010, y: 1131, width: 220, height: 38)
+    defaults.set("{{500, 150}, {370, 594}}", forKey: "fileExplorerFrame.A")
+    let placement = FileExplorerPlacement(visibleFrame: visible, notch: notch,
+                                           displayID: DisplayID(rawValue: "A"), defaults: defaults)
+    let restored = placement.restoredFrame()
+    #expect(restored.midX == notch.midX && restored.maxY == notch.maxY)
+    #expect(restored.height == 594)
+    #expect(restored.width >= notch.width + 200)
+    let resized = placement.frame(for: CGSize(width: 580, height: 430))
+    #expect(resized.midX == notch.midX && resized.maxY == notch.maxY)
+    placement.saveSize(of: resized)
+    #expect(placement.restoredFrame() == resized)
+    let small = FileExplorerPlacement(visibleFrame: CGRect(x: 0, y: 0, width: 540, height: 370),
+                                      notch: nil, displayID: DisplayID(rawValue: "B"), defaults: defaults)
+    #expect(small.restoredFrame().height == FileExplorerPlacement.initialSize.height)
+    let large = small.frame(for: CGSize(width: 1700, height: 1280))
+    #expect(small.visibleFrame.contains(large))
+    #expect(large.midX == small.visibleFrame.midX && large.maxY < small.visibleFrame.maxY)
 }
 
 @MainActor
@@ -206,10 +223,13 @@ import StagehandPlatform
     try Data().write(to: folder.appending(path: "Example.txt"))
     let explorer = FileExplorer(home: home, desktop: folder)
     await explorer.load()
-    let hosting = FirstMouseHostingView(rootView: FileExplorerView(explorer: explorer))
-    hosting.sizingOptions = []
-    hosting.frame = CGRect(x: 0, y: 0, width: 370, height: 268)
-    hosting.layoutSubtreeIfNeeded()
+    let placement = FileExplorerPlacement(visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1130),
+                                           notch: CGRect(x: 790, y: 1131, width: 220, height: 38), displayID: nil)
+    // SwiftUI forwards hit tests to embedded AppKit views only inside a window.
+    let panel = FileExplorerPanel()
+    let hosting = FileExplorerSurface(explorer: explorer, placement: placement)
+    panel.contentView = hosting
+    defer { panel.contentView = nil }
     func target<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
         if let target = view as? T { return target }
         for child in view.subviews {
@@ -217,16 +237,66 @@ import StagehandPlatform
         }
         return nil
     }
-    for size in [FileExplorerPlacement.minimumSize, CGSize(width: 560, height: 440)] {
-        hosting.setFrameSize(size)
+    for size in [CGSize(width: placement.minimumWidth, height: 160), CGSize(width: 560, height: 440)] {
+        panel.setFrame(placement.frame(for: size), display: false)
         hosting.layoutSubtreeIfNeeded()
         let row = try #require(target(FileDragSource.DragView.self, in: hosting))
-        let grip = try #require(target(FileExplorerGrip.GripView.self, in: hosting))
         let fileArea = row.convert(row.bounds, to: hosting)
-        let gripArea = grip.convert(grip.bounds, to: hosting)
         #expect(fileArea.width == size.width - 16)
         #expect(row.source.url.lastPathComponent == "Example.txt")
-        #expect(gripArea.width >= 24 && hosting.bounds.contains(gripArea))
-        #expect(!gripArea.intersects(fileArea))
+        #expect(fileArea.maxY <= hosting.bounds.maxY - placement.headerHeight)
+        #expect(hosting.hitTest(CGPoint(x: hosting.bounds.midX, y: 2)) === hosting)
+        #expect(hosting.hitTest(CGPoint(x: hosting.bounds.midX, y: fileArea.midY)) === row)
     }
+}
+
+@MainActor
+@Test func fileExplorerFitsResultsWithoutLosingTheSavedHeightLimit() async throws {
+    let suite = "FileExplorerSizing.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let placement = FileExplorerPlacement(visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1130),
+                                           notch: CGRect(x: 790, y: 1131, width: 220, height: 38),
+                                           displayID: nil, defaults: defaults)
+    let manager = FileManager.default
+    let folder = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: folder) }
+    for index in 0..<20 { try Data().write(to: folder.appending(path: "File-\(index).txt")) }
+
+    let explorer = FileExplorer(home: folder.deletingLastPathComponent(), desktop: folder)
+    let panel = FileExplorerPanel()
+    let surface = FileExplorerSurface(explorer: explorer, placement: placement)
+    panel.contentView = surface
+    defer { panel.contentView = nil }
+    func drag(from point: CGPoint, by delta: CGSize) throws {
+        func mouse(_ type: NSEvent.EventType, at location: CGPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0,
+                                            windowNumber: panel.windowNumber, context: nil, eventNumber: 0,
+                                            clickCount: 1, pressure: 1))
+        }
+        surface.layoutSubtreeIfNeeded()
+        surface.mouseDown(with: try mouse(.leftMouseDown, at: point))
+        let end = CGPoint(x: point.x + delta.width, y: point.y + delta.height)
+        surface.mouseDragged(with: try mouse(.leftMouseDragged, at: end))
+        surface.mouseUp(with: try mouse(.leftMouseUp, at: end))
+    }
+    let limit = placement.restoredFrame()
+    panel.setFrame(surface.fittedFrame, display: false)
+    await explorer.load()
+    #expect(panel.frame == limit)
+    try drag(from: CGPoint(x: surface.bounds.midX, y: 2), by: CGSize(width: 0, height: -90))
+    let taller = panel.frame
+    #expect(taller.height == limit.height + 90)
+    explorer.query = "File-0."
+    let single = panel.frame
+    #expect(single.height < limit.height)
+    #expect(single.maxY == limit.maxY && single.midX == limit.midX)
+    try drag(from: CGPoint(x: surface.bounds.maxX - 11, y: 20), by: CGSize(width: 40, height: 0))
+    #expect(panel.frame.width > single.width && panel.frame.height == single.height)
+    #expect(placement.restoredFrame().height == taller.height)
+    explorer.query = "absent"
+    #expect(panel.frame.height < limit.height)
+    explorer.endSearch()
+    #expect(panel.frame == placement.restoredFrame())
 }

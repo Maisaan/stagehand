@@ -73,11 +73,17 @@ The **app bar** appears under the notch (or top center) when you navigate or hov
 
 ### File explorer
 
-Hold Control and Option (⌃⌥) with the pointer in the bottom-left corner of a display. The explorer opens on Desktop, with the newest files first. Drag a file or folder into an app. The explorer disappears when the drag starts, so you can drop directly onto the window underneath.
+Press ⌃ Space to open Desktop as a list expanding from the notch. On a display without a notch, the list opens at the top center, below the menu bar. Press the shortcut again, click the up chevron, or click outside to close it.
 
-Drag the six-dot grip beside Search to move the explorer. Drag an edge or corner to resize it. The panel snaps to the left and bottom edges. Double-click the grip to return it to the bottom-left corner at its current size. Stagehand remembers your size and position on each display across launches.
+Drag a file or folder into another app. The explorer disappears as soon as the drag starts.
 
-Click a folder to enter it, click the path to go back, or press Delete to go up. Type to filter the folder. Use ↑ / ↓ to select an item and Return to open it. Escape clears search, then closes the explorer. Turn off the hot corner in Settings > General. For keyboard-only access, enable ⌃⌥ D in Settings > Controls.
+The list fits the current folder or search results and scrolls when it reaches its maximum height. Drag either side to set the width or the bottom edge to set the maximum height. Stagehand remembers both settings per display.
+
+Click a folder to enter it. Use the home or back button, or press Delete, to go up. Type to filter the current folder. Use ↑ / ↓ to select an item and Return to open it. Escape clears search, then closes the explorer.
+
+- Change the shortcut in Settings > Controls > Stagehand.
+- In Settings > General > File explorer, turn on **Require notch hover** to open with the shortcut only while the pointer is at the top center. The same shortcut closes the explorer from anywhere.
+- **Bottom-left hot corner** is independent. Hold ⌃⌥ with the pointer in that corner to open the explorer on that display.
 
 ### Displays
 

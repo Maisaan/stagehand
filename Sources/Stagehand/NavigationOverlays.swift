@@ -43,18 +43,20 @@ struct NavigationHUDGeometry {
         contentFrame.offsetBy(dx: -panelFrame.minX, dy: -panelFrame.minY)
     }
 
+    static func cameraHousing(screenFrame: CGRect, safeAreaTop: CGFloat,
+                              auxiliaryLeft: CGRect?, auxiliaryRight: CGRect?) -> CGRect? {
+        guard safeAreaTop > 0, let left = auxiliaryLeft, let right = auxiliaryRight,
+              left.maxX < right.minX, left.maxX >= screenFrame.minX,
+              right.minX <= screenFrame.maxX, left.height > 0, right.height > 0 else { return nil }
+        return CGRect(x: left.maxX, y: screenFrame.maxY - safeAreaTop,
+                      width: right.minX - left.maxX, height: safeAreaTop)
+    }
+
     static func layout(screenFrame: CGRect, visibleFrame: CGRect, safeAreaTop: CGFloat,
                        auxiliaryLeft: CGRect?, auxiliaryRight: CGRect?, windowCount: Int,
                        warningHeight: CGFloat? = nil) -> Self {
-        let notch: CGRect?
-        if safeAreaTop > 0, let left = auxiliaryLeft, let right = auxiliaryRight,
-           left.maxX < right.minX, left.maxX >= screenFrame.minX,
-           right.minX <= screenFrame.maxX, left.height > 0, right.height > 0 {
-            notch = CGRect(x: left.maxX, y: screenFrame.maxY - safeAreaTop,
-                           width: right.minX - left.maxX, height: safeAreaTop)
-        } else {
-            notch = nil
-        }
+        let notch = cameraHousing(screenFrame: screenFrame, safeAreaTop: safeAreaTop,
+                                  auxiliaryLeft: auxiliaryLeft, auxiliaryRight: auxiliaryRight)
         let attached = notch != nil && warningHeight == nil
         let maximumWidth: CGFloat = warningHeight != nil ? 580 : 520
         let limit = max(1, min(maximumWidth, visibleFrame.width - 32))
@@ -238,7 +240,7 @@ final class NavigationOverlays {
     }
 
     func showNavigation(state: WorkspaceState, windows: [WindowRecord]) {
-        fileExplorer?.dismiss()
+        fileExplorer?.dismiss(animated: false)
         presentedDisplay = focusedNavigationDisplay
         MainThreadActivity.during("navigation overlay show") {
             updateNavigation(state: state, windows: windows)
@@ -276,18 +278,35 @@ final class NavigationOverlays {
         shortcutHints.setContent(bindings, swipeTip: swipeTip)
     }
 
-    func toggleFileExplorer() {
-        if fileExplorer?.isVisible == true {
+    func toggleFileExplorer(requiresNotchHover: Bool) {
+        if fileExplorer?.isOpen == true {
             fileExplorer?.dismiss()
-        } else if let screen = screen(of: focusedNavigationDisplay) {
-            showFiles(on: screen, atCorner: false)
+            return
         }
+        guard let screen = fileExplorerScreen(requiresNotchHover: requiresNotchHover) else { return }
+        showFiles(on: screen)
     }
 
-    private func showFiles(on screen: NSScreen, atCorner: Bool) {
+    func fileExplorerScreen(requiresNotchHover: Bool) -> NSScreen? {
+        guard !pointerPressed() else { return nil }
+        let point = pointerLocation()
+        if let hovered = hoverFrames.first(where: { $0.frame.contains(point) }) {
+            return NSScreen.screen(displayNumber: hovered.display.number)
+        }
+        return requiresNotchHover ? nil : screen(of: focusedNavigationDisplay)
+    }
+
+    private func showFiles(on screen: NSScreen) {
+        // The app bar and the explorer share the notch. Retire the bar before
+        // expanding, including any pending exit from the earlier hover.
+        dismissTask?.cancel()
+        hudIsExiting = false
+        pointerKeepsHUDVisible = false
+        contentFrame = nil
+        hud?.orderOut(nil)
         let panel = fileExplorer ?? FileExplorerPanel()
         fileExplorer = panel
-        panel.present(on: screen, atCorner: atCorner)
+        panel.present(on: screen, reduceMotion: reduceMotion())
     }
 
     private func updateFileCorner(at point: CGPoint, modifiers: NSEvent.ModifierFlags) {
@@ -295,7 +314,7 @@ final class NavigationOverlays {
               let target = hoverFrames.first(where: { $0.corner.matches(point, modifiers: modifiers) }),
               !pointerPressed(), fileExplorer?.isVisible != true, canRevealNavigation?() == true,
               let screen = NSScreen.screen(displayNumber: target.display.number) else { return }
-        showFiles(on: screen, atCorner: true)
+        showFiles(on: screen)
     }
 
     func toggleShortcutHints() {
@@ -384,7 +403,7 @@ final class NavigationOverlays {
         let width = max(120, (screen.auxiliaryTopRightArea?.minX ?? 0) - (screen.auxiliaryTopLeftArea?.maxX ?? 0))
         return CGRect(x: geometry.contentFrame.midX - width / 2,
                       y: geometry.contentFrame.maxY - 4, width: width,
-                      height: screen.frame.maxY - geometry.contentFrame.maxY + 4)
+                      height: screen.frame.maxY - geometry.contentFrame.maxY + 5)
     }
 
     /// A panel that accepts mouse events catches every click in its frame, including the
@@ -405,6 +424,7 @@ final class NavigationOverlays {
         let point = pointerLocation()
         // A mouse-up after dropping a file in the corner must not open the explorer.
         if event == .mouseMoved { updateFileCorner(at: point, modifiers: modifiers) }
+        guard fileExplorer?.isVisible != true else { return }
         // A press keeps the panel as it was, so a press on the bar keeps its release,
         // and a drag that started elsewhere is not taken over.
         if let hud, hud.ignoresMouseEvents != hudIgnoresPointer(at: point), !pointerPressed() {
@@ -430,6 +450,7 @@ final class NavigationOverlays {
     }
 
     private func presentHUD(dismissAfter: Duration) {
+        guard fileExplorer?.isVisible != true || hudModel.warning != nil else { return }
         guard let screen = screen(of: presentedDisplay ?? focusedNavigationDisplay) else { return }
         let hud = hudPanel()
         guard let container = hud.contentView as? HUDContainerView else { return }
@@ -550,7 +571,7 @@ final class NavigationOverlays {
     /// the Desktop they were created on. A new HUD panel lays out and draws its content
     /// synchronously on first presentation, a 60-260 ms main-thread stall after unlock.
     func suspend() {
-        fileExplorer?.dismiss()
+        fileExplorer?.dismiss(animated: false)
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
         if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
         globalMouseMonitor = nil

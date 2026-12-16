@@ -44,7 +44,7 @@ protocol NavigationPresenting: AnyObject {
     func showNotice(_ message: String)
     func setShortcutHints(_ bindings: [ShortcutBinding], swipeTip: String?)
     var fileExplorerHotCornerEnabled: Bool { get set }
-    func toggleFileExplorer()
+    func toggleFileExplorer(requiresNotchHover: Bool)
     func toggleShortcutHints()
     /// Hides and releases the panels; the next presentation creates them on the current Desktop.
     func hide()
