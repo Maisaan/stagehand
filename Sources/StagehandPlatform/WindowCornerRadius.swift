@@ -27,8 +27,6 @@ public enum WindowCornerRadius {
 
     nonisolated static let glassAlertCornerRadius: CGFloat = 26
 
-    /// The corner the focus border and placeholders draw for a window of `frame`'s size,
-    /// given the radius read for it, or nil when none could be read.
     public nonisolated static func displayedRadius(
         _ native: CGFloat?,
         window frame: CGRect,

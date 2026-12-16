@@ -1,7 +1,5 @@
 import AppKit
 
-/// An inset field that commits its text when editing ends, including when the user
-/// clicks outside it or its window resigns key.
 class CommittingTextField: InsetTextField, NSTextFieldDelegate {
     private var outsideClickMonitor: Any?
 

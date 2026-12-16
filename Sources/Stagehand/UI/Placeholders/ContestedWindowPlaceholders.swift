@@ -83,7 +83,6 @@ final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
     }
 }
 
-/// The corner of the window a placeholder stands for, read once per window.
 @MainActor
 struct PlaceholderCorner {
     private var windowNumber: CGWindowID?

@@ -1,8 +1,6 @@
 import CoreGraphics
 import StagehandPlatform
 
-/// One window's native corner radius, read again only when its identity or size changes
-/// or while it is unresolved.
 @MainActor
 struct CachedCorner {
     enum UnresolvedRetry {
@@ -16,7 +14,6 @@ struct CachedCorner {
     private var isResolved = false
     private var size: CGSize?
 
-    /// Returns whether the radius was read again.
     @discardableResult
     mutating func update(windowNumber: CGWindowID?, size: CGSize, identityChanged: Bool, refreshShape: Bool,
                          retryUnresolved: UnresolvedRetry) -> Bool {
