@@ -183,9 +183,6 @@ private let testDisplay: CGDirectDisplayID = 1
     #expect(motion.frames["a"]?.minX == -100)
 }
 
-/// The model cancels motion from its frame update when a pointer interaction or
-/// Desktop change interrupts it. An instant move used to drop both callbacks,
-/// leaving the awaiting worker suspended and navigation stopped until a pause.
 @MainActor @Test func instantMotionCancelledFromItsUpdateStillFinishes() {
     let motion = RibbonMotion(frameDriver: TestRibbonFrameDriver(), currentTime: { 0 })
     let frame = CGRect(x: 0, y: 0, width: 10, height: 10)
@@ -245,7 +242,6 @@ private let testDisplay: CGDirectDisplayID = 1
     )
     #expect(rejectedDespiteSetter.map(\.windowID) == ["a"])
 
-    // A closing window, or one whose app is not answering, is not written to.
     var unreadableWrites = 0
     let unreadable = commitRibbonPositions(
         frames: ["a": target],
@@ -295,8 +291,6 @@ struct ConcurrentNavigationCase: Sendable, CustomTestStringConvertible {
     let events: [String]
 }
 
-/// Navigation moves before focus is confirmed. Failed focus cancels the translation and
-/// never commits input. A removal reveals its border only after the translation.
 @MainActor @Test(arguments: [
     ConcurrentNavigationCase(testDescription: "navigation shows the border first", revealBorderFirst: true,
                              focusSucceeds: true,
@@ -342,9 +336,6 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
     #expect(events == expected.events)
 }
 
-/// A display link stops ticking while the display sleeps. The awaiting layout
-/// worker used to stay suspended until the display woke, holding the change
-/// queue with it.
 @MainActor @Test func aDisplayLinkThatNeverFiresCancelsTheAnimationAfterTheWatchdog() async {
     let driver = TestRibbonFrameDriver()
     let motion = RibbonMotion(frameDriver: driver, currentTime: { 0 })
@@ -388,8 +379,6 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
     #expect(!motion.isRunning)
 }
 
-/// Cancelling a task whose animation already finished must not cancel the
-/// animation that replaced it.
 @MainActor @Test func aLateTaskCancellationLeavesTheNextAnimationRunning() async {
     let driver = TestRibbonFrameDriver()
     let motion = RibbonMotion(frameDriver: driver, currentTime: { 0 })
@@ -454,7 +443,6 @@ func focusRunsDuringTranslationAndOnlyConfirmedFocusCommitsInput(_ expected: Con
     #expect(completed)
 }
 
-/// Focus is requested only after the slide, so the app bar must not wait for it.
 @MainActor @Test(.enabled(if: reduceMotionIsOff))
 func theAppBarShowsTheDestinationWhileTheSlideRuns() async {
     let driver = TestRibbonFrameDriver()

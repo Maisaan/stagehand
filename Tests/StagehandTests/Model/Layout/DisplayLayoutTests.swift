@@ -23,8 +23,6 @@ import StagehandTestSupport
 @MainActor
 @Suite(.serialized)
 struct DisplayLayoutTests {
-    /// The built-in display shows space 0 (focused). The external display, to its right,
-    /// shows space 3; space 1 is also on it. "s" is shared by space 2 (built-in) and 3.
     private func twoDisplayHarness() async -> (ModelHarness, DisplayArrangement) {
         let arrangement = DisplayArrangement.builtInBesideExternal
         let harness = ModelHarness(windowIDs: ["a", "b", "c", "d", "s", "f"], focused: "a")

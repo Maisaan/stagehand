@@ -4,15 +4,10 @@ import Testing
 @testable import StagehandCore
 import StagehandTestSupport
 
-// The paths that must keep a multi-pane tile intact.
-
-// MARK: - Returning windows keep their stacks
-
 @Test func aReturningStackedWindowRejoinsItsTileBetweenTheSameNeighbors() {
     let saved = WorkspaceState.stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c", widths: [0.5, 0.6, 0.7],
                         weights: [[1], [1, 2.5, 1], [1]])
     var state = saved
-    // c leaves (minimized, a busy app) and returns.
     state.reconcile(windowIDs: ["a", "b", "d", "e"])
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["b", "d"], ["e"]])
 
@@ -62,7 +57,6 @@ import StagehandTestSupport
     #expect(state.rejoin(windowID: "other", savedTile: Tile(stacking: ["x", "other"]), inSpace: 0) == false)
     #expect(state.rejoin(windowID: "new", savedTile: Tile(stacking: ["b", "new"]), inSpace: 0) == false)
 
-    // A 2x2 grid that lost its bottom-right pane gets it back in place.
     let grid = Tile(panes: .v(.h(.p("a"), .p("b")), .h(.p("c"), .p("d")), weights: [2, 1]))
     var gridState = WorkspaceState(spaces: [SpaceState(tiles: [
         Tile(panes: .v(.h(.p("a"), .p("b")), .p("c"), weights: [2, 1]))
@@ -72,12 +66,10 @@ import StagehandTestSupport
 }
 
 @Test func rejoinOtherwiseGoesBesideTheNearestSavedSiblingOnItsSide() {
-    // The tile changed since: b now sits beside a, not below it.
     var state = WorkspaceState(spaces: [SpaceState(tiles: [Tile(panes: .h(.p("a"), .p("b")))])])
     #expect(state.rejoin(windowID: "c", savedTile: Tile(panes: .v(.p("a"), .p("b"), .p("c"))), inSpace: 0) == true)
     #expect(state.currentSpace.tiles[0].panes == .h(.p("a"), .v(.p("b"), .p("c"))))
 
-    // With no earlier mate present, it goes before the later one, along their saved split.
     var front = WorkspaceState(spaces: [SpaceState(tiles: [Tile(panes: .v(.p("b"), .p("x")))])])
     #expect(front.rejoin(windowID: "a", savedTile: Tile(panes: .h(.p("a"), .p("b"))), inSpace: 0) == true)
     #expect(front.currentSpace.tiles[0].panes == .v(.h(.p("a"), .p("b")), .p("x")))
@@ -102,7 +94,6 @@ import StagehandTestSupport
 
 @Test func aWindowRejoiningAGridKeepsTheOtherPanesWidths() {
     let grid = Tile(panes: .v(.h(.p("a"), .p("b")), .h(.p("c"), .p("d"))), widthFraction: 1)
-    // d was away and the rest of the tile kept its layout: the tile is as wide as before.
     var whole = WorkspaceState(spaces: [SpaceState(tiles: [
         Tile(panes: .v(.h(.p("a"), .p("b")), .p("c")), widthFraction: 1)
     ])])
@@ -110,13 +101,11 @@ import StagehandTestSupport
     #expect(whole.currentSpace.tiles[0].panes == grid.panes)
     #expect(whole.currentSpace.tileWidthFraction(containing: "d") == 1)
 
-    // Only c is here, alone at its pane's width: d beside it doubles the width.
     var alone = WorkspaceState(spaces: [SpaceState(tiles: [Tile(windowID: "c", widthFraction: 0.5)])])
     #expect(alone.rejoin(windowID: "d", savedTile: grid, inSpace: 0) == true)
     #expect(alone.currentSpace.tiles[0].panes == .h(.p("c"), .p("d")))
     #expect(alone.currentSpace.tileWidthFraction(containing: "d") == 1)
 
-    // Below its mate it adds no width.
     var stacked = WorkspaceState(spaces: [SpaceState(tiles: [Tile(windowID: "b", widthFraction: 0.5)])])
     #expect(stacked.rejoin(windowID: "d", savedTile: grid, inSpace: 0) == true)
     #expect(stacked.currentSpace.tiles[0].panes == .v(.p("b"), .p("d")))
@@ -125,24 +114,19 @@ import StagehandTestSupport
 
 @Test func aRejoiningWindowAddsItsShareToTheTilesCurrentWidth() {
     let saved = Tile(panes: .h(.p("a"), .p("b")), widthFraction: 0.6)
-    // b was away and the tile kept its width: b adds its 0.3, not a doubling.
     var kept = WorkspaceState(spaces: [SpaceState(tiles: [Tile(windowID: "a", widthFraction: 0.6)])])
     #expect(kept.rejoin(windowID: "b", savedTile: saved, inSpace: 0) == true)
     #expect(abs(kept.currentSpace.tileWidthFraction(containing: "b") - 0.9) < 1e-9)
 
-    // The user narrowed the tile while b was away: the resize stays and b adds its share.
     var resized = WorkspaceState(spaces: [SpaceState(tiles: [Tile(windowID: "a", widthFraction: 0.4)])])
     #expect(resized.rejoin(windowID: "b", savedTile: saved, inSpace: 0) == true)
     #expect(abs(resized.currentSpace.tileWidthFraction(containing: "b") - 0.7) < 1e-9)
 
-    // Above or below its mates it adds no width.
     var below = WorkspaceState(spaces: [SpaceState(tiles: [Tile(windowID: "a", widthFraction: 0.4)])])
     #expect(below.rejoin(windowID: "b", savedTile: Tile(panes: .v(.p("a"), .p("b")), widthFraction: 0.6),
                          inSpace: 0) == true)
     #expect(below.currentSpace.tileWidthFraction(containing: "b") == 0.4)
 }
-
-// MARK: - Drops and resizes
 
 @Test func aStackedWindowDroppedOutsideItsTileBecomesItsOwnTileThere() {
     var state = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "c", widths: [0.5, 0.6, 0.7])
@@ -171,7 +155,6 @@ import StagehandTestSupport
     #expect(state.setSplitShares(windowID: "c", neighborID: "c", fraction: 0.5) == false)
     #expect(state.setSplitShares(windowID: "missing", neighborID: "c", fraction: 0.5) == false)
 
-    // Across a grid's rows, the rows trade; each row keeps its own columns.
     var grid = WorkspaceState(spaces: [SpaceState(tiles: [
         Tile(panes: .v(.h(.p("a"), .p("b"), weights: [1, 3]), .h(.p("c"), .p("d"))))
     ])])
@@ -219,13 +202,10 @@ import StagehandTestSupport
     }
 }
 
-// MARK: - Minimum heights in a stack
-
 private let screen = CGRect(x: 0, y: 0, width: 1_000, height: 700)
 
 @Test func aStackMemberNeverFallsBelowItsLearnedMinimumHeight() throws {
     let state = WorkspaceState.stacked([["a", "b", "c"]], focus: "a")
-    // Equal shares would be 228; b needs 400, so a and c share the other 284.
     let placements = WindowLayout.placements(for: state, availableFrame: screen, gap: 8,
                                              minimumHeights: ["b": 400, "c": 100, "x": 900])
     #expect(try #require(placements.frame(of: "b")).height == 400)
@@ -237,7 +217,6 @@ private let screen = CGRect(x: 0, y: 0, width: 1_000, height: 700)
 
 @Test func minimumsHoldOneAfterAnotherUntilEveryShareFits() throws {
     let state = WorkspaceState.stacked([["a", "b", "c"]], focus: "a")
-    // b's minimum leaves 92 each for a and c; then c's 150 holds, leaving a 34.
     let placements = WindowLayout.placements(for: state, availableFrame: screen, gap: 8,
                                              minimumHeights: ["b": 500, "c": 150])
     #expect(try #require(placements.frame(of: "b")).height == 500)

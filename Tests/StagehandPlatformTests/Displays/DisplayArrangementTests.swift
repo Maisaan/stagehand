@@ -20,7 +20,6 @@ private let laptopVisible = CGRect(x: 0, y: 70, width: 1512, height: 880)
     #expect(arrangement.fallback == DisplayID(rawValue: "DISPLAY-1"))
     #expect(arrangement.builtIn?.number == 1)
     #expect(arrangement.builtIn?.frame == laptop)
-    // 32 pt menu bar at the top, 70 pt Dock at the bottom.
     #expect(arrangement.builtIn?.visibleFrame == CGRect(x: 0, y: 32, width: 1512, height: 880))
     #expect(arrangement.builtIn?.backingScaleFactor == 2)
     #expect(arrangement.builtIn?.maximumFramesPerSecond == 120)

@@ -14,7 +14,6 @@ import StagehandTestSupport
     #expect(shortcutGestureModifiers(for: commandFlags, bindings: bindings) == UInt32(controlKey | optionKey | cmdKey))
     #expect(shortcutGestureModifiers(for: [], bindings: bindings) == nil)
     #expect(shortcutGestureModifiers(for: [.maskControl], bindings: bindings) == nil)
-    // ⌃⌥⇧ and ⌃⌥⌘⇧ are bound with the arrows too, so those combinations swipe.
     #expect(shortcutGestureModifiers(for: baseFlags.union(.maskShift), bindings: bindings)
         == UInt32(controlKey | optionKey | shiftKey))
     #expect(shortcutGestureModifiers(for: commandFlags.union(.maskShift), bindings: bindings)
@@ -46,8 +45,6 @@ import StagehandTestSupport
         #expect(ShortcutBinding.action(forKey: UInt32(key), modifiers: modifiers,
                                        in: ShortcutBinding.defaults) == nil)
     }
-    // Arrow shortcut swipes look the arrow up under the held modifiers, so every
-    // arrow chord's swipe reaches the same action with no change to the recognizer.
     let bindings = ShortcutBinding.defaults
     for reversed in [true, false] {
         let sign = reversed ? -1.0 : 1.0
@@ -77,9 +74,6 @@ import StagehandTestSupport
     #expect(defaults.filter { !$0.isEnabled }.map(\.id)
         == ["previousWidthPreset", "moveSpaceToPreviousDisplay", "moveSpaceToNextDisplay"])
     #expect(Set(defaults.map(\.id)).count == defaults.count)
-    // Load turns off the later of two equal chords, so bindings added later must
-    // come last for a user's recorded chord to win over a new default. The four
-    // stack bindings were replaced in place.
     #expect(defaults.suffix(16).map(\.id) == [
         "moveWindowLeftInTile", "moveWindowRightInTile", "focusPaneAbove", "focusPaneBelow",
         "moveWindowUpInTile", "moveWindowDownInTile",
@@ -96,8 +90,6 @@ import StagehandTestSupport
     let preferences = TemporaryDefaults()
     defer { preferences.remove() }
     let defaults = preferences.defaults
-    // Saved before tiles, with Previous window recorded on ⌃⌥⌘← and the old stack
-    // bindings, whose ids no longer exist.
     let tileGroupIDs: Set = ["moveWindowLeftInTile", "moveWindowRightInTile", "focusPaneAbove", "focusPaneBelow",
                              "moveWindowUpInTile", "moveWindowDownInTile", "layoutSingle", "layoutSideBySide",
                              "layoutStacked", "layoutGrid", "layoutWideOverTwo"]
@@ -290,7 +282,6 @@ func sizeShortcutChordsResolve(key: Int, flags: CGEventFlags, action: Navigation
 
     let result = ShortcutBinding.loadReportingIssues(from: defaults)
     let loaded = result.bindings
-    // An unsafe saved chord reverts to the default chord but stays off until the user re-enables it.
     var expectedNext = try #require(ShortcutBinding.defaultBinding(id: "focusNext"))
     expectedNext.isEnabled = false
     #expect(loaded.first { $0.id == "focusNext" } == expectedNext)

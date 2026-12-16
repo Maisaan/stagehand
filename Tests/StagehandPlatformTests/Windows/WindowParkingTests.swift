@@ -23,8 +23,6 @@ struct WindowParkingTests {
         let display = CGRect(x: 0, y: 0, width: 1800, height: 1169)
         var actual = original
         let success = parking.park(frame: original, bounds: display, displays: [display], setPosition: { position in
-            // Model the clamp contract. Live app compatibility is validated
-            // separately; this callback does not pretend to be an AX server.
             actual.origin = CGPoint(x: min(position.x, 1799), y: min(position.y, 1121))
             return true
         }, readFrame: { actual })
@@ -34,11 +32,8 @@ struct WindowParkingTests {
         #expect(parking.isParked)
     }
 
-    /// Models an app that keeps 200 points of every window on screen. The default
-    /// limit refuses it and rolls back; a wider allowance parks it where it stops.
     @Test func aWiderRemnantAllowanceAcceptsAClampThatTheDefaultRefuses() {
         var actual = original
-        // Keeps 200 points of the window on the display at either side.
         let clampedSetter: (CGPoint) -> Bool = { position in
             actual.origin = CGPoint(x: min(max(position.x, 200 - actual.width), 1600), y: position.y)
             return true
@@ -60,7 +55,6 @@ struct WindowParkingTests {
         #expect(actual.origin == CGPoint(x: 1600, y: original.minY))
         #expect(allowed.restoreFrame == original)
 
-        // Re-parking judges the window by the same allowance, without another write.
         var writes = 0
         let reparked = allowed.park(frame: actual, bounds: display, displays: [display], preferredSide: .right,
                                     remnantWidth: 240, setPosition: { _ in writes += 1; return true }, readFrame: { actual })
@@ -81,7 +75,6 @@ struct WindowParkingTests {
         var actual = original
         let result = parking.park(frame: original, bounds: display, displays: [display], preferredSide: .right,
                                   remnantWidth: 10_000, setPosition: { position in
-            // Keeps 800 points visible at either side, more than any allowance.
             actual.origin = CGPoint(x: min(max(position.x, -100), 1000), y: position.y)
             return true
         }, readFrame: { actual })
@@ -213,8 +206,6 @@ struct WindowParkingTests {
         #expect(parking.restoreFrame == nil)
     }
 
-    /// Display arrangement or scaling changes move the parking bounds. Confirming an
-    /// existing park must adopt them, or restoring onto the new display looks failed.
     @Test func reparkingAnAlreadyParkedWindowAdoptsTheNewBounds() {
         var parking = makeParkedWindow()
         let moved = CGRect(x: 2000, y: 0, width: 1800, height: 1169)
@@ -312,10 +303,6 @@ struct WindowParkingTests {
         #expect(!parking.isParked)
     }
 
-    /// 2026-10-12T02:53:42Z: a gesture preview asked Finder for a frame near the right
-    /// edge; Finder kept 40 points visible (x=1760). Restoration cleared the saved frame,
-    /// the next parking pass adopted x=1760 as the frame to return to, and at
-    /// 02:58:24Z "Parking restore" succeeded without moving the window.
     @Test func layoutRestoreThatLeavesTheWindowAtTheParkingSideKeepsTheSavedFrame() {
         var parking = makeParkedWindow()
         let requested = CGRect(x: 1770, y: 80, width: 900, height: 700)
@@ -385,9 +372,6 @@ struct WindowParkingTests {
     }
 }
 
-/// 2026-10-01T14:25:21Z: Settings, parked on another space, was hidden but kept an
-/// on-screen frame. Every refresh reported it as reappeared and laid out again
-/// about five times a second, flickering the focus border until restart.
 @MainActor
 @Test func parkedNativeWindowHasNoObservedFrameAndIsHiddenAgainIfShown() {
     let system = WindowSystem()
@@ -402,15 +386,12 @@ struct WindowParkingTests {
     #expect(!window.isVisible)
     #expect(system.observedFrame(windowID: id) == nil)
 
-    // Something shows the window again while Stagehand still considers it parked.
     window.orderFront(nil)
     #expect(system.observedFrame(windowID: id) != nil)
     #expect(system.park(windowID: id, preferredSide: nil))
     #expect(!window.isVisible)
 }
 
-/// 2026-12-16: onboarding is fixed-size. Written like Settings, it would have been
-/// stretched to a full tile; an app's fixed window refuses the size through AX.
 @MainActor
 @Test func ownWindowWithoutResizeControlKeepsItsSizeWhenPlaced() {
     let system = WindowSystem()
@@ -428,9 +409,6 @@ struct WindowParkingTests {
     #expect(placed?.size == size)
 }
 
-/// A parked window verified at the side is trusted without reading it again until its
-/// move, resize, or minimize notification clears the check, the parking request (bounds, side, width) changes,
-/// the displays change, or the check is older than the backstop.
 @Test func aParkedWindowIsReadAgainOnlyWhenItMayHaveMoved() {
     let builtIn = CGRect(x: 0, y: 32, width: 1512, height: 880)
     let check = ParkCheck(at: 100, side: .left, remnantWidth: 64, displayGeneration: 3, bounds: builtIn)
@@ -453,8 +431,6 @@ struct WindowParkingTests {
     #expect(reason(now: 100 + ParkCheck.lifetime) == "expired")
 }
 
-/// 2026-12-16: onboarding opened from Settings is a sheet. It must ride on the Settings
-/// tile, never become a tile of its own, and report where it sits for the focus border.
 @MainActor
 @Test func aSheetRidesOnItsParkedParentAndIsNotATile() throws {
     let system = WindowSystem()

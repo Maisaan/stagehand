@@ -88,7 +88,6 @@ private func recorder(startedAt: TimeInterval = 100) -> OwnerInputRecorder {
     #expect(monitor.stop() == .unknown(reason: "the monitor was not started"))
 }
 
-/// Delivers tapDisabledByUserInput when the tap is disabled, as macOS does.
 private final class FakeTap: @unchecked Sendable {
     private var callback: CGEventTapCallBack?
     private var context: UnsafeMutableRawPointer?

@@ -1,8 +1,6 @@
 import Testing
 @testable import StagehandPlatform
 
-/// The inventory poll keeps its base cadence while windows keep changing and
-/// backs off, up to the maximum, while nothing changes.
 @Test func inventoryPollBacksOffWhileUnchanged() {
     let base = WindowTuning.applicationInventoryPollSeconds
     let maximum = WindowTuning.applicationInventoryMaxPollSeconds

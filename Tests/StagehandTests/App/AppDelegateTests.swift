@@ -4,15 +4,6 @@ import Testing
 @testable import Stagehand
 import StagehandTestSupport
 
-/// Key window status needs the test process to be the active application.
-/// The runner usually starts behind the terminal or editor that launched it,
-/// so activate first; when macOS refuses, skip rather than report a false
-/// failure. The assertions are unchanged when the process is frontmost.
-///
-/// Activating takes focus from the app the user is working in, and the settings
-/// test activates Finder: a plain `swift test` left Finder in front on 2026-10-27,
-/// which looked like a Stagehand launch focusing the wrong window. Run them on request:
-/// `STAGEHAND_ACTIVATION_TESTS=1 swift test`.
 private let requiresActiveTestProcess = ConditionTrait.enabled(
     "Set STAGEHAND_ACTIVATION_TESTS=1 to run; these tests take focus and the test process must become the active application."
 ) {
@@ -21,7 +12,6 @@ private let requiresActiveTestProcess = ConditionTrait.enabled(
     return await testProcessIsActive()
 }
 
-/// The app that was in front before a test activated this process, given focus back afterwards.
 @MainActor private var applicationActiveBeforeTests: NSRunningApplication?
 
 @MainActor
@@ -107,8 +97,6 @@ func quickControlsPanelTakesFocusWhenPresentedWithoutPopoverChrome() async {
 }
 
 @MainActor
-/// 2026-12-16: Settings drew 26 pt corners inside a frame macOS draws at 16 pt, and the
-/// border followed the 26. Content, frame and border must share the window's corner.
 @Test func settingsWindowFocusBorderUsesTheCornerMacOSDrawsItsFrameWith() throws {
     let window = SettingsWindow.make(model: testModel())
     window.orderFrontRegardless()
@@ -169,8 +157,6 @@ func openingSettingsBringsTheAppToTheFrontEveryTime() async throws {
     var settingsWindow: NSWindow?
     defer {
         settingsWindow?.close()
-        // Read once this process was already in front, the frontmost app here is the test
-        // process itself, so the app the user was in comes from before the activation.
         applicationActiveBeforeTests?.activate()
     }
 
@@ -215,7 +201,6 @@ func openingSettingsBringsTheAppToTheFrontEveryTime() async throws {
     #expect(button.accessibilityHelp() == nil)
 }
 
-/// Space colors accept pasted text. A sign must not pass as a hex digit.
 @Test func hexColorParsingRejectsSignsAndWrongLengths() {
     #expect(RGBHexColor.parse("#1E90FF") != nil)
     #expect(RGBHexColor.parse(" 1e90ff ") != nil)
@@ -225,7 +210,6 @@ func openingSettingsBringsTheAppToTheFrontEveryTime() async throws {
     #expect(RGBHexColor.parse("#GGGGGG") == nil)
 }
 
-/// The gap field accepts the period everywhere and the locale's decimal separator.
 @Test func gapParsingAcceptsTheLocaleDecimalSeparator() {
     let german = Locale(identifier: "de_DE")
     let english = Locale(identifier: "en_US")
@@ -242,7 +226,6 @@ func openingSettingsBringsTheAppToTheFrontEveryTime() async throws {
     #expect(GapInput.format(-200, locale: english) == "-200")
 }
 
-/// Icons resolve from the SwiftPM resource bundle under swift test and are parsed once.
 @MainActor
 @Test func phosphorIconsResolveAndAreCached() {
     #expect(PhosphorIconCache.url(for: .gear) != nil)
@@ -258,8 +241,6 @@ func openingSettingsBringsTheAppToTheFrontEveryTime() async throws {
         enabled: false), persistence: .ephemeral)
 }
 
-/// The relaunch helper must wait for this process to exit before opening the
-/// bundle, and must pass a path with spaces or quotes as one shell argument.
 @Test func onboardingRelaunchScriptWaitsForThePidAndQuotesThePath() {
     let script = OnboardingRelaunch.script(pid: 4242, bundlePath: "/Apps/It's here/Stagehand.app")
     #expect(script.hasPrefix("while kill -0 4242 2>/dev/null; do sleep 0.2; done; /usr/bin/open -n "))

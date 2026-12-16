@@ -21,8 +21,6 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     return state
 }
 
-// MARK: - Anchoring
-
 @Test func aNewDisplayTakesTheLowestEmptyUnshownSpaceAndNothingElseMoves() {
     var state = workspace([[], ["b"], [], ["d"]])
     let before = state.spaces.map(\.windowIDs)
@@ -105,8 +103,6 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     #expect(state.spaces[2].displayAnchor == external)
     #expect(state.shownSpaceIndex(on: external) == 2)
 }
-
-// MARK: - Focus and navigation
 
 @Test func previousAndNextSpaceStayOnTheFocusedDisplay() {
     var state = twoDisplays(workspace([["a"], ["b"], ["c"], ["d"]], anchors: [1: external, 3: external]))
@@ -318,8 +314,6 @@ private func twoDisplays(_ state: WorkspaceState) -> WorkspaceState {
     #expect(state.activeSpaceIndex == 0 && state.focusedWindowID == "b")
 }
 
-// MARK: - Invariants and persistence
-
 @Test func displayStateKeepsItsInvariants() throws {
     for seed in UInt64(0)..<300 {
         var generator = SeededGenerator(seed: seed)
@@ -403,10 +397,7 @@ private func displayViolations(_ state: WorkspaceState) -> [String] {
     return problems
 }
 
-// MARK: - Contested windows
-
 @Test func aContestedWindowIsHeldByTheFocusedDisplayThenThePointerThenItsLowestShownSpace() {
-    // Space 0 (built-in, focused) and space 1 (external) both show "s"; space 2 is on the third display.
     var state = workspace([["a", "s"], ["s", "f"], ["s"]], anchors: [1: external, 2: third])
     state.setDisplays([builtIn, external, third], fallback: builtIn)
     let shown: [DisplayID: Set<String>] = [builtIn: ["a", "s"], external: ["s", "f"], third: ["s"]]

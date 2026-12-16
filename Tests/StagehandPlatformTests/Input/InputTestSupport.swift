@@ -6,7 +6,6 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// Scroll phases the input tap sees, named for the tests.
 extension SuppressibleInputEvent {
     static let live = SuppressibleInputEvent.scroll(phase: 2, momentumPhase: 0)
     static let liveBegan = SuppressibleInputEvent.scroll(phase: 1, momentumPhase: 0)

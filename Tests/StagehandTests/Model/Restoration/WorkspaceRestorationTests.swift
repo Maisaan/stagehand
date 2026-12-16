@@ -269,7 +269,6 @@ struct WorkspaceRestorationTests {
         restoration.reconcile(state: &state, windowIDs: ["other"], trackedWindowIDs: ["other", "closed"])
         restoration.reconcile(state: &state, windowIDs: ["other"], trackedWindowIDs: ["other"])
         #expect(state.spaces[1].windowIDs.isEmpty)
-        // Reopening a registered native window can reuse its ID, but it is a new membership.
         restoration.reconcile(state: &state, windowIDs: ["other", "closed"],
                               trackedWindowIDs: ["other", "closed"])
 
@@ -363,9 +362,6 @@ struct WorkspaceRestorationTests {
         #expect(state.spaces[1].windowIDs == ["later"])
     }
 
-    /// Compaction shifts pending snapshots to the live layout. Rolling back an
-    /// interrupted transition must also restore the snapshots that matched it,
-    /// or a busy window rejoins the wrong space.
     @Test func rollingBackACompactingMoveReturnsPendingWindowsToTheirSpace() {
         var state = WorkspaceState(spaces: [
             SpaceState(windowIDs: ["a"]),
@@ -389,8 +385,6 @@ struct WorkspaceRestorationTests {
         #expect(state.spaces[2].windowIDs == ["c", "busy"])
     }
 
-    /// A window that becomes unavailable during a transition keeps its membership
-    /// in the layout the transition rolls back to.
     @Test func rollbackKeepsAWindowThatBecameUnavailableMidTransition() {
         let before = WorkspaceState(spaces: [
             SpaceState(windowIDs: ["left", "minimized", "right"], focusedWindowID: "left")

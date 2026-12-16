@@ -4,8 +4,6 @@ import Testing
 @testable import StagehandCore
 import StagehandTestSupport
 
-// MARK: - Tile operations
-
 @Test func aLoneWindowJoinsTheNeighboringTileAtItsFacingEdgeAndKeepsFocus() {
     var state = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "d", widths: [0.5, 0.6, 0.3])
     #expect(state.moveFocusedWindowSideways(by: -1) == true)
@@ -19,7 +17,6 @@ import StagehandTestSupport
     #expect(edge.moveFocusedWindowSideways(by: 1) == true)
     #expect(edge.currentSpace.tiles.map(\.panes) == [.h(.p("a"), .p("b"))])
     #expect(edge.currentSpace.tiles[0].id == "b")
-    // A join's width is the sum of both, up to the whole display.
     #expect(edge.currentSpace.tileWidthFraction(containing: "a") == 1)
 }
 
@@ -36,14 +33,12 @@ import StagehandTestSupport
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["b", "d"], ["c"], ["e"]])
     #expect(state.focusedWindowID == "c")
     #expect(state.currentSpace.tileWidthFraction(containing: "c") == 0.25)
-    // The tile remembers the pane that took the leaver's place.
     #expect(state.currentSpace.tiles[1].activeWindowID == "d")
 
     #expect(state.moveFocusedWindowSideways(by: -1) == true)
     #expect(state.currentSpace.tiles[1].panes == .h(.p("b"), .p("d"), .p("c")))
     #expect(abs(state.currentSpace.tileWidthFraction(containing: "c") - 0.85) < 1e-9)
 
-    // A stacked window has no pane beside it, so it leaves with the stack's width.
     var stack = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "c", widths: [0.5, 0.6])
     #expect(stack.moveFocusedWindowSideways(by: -1) == true)
     #expect(stack.currentSpace.tiles.map(\.windowIDs) == [["a"], ["c"], ["b"]])
@@ -66,7 +61,6 @@ import StagehandTestSupport
     #expect(state.moveFocusedWindowSideways(by: -1) == true)
     #expect(state.currentSpace.tiles.map(\.id) == ["a"])
     state.focus(windowID: "a")
-    // The founder leaves; the tile keeps its ID and the leaver gets a new one.
     #expect(state.moveFocusedWindowSideways(by: -1) == true)
     #expect(state.currentSpace.tiles.map(\.id) == ["a#2", "a"])
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["b"]])
@@ -118,11 +112,9 @@ import StagehandTestSupport
     state.reconcile(windowIDs: ["a", "b", "e"])
     #expect(state.focusedWindowID == "b")
     state.reconcile(windowIDs: ["a", "e"])
-    // A window alone in its tile hands focus to the next tile's active member.
     #expect(state.focusedWindowID == "e")
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["e"]])
 
-    // Removing a tile's remembered member moves the memory, not the focus.
     var remembered = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "a")
     remembered.focus(windowID: "c")
     remembered.focus(windowID: "a")
@@ -173,9 +165,6 @@ import StagehandTestSupport
     #expect(tile["windowIDs"] == nil)
     #expect(tile["panes"] != nil)
 
-    // Two tiles with ID x; the first repeats b, has an empty ID, a bad weight, a
-    // one-child split and a nested split along its parent's axis; the second
-    // repeats b from the first.
     let repairable = Data(#"""
         {"spaces":[{"tiles":[
           {"id":"x","activeWindowID":"z","panes":{"split":{"axis":"vertical","weights":[-1,2,1],"children":[

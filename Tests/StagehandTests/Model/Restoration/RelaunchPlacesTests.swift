@@ -5,8 +5,6 @@ import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
 
-/// A relaunched app (an update, a crash restart, a quit and reopen) used to join
-/// the active space after the focused window, losing the place it had.
 struct RelaunchPlacesTests {
     private let start = Date(timeIntervalSince1970: 1_000)
 
@@ -36,8 +34,6 @@ struct RelaunchPlacesTests {
         #expect(places.rememberedBundleIdentifiers.isEmpty)
     }
 
-    /// The app was alone in space 2, which closed when it quit; the space reopens
-    /// between its old neighbors and the later space moves back up.
     @Test func relaunchReopensTheSpaceItsAppLeftEmpty() {
         let first = record("first", app: "first", pid: 1)
         let gone = record("old", app: "updated", pid: 2)
@@ -63,8 +59,6 @@ struct RelaunchPlacesTests {
         #expect(state.activeSpaceIndex == 2)
     }
 
-    /// Windows of one app return to their own places, matched by title, even when
-    /// they were neighbors and come back in another order.
     @Test func severalWindowsReturnToTheirOwnPlacesByTitle() {
         let other = record("other", app: "other", pid: 1)
         let mail = record("mail", app: "browser", pid: 2, title: "Mail")
@@ -85,9 +79,6 @@ struct RelaunchPlacesTests {
         #expect(state.currentSpace.windowIDs == ["mail2", "docs2", "other"])
     }
 
-    /// A window closed long before its app quit is not reopened by the relaunch,
-    /// and a window the relaunched app opens well after the others takes the
-    /// usual placement.
     @Test func onlyWindowsClosedByTheQuitAndClaimedPromptlyReturn() {
         let other = record("other", app: "other", pid: 1)
         let early = record("early", app: "browser", pid: 2)

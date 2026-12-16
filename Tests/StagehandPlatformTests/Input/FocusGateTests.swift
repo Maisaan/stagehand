@@ -63,7 +63,6 @@ import StagehandTestSupport
     }
     #expect(gate.pendingEventCount == FocusInputGate.maximumBufferedEvents)
     #expect(gate.processKeyboardEvent(type: .keyDown, event: down))
-    // The held events and the one that did not fit are reported once, as a single count.
     #expect(discarded == [FocusInputGate.maximumBufferedEvents + 1])
     #expect(expired == [token])
     #expect(gate.pendingEventCount == 0)
@@ -110,7 +109,6 @@ import StagehandTestSupport
     #expect(gate.pendingEventCount == 0)
     #expect(await waitUntil { !discarded.isEmpty })
     #expect(discarded == [1])
-    // The held key's release is no longer routed anywhere: it reaches the focused window itself.
     let aUp = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false))
     #expect(!gate.receiveFromTap(type: .keyUp, event: aUp))
     gate.commitTransfer(token: token, processIdentifier: 100)
@@ -167,15 +165,12 @@ import StagehandTestSupport
     #expect(gate.processKeyboardEvent(type: .keyDown, event: down))
     let oldestEmpty = gate.beginTransfer()
     for _ in 0 ..< FocusInputGate.maximumActiveTransfers { _ = gate.beginTransfer() }
-    // The oldest empty transfer was dropped; the one that owns typing was kept.
     #expect(!gate.cancelTransferIfEmpty(token: oldestEmpty))
     #expect(!gate.cancelTransferIfEmpty(token: typed))
     gate.commitTransfer(token: typed, processIdentifier: 100)
     #expect(posted == 1)
 }
 
-/// The tap thread holds typing that follows a trackpad release whose delivery is still
-/// queued, then the release's navigation adopts that transfer on the main actor.
 @MainActor @Test func typingAfterAPendingTrackpadReleaseFollowsItsNavigation() async throws {
     var posted: [Int32] = []
     let gate = FocusInputGate(installsEventTap: false, frontmostProcessIdentifier: { 77 },
@@ -195,7 +190,6 @@ import StagehandTestSupport
     gate.commitTransfer(token: try #require(adopted), processIdentifier: 99)
     #expect(posted == [99])
 
-    // Without a navigation, the typing belongs to the window that was focused when it was typed.
     gate.onBeforeKeyboardEvent = nil
     let consumedAgain = await Task.detached {
         let down = CGEvent(keyboardEventSource: nil, virtualKey: 11, keyDown: true)!
@@ -218,13 +212,10 @@ import StagehandTestSupport
     #expect(!InputController.shouldDispatchHotKey(.focusNext, tapHandlesNavigation: true))
     #expect(!InputController.shouldDispatchHotKey(.goToSpace(index: 2), tapHandlesNavigation: true))
     #expect(InputController.shouldDispatchHotKey(.focusNext, tapHandlesNavigation: false))
-    // The tap passes these through on purpose, so Carbon is their only dispatcher.
     #expect(InputController.shouldDispatchHotKey(.showSettings, tapHandlesNavigation: true))
     #expect(InputController.shouldDispatchHotKey(.togglePause, tapHandlesNavigation: true))
 }
 
-/// A chord consumed on the tap thread reserves its transfer under the lock, so typing that
-/// follows while main is still busy is held for that navigation.
 @MainActor @Test func typingRightAfterAShortcutIsHeldForItsNavigationWhileMainIsBusy() async throws {
     var posted: [Int32] = []
     let gate = FocusInputGate(installsEventTap: false, frontmostProcessIdentifier: { 77 },
@@ -233,7 +224,6 @@ import StagehandTestSupport
     defer { gate.stop() }
     var adopted: UInt64?
     gate.onNavigationAction = { _ in adopted = gate.beginTransfer() }
-    // Both events reach the tap before any main-queue hop runs.
     let consumed = await Task.detached { () -> [Bool] in
         let chord = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_RightArrow), keyDown: true)!
         chord.flags = [.maskControl, .maskAlternate]
@@ -285,8 +275,6 @@ import StagehandTestSupport
     #expect(gate.pendingEventCount == 0)
 }
 
-/// A key that reaches the tap while a committed transfer is still being replayed goes to
-/// the same process through the main queue, after the replay, instead of passing through.
 @MainActor @Test func typingDuringReplayFollowsTheReplayInOrder() async throws {
     final class Sink: @unchecked Sendable {
         var gate: FocusInputGate?
@@ -296,7 +284,6 @@ import StagehandTestSupport
     let sink = Sink()
     let gate = FocusInputGate(installsEventTap: false, postEvent: { event, pid in
         sink.posted.append((event.getIntegerValueField(.keyboardEventKeycode), pid))
-        // The tap thread lands a fresh key in the middle of the replay loop.
         if sink.posted.count == 1, let gate = sink.gate {
             let fresh = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true)!
             sink.consumedDuringReplay = gate.receiveFromTap(type: .keyDown, event: fresh)
@@ -315,7 +302,6 @@ import StagehandTestSupport
     #expect(await waitUntil { sink.posted.count == 3 })
     #expect(sink.posted.map(\.key) == [0, 1, 9])
     #expect(sink.posted.map(\.pid) == [55, 55, 55])
-    // Its release follows the same route; a key pressed after the replay passes through.
     let freshUp = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false))
     #expect(gate.processKeyboardEvent(type: .keyUp, event: freshUp))
     let later = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 10, keyDown: true))

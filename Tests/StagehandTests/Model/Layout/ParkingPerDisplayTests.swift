@@ -12,8 +12,6 @@ private func display(_ number: CGDirectDisplayID, x: CGFloat, width: CGFloat = 1
             isBuiltIn: number == 1, backingScaleFactor: 2, maximumFramesPerSecond: 60)
 }
 
-// MARK: - Pure rules
-
 @Test func theFreeSideIsUsedOnlyWhenOneEdgeIsShared() {
     for preferred in [WindowParkingSide.left, .right, nil] {
         #expect(freeParkingSide(preferred: preferred, sharedEdges: []) == preferred)
@@ -63,8 +61,6 @@ private func display(_ number: CGDirectDisplayID, x: CGFloat, width: CGFloat = 1
     #expect(slide.from["resting"] == resting && slide.to["resting"] == resting)
 }
 
-// MARK: - The model
-
 @MainActor
 @Suite(.serialized)
 struct ParkingPerDisplayTests {
@@ -93,8 +89,6 @@ struct ParkingPerDisplayTests {
         #expect(harness.events("shared_edge_motion_snapped").isEmpty)
     }
 
-    /// Space 0 (focused) and space 2 are on the built-in display, spaces 1 and 3 on the
-    /// external display to its right, which shows space 1.
     private func twoDisplayHarness() async -> (ModelHarness, DisplayArrangement) {
         let arrangement = DisplayArrangement.builtInBesideExternal
         let harness = ModelHarness(windowIDs: ["a", "b", "c", "d", "e", "f"], focused: "a")

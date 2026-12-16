@@ -380,7 +380,6 @@ import Testing
     #expect(state.currentSpace.tileWidthFraction(containing: "a") == 0.4)
     #expect(state.apply(.previousWidthPreset, widthPresets: presets) == true)
     #expect(state.currentSpace.tileWidthFraction(containing: "a") == 1)
-    // A width within half a percent of a preset counts as that preset.
     state.setWidthFraction(0.604, for: "a")
     #expect(state.apply(.nextWidthPreset, widthPresets: presets) == true)
     #expect(state.currentSpace.tileWidthFraction(containing: "a") == 1)

@@ -86,11 +86,7 @@ extension TileScenarioTests {
         #expect(harness.ranWithoutPausing)
     }
 
-    /// observedHeights lived only inside one layout, so every layout asked for the
-    /// refused height again and needed a second pass to correct it.
     @Test func aLearnedMinimumHeightSizesTheNextLayoutAtOnce() async throws {
-        // More than half the screen, so an equal share is refused, but less than the
-        // preferred height a lone window takes in the harness.
         let tall = ((NSScreen.screens.first?.visibleFrame.height ?? 900) * 0.7).rounded()
         let harness = await ModelHarness.laidOut([["a"], ["b", "c"]], focus: "b") { windows in
             windows.minimumSizes = ["c": CGSize(width: 1, height: tall)]
@@ -117,7 +113,6 @@ extension TileScenarioTests {
         let (a, b, c, d) = (harness.frame(of: "a"), harness.frame(of: "b"), harness.frame(of: "c"), harness.frame(of: "d"))
         #expect(abs(a.minX - available.minX) <= 1 && abs(b.maxX - available.maxX) <= 1)
         #expect(abs(a.minY - available.minY) <= 1 && abs(c.maxY - available.maxY) <= 1)
-        // Rows share their top and bottom edges, columns their left and right edges.
         #expect(a.minY == b.minY && a.maxY == b.maxY && c.minY == d.minY && c.maxY == d.maxY)
         #expect(a.minX == c.minX && a.maxX == c.maxX && b.minX == d.minX && b.maxX == d.maxX)
         #expect(abs(b.minX - a.maxX - gap) <= 1 && abs(c.minY - a.maxY - gap) <= 1)
@@ -125,8 +120,6 @@ extension TileScenarioTests {
         #expect(harness.ranWithoutPausing)
     }
 
-    /// Minimum widths lived only inside one layout, so every layout of a
-    /// side-by-side tile asked for the refused width again and corrected it.
     @Test func aLearnedMinimumWidthSizesTheNextLayoutAtOnce() async throws {
         let wide = (screenWidth() * 0.6).rounded()
         let harness = await ModelHarness.laidOut([Tile(panes: .h(.p("a"), .p("b")), widthFraction: 1)], focus: "a") { windows in
@@ -223,8 +216,6 @@ extension TileScenarioTests {
         #expect(harness.ranWithoutPausing)
     }
 
-    /// Leaving a tile only shrinks what it needs, so it is never refused, even
-    /// when the tile left behind is still too tall.
     @Test func leavingATileThatDoesNotFitIsNotRefused() async throws {
         let harness = await ModelHarness.laidOut([["a", "b", "c"]], focus: "a")
         defer { harness.cleanUp() }

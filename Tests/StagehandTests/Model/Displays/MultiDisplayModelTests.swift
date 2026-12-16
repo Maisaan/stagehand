@@ -5,7 +5,6 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// Slice M6: the model manages every display of the arrangement.
 @MainActor
 @Suite(.serialized)
 struct MultiDisplayModelTests {
@@ -13,8 +12,6 @@ struct MultiDisplayModelTests {
         try #require(arrangement.displays.first { !$0.isBuiltIn })
     }
 
-    /// The built-in display shows space 0 ("a"); the external display, to its right, shows
-    /// space 1 ("b", "c"). "a" is focused.
     private func twoDisplayHarness() async throws -> (ModelHarness, DisplayArrangement) {
         let arrangement = DisplayArrangement.builtInBesideExternal
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")

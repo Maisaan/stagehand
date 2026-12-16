@@ -5,15 +5,12 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// The fallback display's visible frame (the built-in display, else the menu-bar
-/// display) flipped against the menu-bar display.
 private func fallbackAvailableFrame(_ screens: [ScreenDescription]) -> CGRect? {
     guard let primary = screens.first else { return nil }
     let frame = (screens.first(where: \.isBuiltIn) ?? primary).visibleFrame
     return CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
 }
 
-/// An external menu-bar display with the built-in display to its right.
 @MainActor
 private func builtInRightOfExternal() -> [ScreenDescription] {
     let size = ScreenDescription.testBuiltIn
@@ -29,7 +26,6 @@ private func builtInRightOfExternal() -> [ScreenDescription] {
     return [external, builtIn]
 }
 
-/// The built-in menu-bar display, where the harness's windows are, with an external display to its right.
 @MainActor
 private func builtInLeftOfExternal(builtInScale: CGFloat = 3) -> [ScreenDescription] {
     let size = ScreenDescription.testBuiltIn

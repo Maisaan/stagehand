@@ -46,7 +46,6 @@ struct WorkspaceLayoutStoreTests {
         let preserved = try #require(fixture.files().first { $0.hasPrefix("workspace-layout.unreadable-") })
         #expect(try String(contentsOf: fixture.directory.appendingPathComponent(preserved), encoding: .utf8) == "{not json")
 
-        // A later save writes a fresh file next to the preserved one.
         try store.save(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")]),
                        windows: [storedRecord("a", pid: 1)])
         #expect(fixture.files().count == 2)
@@ -218,7 +217,6 @@ struct WorkspaceLayoutStoreTests {
         try saving.save(WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a")]),
                         windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)])
 
-        // Process 2 relaunched: same window ID, later launch date.
         let loading = WorkspaceLayoutStore(url: fixture.url, launchDate: {
             $0 == 2 ? launchDate.addingTimeInterval(5) : launchDate
         })
@@ -228,7 +226,6 @@ struct WorkspaceLayoutStoreTests {
         let allRelaunched = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate.addingTimeInterval(5) })
         #expect(allRelaunched.load(windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)]) ==
                 .unavailable(reason: "no_surviving_windows saved=2 discovered=2"))
-        // The file is intact for a process that is still running.
         #expect(FileManager.default.fileExists(atPath: fixture.url.path))
     }
 

@@ -4,8 +4,6 @@ import Testing
 @testable import StagehandCore
 import StagehandTestSupport
 
-// MARK: - Stack layout
-
 private let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
 
 @Test func aStackFillsTheHeightSplitByWeightWithAVerticalGap() throws {
@@ -39,7 +37,6 @@ private let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
     #expect(try #require(placements.frame(of: "b")).height == 380)
     #expect(try #require(placements.frame(of: "c")).maxY == viewport.maxY)
 
-    // Windows shorter than their panes are centered in them.
     let short = WindowLayout.placements(for: WorkspaceState.stacked([["a", "b"]]), availableFrame: viewport, gap: 10, paneGap: 10,
                                         observedHeights: ["a": 200, "b": 200])
     #expect(try #require(short.frame(of: "a")) == CGRect(x: 25, y: viewport.minY + 72.5, width: 950, height: 200))

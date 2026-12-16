@@ -29,7 +29,6 @@ import StagehandTestSupport
 }
 
 @Test func inputTapMaskCoversScrollAndTheGestureFamily() {
-    // Left-mouse drags are seen only to tell macOS's from Stagehand's, and always passed.
     for type: UInt32 in [CGEventType.scrollWheel.rawValue, 19, 20, 29, 30, 31,
                          CGEventType.leftMouseDragged.rawValue] {
         #expect(suppressibleEventTypeMask & (CGEventMask(1) << CGEventMask(type)) != 0, "type \(type)")
@@ -105,10 +104,8 @@ import StagehandTestSupport
     #expect(!accept(1.03, [touch(y: -0.5)]))
     #expect(!accept(1.04, [touch(x: .nan)]))
     #expect(!accept(.infinity, [touch()]))
-    // A hover state may carry any position; only touching contacts are range checked.
     #expect(accept(1.05, [touch(state: 2, x: 7)]))
     #expect(validator.badFrames == 0)
-    // Time running backwards counts once, then the new baseline is accepted.
     #expect(!accept(0.5, [touch()]))
     #expect(accept(0.6, [touch()]))
     #expect(!accept(0.7, [touch(frame: 0)]))
@@ -126,12 +123,10 @@ import StagehandTestSupport
     pending.append(.ended(displacement: -0.1, velocity: -1, action: .focusNext, mode: .plain))
     #expect(pending.hasCompletion)
     #expect(pending.drain().map(\.event).count == 2)
-    // The .began may do slow preview work on main before the .ended begins its transfer.
     #expect(pending.hasCompletion)
     #expect(pending.completionsInFlight == 1)
     pending.completionDelivered()
     #expect(!pending.hasCompletion)
-    // Dropping a sequence does not count its release as work in flight.
     pending.append(.began(axis: .horizontal, displacement: -0.02, mode: .plain))
     pending.append(.ended(displacement: -0.1, velocity: -1, action: .focusNext, mode: .plain))
     pending.removeAll()

@@ -5,34 +5,25 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-// These build multi-pane states directly and drive the paths that must keep them intact.
-
-// MARK: - Ribbon motion
-
 @Test func focusMovingWithinATileDoesNotSlideTheRibbon() {
     let before = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "b")
     var below = before
     below.focus(windowID: "c")
     #expect(!shouldSlideRibbon(from: before, to: below, source: .managed, hadPreview: false, reduceMotion: false))
-    // A gesture preview moved the windows, so they still slide back.
     #expect(shouldSlideRibbon(from: before, to: below, source: .managed, hadPreview: true, reduceMotion: false))
     var across = before
     across.focus(windowID: "a")
     #expect(shouldSlideRibbon(from: before, to: across, source: .managed, hadPreview: false, reduceMotion: false))
-    // A join keeps focus on the moved window: it snaps, as any unchanged focus does.
     var joined = WorkspaceState.stacked([["a"], ["b"]], focus: "a")
     joined.moveFocusedWindowSideways(by: 1)
     #expect(!shouldSlideRibbon(from: WorkspaceState.stacked([["a"], ["b"]], focus: "a"), to: joined, source: .managed,
                                hadPreview: false, reduceMotion: false))
-    // Leaving a tile and entering another member's tile is not within one tile.
     var split = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "a")
     split.expel(windowID: "a", toward: 1, inSpace: 0)
     split.focus(windowID: "b")
     #expect(shouldSlideRibbon(from: WorkspaceState.stacked([["a", "b"], ["c"]], focus: "a"), to: split, source: .managed,
                               hadPreview: false, reduceMotion: false))
 }
-
-// MARK: - Drops
 
 @Test func aDropAmongLoneWindowsLandsWhereItAlwaysDid() {
     for seed in UInt64(0)..<500 {
@@ -61,13 +52,10 @@ import StagehandTestSupport
         WindowPlacement(windowID: "c", frame: CGRect(x: 110, y: 350, width: 150, height: 350), isVisible: true, isFocused: false),
         WindowPlacement(windowID: "d", frame: CGRect(x: 320, y: 0, width: 100, height: 700), isVisible: true, isFocused: false)
     ]
-    // Right of the stack's center (210), left of d's (370).
     #expect(dropTileIndex(windowID: "a", droppedMidX: 300, placements: placements, space: space) == 1)
     #expect(dropTileIndex(windowID: "a", droppedMidX: 200, placements: placements, space: space) == 0)
     #expect(dropTileIndex(windowID: "c", droppedMidX: 500, placements: placements, space: space) == 3)
 }
-
-// MARK: - Resizes
 
 private func resize(_ tile: Tile, _ windowID: String, frames: [String: CGRect], to observed: CGRect,
                     minimumHeights: [String: CGFloat] = [:]) -> [PaneResize] {
@@ -89,20 +77,15 @@ private func share(_ resizes: [PaneResize], with neighbor: String) -> Double? {
         "b": CGRect(x: 0, y: 210, width: 500, height: 300),
         "c": CGRect(x: 0, y: 520, width: 500, height: 200)
     ]
-    // Bottom edge down by 100: c gives it.
     let bottom = resize(tile, "b", frames: frames, to: CGRect(x: 0, y: 210, width: 500, height: 400))
     #expect(bottom.count == 1)
     #expect(abs(try #require(share(bottom, with: "c")) - 400.0 / 500) < 1e-9)
-    // Top edge up by 100: a gives it.
     let top = resize(tile, "b", frames: frames, to: CGRect(x: 0, y: 110, width: 500, height: 400))
     #expect(abs(try #require(share(top, with: "a")) - 400.0 / 500) < 1e-9)
-    // The tile's own top edge is not shared: the tile always fills the height.
     #expect(resize(tile, "a", frames: frames, to: CGRect(x: 0, y: -50, width: 500, height: 250)).isEmpty)
-    // The neighbor keeps its known minimum height.
     let floored = resize(tile, "b", frames: frames, to: CGRect(x: 0, y: 210, width: 500, height: 480),
                          minimumHeights: ["c": 150])
     #expect(abs(try #require(share(floored, with: "c")) - 350.0 / 500) < 1e-9)
-    // A side edge is the tile's: it sets the tile's width.
     #expect(resize(tile, "b", frames: frames, to: CGRect(x: 0, y: 210, width: 620, height: 300)) == [.tileWidth(620)])
 }
 
@@ -112,25 +95,19 @@ private func share(_ resizes: [PaneResize], with neighbor: String) -> Double? {
         "a": CGRect(x: 0, y: 0, width: 400, height: 300), "b": CGRect(x: 410, y: 0, width: 400, height: 300),
         "c": CGRect(x: 0, y: 310, width: 400, height: 300), "d": CGRect(x: 410, y: 310, width: 400, height: 300)
     ]
-    // a's right edge is shared with b: only the top row's split changes.
     let right = resize(tile, "a", frames: frames, to: CGRect(x: 0, y: 0, width: 500, height: 300))
     #expect(right.count == 1)
     #expect(abs(try #require(share(right, with: "b")) - 500.0 / 800) < 1e-9)
-    // a's bottom edge is shared with the row below: the rows trade.
     let corner = resize(tile, "a", frames: frames, to: CGRect(x: 0, y: 0, width: 500, height: 350))
     #expect(corner.count == 2)
     #expect(abs(try #require(share(corner, with: "c")) - 350.0 / 600) < 1e-9)
-    // b's right edge is the tile's: it sets the width; its top edge changes nothing.
     #expect(resize(tile, "b", frames: frames, to: CGRect(x: 410, y: 0, width: 500, height: 300))
         == [.tileWidth(910)])
     #expect(resize(tile, "b", frames: frames, to: CGRect(x: 410, y: -40, width: 400, height: 340)).isEmpty)
-    // A pane whose neighbor's frame is unknown changes nothing on that axis.
     var unknown = frames
     unknown["b"] = nil
     #expect(resize(tile, "a", frames: unknown, to: CGRect(x: 0, y: 0, width: 500, height: 300)).isEmpty)
 }
-
-// MARK: - Relaunch places
 
 private let start = Date(timeIntervalSince1970: 1_000)
 
@@ -156,7 +133,6 @@ private let start = Date(timeIntervalSince1970: 1_000)
     #expect(state.focusedWindowID == "left")
 }
 
-/// The insertion index was a window index; next to a stack it is a tile index.
 @Test func aRelaunchedLoneWindowReturnsBesideAStackAtItsTile() {
     let gone = record("old", app: "updated", pid: 2)
     var windows = [record("a", app: "a", pid: 1), record("b", app: "b", pid: 3), gone, record("c", app: "c", pid: 4)]
@@ -226,8 +202,6 @@ private let start = Date(timeIntervalSince1970: 1_000)
     #expect(abs(state.currentSpace.tileWidthFraction(containing: "n1") - 0.9) < 1e-9)
 }
 
-// MARK: - Restoration and rollback
-
 @Test func aRollbackReturnsToTheTilesFromBeforeTheTransition() {
     let stacked = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "c", weights: [[1], [2, 1]])
     var restoration = WorkspaceRestoration()
@@ -244,7 +218,6 @@ private let start = Date(timeIntervalSince1970: 1_000)
 @Test func aStackedWindowThatWasUnavailableRejoinsItsStack() {
     var restoration = WorkspaceRestoration()
     var state = WorkspaceState.stacked([["a"], ["b", "c", "d"]], focus: "a", weights: [[1], [1, 3, 1]])
-    // c is still tracked but not live, as a busy or hidden app's window.
     restoration.reconcile(state: &state, windowIDs: ["a", "b", "d"], trackedWindowIDs: ["a", "b", "c", "d"])
     #expect(state.currentTileWindowIDs == [["a"], ["b", "d"]])
 

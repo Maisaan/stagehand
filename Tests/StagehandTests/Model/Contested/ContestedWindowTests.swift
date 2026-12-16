@@ -13,9 +13,6 @@ private final class PointerFixture {
 @MainActor
 @Suite(.serialized)
 struct ContestedWindowTests {
-    /// The built-in display shows space 0 ("a" focused, "s"); the external display, to
-    /// its right, shows space 1 ("s", "f"). "s" is shown on both. The pointer starts on
-    /// the built-in display.
     private func contestedHarness() async -> (ModelHarness, DisplayArrangement, PointerFixture) {
         let builtIn = ScreenDescription.testBuiltIn
         let externalScreen = ScreenDescription.external(
@@ -103,8 +100,6 @@ struct ContestedWindowTests {
         #expect(harness.events("automatic_pause").isEmpty)
     }
 
-    /// A crossing re-lays out only the contested windows: no navigation layout, so no app
-    /// bar, no typing hold and no focus change (decided after M5c, which used a refresh).
     @Test func aPointerCrossingMovesOnlyTheContestedWindowWithoutTheAppBarOrATypingHold() async throws {
         let (harness, arrangement, pointer) = await contestedHarness()
         defer { harness.cleanUp() }

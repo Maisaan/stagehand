@@ -19,8 +19,6 @@ private func trees(_ state: WorkspaceState) -> [PaneTree] {
 private let grid = PaneTree.v(.h(.p("a"), .p("b")), .h(.p("c"), .p("d")))
 private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
 
-// MARK: - Canonical trees
-
 @Test func layoutsBuildTheirTrees() {
     #expect(PaneLayout.single.tree(["a"]) == .p("a"))
     #expect(PaneLayout.sideBySide.tree(["a", "b"]) == .h(.p("a"), .p("b")))
@@ -42,19 +40,15 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     var state = space([Tile(panes: grid, widthFraction: 1)], focus: "d")
     state.reconcile(windowIDs: ["a", "b", "c"])
     #expect(trees(state) == [.v(.h(.p("a"), .p("b")), .p("c"))])
-    // Focus goes to the pane that absorbed the space: the previous sibling here.
     #expect(state.focusedWindowID == "c")
     state.reconcile(windowIDs: ["a", "c"])
     #expect(trees(state) == [.v(.p("a"), .p("c"))])
 
     var top = space([Tile(panes: wideOverTwo)], focus: "a")
     top.reconcile(windowIDs: ["b", "c"])
-    // The next sibling absorbs the space; focus takes its first pane.
     #expect(trees(top) == [.h(.p("b"), .p("c"))])
     #expect(top.focusedWindowID == "b")
 }
-
-// MARK: - Spatial neighbors
 
 @Test func panesFindTheirNeighborsInAGrid() {
     let neighbors = { (id: String, direction: PaneDirection) in grid.neighbor(of: id, toward: direction) }
@@ -72,7 +66,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     #expect(wideOverTwo.neighbor(of: "c", toward: .up) == "a")
     #expect(wideOverTwo.neighbor(of: "b", toward: .right) == "c")
     #expect(wideOverTwo.neighbor(of: "b", toward: .left) == nil)
-    // The greatest overlap wins over the leftmost.
     let skewed = PaneTree.v(.p("a"), .h(.p("b"), .p("c"), weights: [1, 3]))
     #expect(skewed.neighbor(of: "a", toward: .down) == "c")
 }
@@ -80,7 +73,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
 @Test func focusCrossesTilesSpatiallyAndReturnsToThePaneItLeft() {
     var state = space([Tile(panes: .p("x")), Tile(panes: grid), Tile(panes: .p("y"))], focus: "x")
     #expect(state.focusPane(direction: .right) == true)
-    // Entering at the left edge: the remembered pane a touches it.
     #expect(state.focusedWindowID == "a")
     #expect(state.focusPane(direction: .down) == true)
     #expect(state.focusPane(direction: .right) == true)
@@ -92,10 +84,8 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     #expect(state.focusPane(direction: .left) == true)
     #expect(state.focusPane(direction: .left) == true)
     #expect(state.focusedWindowID == "x")
-    // Both a and c touch the left edge; the tile remembers c.
     #expect(state.focusPane(direction: .right) == true)
     #expect(state.focusedWindowID == "c")
-    // Up and down never leave the tile.
     #expect(state.focusPane(direction: .down) == false)
     #expect(state.focusPane(direction: .up) == true)
     #expect(state.focusPane(direction: .up) == false)
@@ -107,11 +97,8 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     state.focus(windowID: "b")
     state.focus(windowID: "z")
     #expect(state.focusPane(direction: .right) == true)
-    // z spans the lower three quarters; c overlaps it more than a.
     #expect(state.focusedWindowID == "c")
 }
-
-// MARK: - Moving windows
 
 @Test func joiningAtASideAddsTheWidthsUpToTheWholeDisplay() {
     var state = lone(["a", "b", "c"], focus: "a", width: 0.4)
@@ -123,7 +110,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     #expect(state.join(windowID: "c", intoTileAt: 0, edge: .right, inSpace: 0) == true)
     #expect(trees(state) == [.h(.p("a"), .p("b"), .p("c"))])
     #expect(state.currentSpace.tileWidthFraction(containing: "c") == 1)
-    // Joining at the bottom keeps the width.
     var bottom = lone(["a", "b"], focus: "a", width: 0.4)
     #expect(bottom.join(windowID: "a", intoTileAt: 1, edge: .bottom, inSpace: 0) == true)
     #expect(trees(bottom) == [.v(.p("b"), .p("a"))])
@@ -143,7 +129,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     #expect(trees(state) == [.p("a"), .p("b"), .p("c")])
     #expect(state.currentSpace.tileWidthFraction(containing: "b") == 0.75)
     #expect(state.focusedWindowID == "b")
-    // A pane narrower than the least width leaves at the least width.
     var narrow = space([Tile(panes: .h(.p("a"), .p("b"), weights: [1, 9]), widthFraction: 1)], focus: "a")
     #expect(narrow.expel(windowID: "a", toward: -1, inSpace: 0) == true)
     #expect(narrow.currentSpace.tileWidthFraction(containing: "a") == SpaceState.minimumWidthFraction)
@@ -178,8 +163,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     #expect(state.movePane(windowID: "a", to: CGPoint(x: 0.9, y: 0.9), inSpace: 0) == false)
 }
 
-// MARK: - Layouts
-
 @Test func aLayoutGathersFromTheFollowingTilesFirst() {
     var state = lone(["x", "a", "b", "c", "d"], focus: "a")
     #expect(state.arrange(tileOf: "a", layout: .wideOverTwo) == .arranged)
@@ -199,7 +182,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     var stacked = lone(["a", "b"], focus: "b", width: 0.4)
     #expect(stacked.arrange(tileOf: "b", layout: .stacked) == .arranged)
     #expect(trees(stacked) == [.v(.p("a"), .p("b"))])
-    // Stacked keeps the tile's width.
     #expect(stacked.currentSpace.tileWidthFraction(containing: "a") == 0.4)
 }
 
@@ -229,8 +211,6 @@ private let wideOverTwo = PaneTree.v(.p("a"), .h(.p("b"), .p("c")))
     #expect(state.arrange(tileOf: "b", layout: .single) == .unchanged)
 }
 
-// MARK: - Layout math
-
 private let screen = CGRect(x: 0, y: 0, width: 1_000, height: 700)
 
 private func frames(_ state: WorkspaceState, paneGap: CGFloat = 0, tileGap: CGFloat = 0,
@@ -258,7 +238,6 @@ private func frames(_ state: WorkspaceState, paneGap: CGFloat = 0, tileGap: CGFl
     #expect(placed["a"]?.height == 660 && placed["b"]?.height == 660)
     #expect(placed["c"]?.minY == 668 && placed["d"]?.minY == 668)
     #expect(placed["c"]?.height == 32 && placed["d"]?.height == 32)
-    // An observed size counts as a minimum the same way.
     let observed = frames(space([Tile(panes: grid, widthFraction: 1)], focus: "a"), paneGap: 8,
                           observedHeights: ["b": 660])
     #expect(observed == placed)

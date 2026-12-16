@@ -15,8 +15,6 @@ import Testing
     #expect(panels.allSatisfy { !$0.intersects(window.insetBy(dx: 16, dy: 16)) })
 }
 
-/// The edge light reaches further in than a tight corner, so every strip is as deep as
-/// the light and none reaches past it.
 @Test func outlinePanelsAreAsDeepAsTheEdgeLight() {
     let window = CGRect(x: 100, y: 50, width: 800, height: 600)
     let depth = FocusOutlineGeometry.edgeLightDepth
@@ -31,8 +29,6 @@ import Testing
     #expect(panels.allSatisfy { !$0.intersects(window.insetBy(dx: depth, dy: depth)) })
 }
 
-/// Xcode's sign-in sheet hangs below its short Settings window: the bottom edge stops
-/// either side of it, and no panel touches the sheet.
 @Test func outlinePanelsStopAtASheetThatCrossesTheWindowsEdge() {
     let window = CGRect(x: 0, y: 0, width: 1_000, height: 400)
     let sheet = CGRect(x: 200, y: 40, width: 600, height: 960)

@@ -9,8 +9,6 @@ import StagehandTestSupport
 extension ModelScenarioTests {
     @MainActor
     struct WindowJoin {
-        /// 2026-10-01T01:53:56Z: a parked window was minimized without an AX
-        /// notification, and navigating onto it paused Stagehand.
         @Test func navigatingOntoASilentlyMinimizedWindowDropsItInsteadOfPausing() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -30,14 +28,11 @@ extension ModelScenarioTests {
             #expect(harness.events("window_unavailable_detected").count == 1)
             #expect(harness.overlays.warnings.isEmpty)
 
-            // Restoring it returns the window to its membership.
             harness.windows.restoreFromDock(target)
             await harness.settle()
             #expect(harness.model.state.currentSpace.windowIDs == order)
         }
 
-        /// Five windows, the second focused: a window reopened from the Dock or a
-        /// newly opened app joins third and takes focus, instead of its old place.
         @Test(arguments: ["notification", "scanBeforeFocus", "scanAfterFocus"])
         func aWindowRestoredFromTheDockJoinsAfterTheFocusedWindow(path: String) async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c", "d", "e"], focused: "a")
@@ -64,10 +59,6 @@ extension ModelScenarioTests {
             #expect(harness.events("automatic_pause").isEmpty)
         }
 
-        /// An app updating itself quits and relaunches. Its windows reported their
-        /// destruction before the process ended, so the termination arrived with no
-        /// windows left; the relaunched window then joined after the focused window
-        /// instead of returning to its place.
         @Test func aRelaunchedAppReturnsToItsPlaceInTheRibbon() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -95,8 +86,6 @@ extension ModelScenarioTests {
             #expect(harness.events("relaunched_window_placed").count == 1)
         }
 
-        /// The owner opened the app on an empty space, so it lands there instead of
-        /// returning to the place its previous process left.
         @Test func aRelaunchedAppOpenedOnAnEmptySpaceStaysThere() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -138,7 +127,6 @@ extension ModelScenarioTests {
             harness.windows.onChange?()
             await harness.settle()
             if !focusedAtScan {
-                // The app activates after its window was discovered.
                 harness.windows.setFocus("new")
                 harness.windows.onFocusedWindowChange?("new")
                 await harness.settle()
@@ -149,8 +137,6 @@ extension ModelScenarioTests {
             #expect(harness.windows.focusedWindowID() == "new")
         }
 
-        /// Navigating to another space parks every window of the old one. A window
-        /// minimized without notification used to exhaust parking retries and pause.
         @Test func parkingASilentlyMinimizedWindowDropsItInsteadOfPausing() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }

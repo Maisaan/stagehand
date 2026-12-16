@@ -2,7 +2,6 @@ import Darwin
 import Testing
 @testable import Stagehand
 
-/// Rates cover the time since the previous sample; the first sample has only levels.
 @Test func resourceSamplesReportLevelsAndRatesSinceThePreviousSample() {
     let first = ResourceSampler.Usage(footprintBytes: 20 * 1_048_576, cpuNanoseconds: 1_000_000_000,
                                       idleWakeups: 100, interruptWakeups: 50, threads: 9, uptime: 1_000)

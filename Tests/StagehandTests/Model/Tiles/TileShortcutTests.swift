@@ -5,9 +5,6 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-// Slice T4 of tiles: the shortcuts, the refusal notes, the pane gap, the app bar
-// and the shortcut ribbon that make tiles reachable.
-
 private func tiles(_ members: [[String]], focus: String? = nil, width: Double = 0.25) -> WorkspaceState {
     .stacked(members, focus: focus, widths: members.map { _ in width })
 }
@@ -103,7 +100,6 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
     for action in ShortcutBinding.defaults.map(\.action) where !mapped.contains(where: { $0.0 == action }) {
         #expect(TileChange(action) == nil)
     }
-    // Spatial ⌃⌥←/→ stays a window navigation, with its motion.
     #expect(TileChange(.focusNext) == nil)
 }
 
@@ -129,7 +125,6 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
     let records = Dictionary(uniqueKeysWithValues: ["a", "b", "c", "d"].map { ($0, record($0)) })
     let groups = NavigationHUDModel.tiles(of: space, records: records)
     #expect(groups.map { $0.windows.map(\.id) } == [["a"], ["b", "c"], ["d"]])
-    // A window without a record is left out; a tile left empty disappears.
     let partial = NavigationHUDModel.tiles(of: space, records: records.filter { $0.key != "a" && $0.key != "b" })
     #expect(partial.map { $0.windows.map(\.id) } == [["c"], ["d"]])
 }
@@ -144,9 +139,6 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
     #expect(hints.contains(ShortcutHint(title: "Layouts", modifiers: "⌃ ⌥", keys: ["U", "S", "T", "G", "W"])))
 }
 
-// The 15:46 busy-columns benchmark: three 640-point probe tiles, one of two panes,
-// on an 1800-point screen with a -140 gap. The whole ribbon (1640 points) fits, so
-// no switch slid. The tile benchmark widens the tiles first.
 @MainActor
 @Test func theTileBenchmarkSlidesOnEverySwitchBetweenTiles() throws {
     let probeWidth = 640.0 / 1800
@@ -199,7 +191,6 @@ struct TileShortcutScenarioTests {
         #expect(a.minX == c.minX && b.maxX == d.maxX)
         #expect(b.minX - a.maxX == paneGap && c.minY - a.maxY == paneGap)
 
-        // Inside the tile focus moves without a slide; the border takes each pane's frame.
         let writes = harness.windows.motionPositionWrites
         for (action, focus) in [(NavigationAction.focusNext, "b"), (.focusPaneBelow, "d"), (.focusPrevious, "c"),
                                 (.focusPaneAbove, "a")] {
@@ -212,7 +203,6 @@ struct TileShortcutScenarioTests {
         #expect(harness.windows.motionPositionWrites == writes)
         #expect(harness.frame(of: "a") == a)
 
-        // Into the next tile and back to the pane it left.
         harness.model.navigate(.focusPaneBelow)
         await harness.settle()
         harness.model.navigate(.focusNext)
@@ -311,7 +301,6 @@ struct TileShortcutScenarioTests {
         #expect(harness.model.warning == nil)
         #expect(harness.ranWithoutPausing)
 
-        // The next shortcut works as usual.
         harness.model.navigate(.focusNext)
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "b")
@@ -323,7 +312,6 @@ struct TileShortcutScenarioTests {
         defer { harness.cleanUp() }
         let available = try #require(harness.model.availableFrame)
 
-        // Into the stack: the ribbon slides and both members arrive in one tile.
         var writes = harness.windows.motionPositionWrites
         harness.model.navigate(.focusNext)
         await harness.settle()
@@ -333,14 +321,12 @@ struct TileShortcutScenarioTests {
         #expect(harness.frame(of: "b").intersects(available) && harness.frame(of: "c").intersects(available))
         #expect(harness.frame(of: "b").maxY <= harness.frame(of: "c").minY)
 
-        // Inside the stack: no slide.
         writes = harness.windows.motionPositionWrites
         harness.model.navigate(.focusPaneBelow)
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "c")
         #expect(harness.windows.motionPositionWrites == writes)
 
-        // Out of the stack: the ribbon slides again.
         harness.model.navigate(.focusNext)
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "d")

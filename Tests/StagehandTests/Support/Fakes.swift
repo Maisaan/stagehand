@@ -4,7 +4,6 @@ import StagehandCore
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// The left button and the drag pasteboard, as PointerDragTracker sees them.
 @MainActor
 final class FakePointer {
     var buttonDown = false
@@ -12,14 +11,12 @@ final class FakePointer {
     lazy var tracker = PointerDragTracker(buttonDown: { [unowned self] in buttonDown },
                                           dragChangeCount: { [unowned self] in dragChangeCount })
 
-    /// Holds the button over another app and starts a drag session.
     func beginDragAndDrop() {
         buttonDown = true
         tracker.pressBegan(in: .otherApp)
         dragChangeCount += 1
     }
 
-    /// Holds the button over another app without a drag session: a title-bar drag.
     func beginWindowDrag() {
         buttonDown = true
         tracker.pressBegan(in: .otherApp)
@@ -53,7 +50,6 @@ final class FakeInput: InputControlling {
 final class FakeEmptySpace: EmptySpaceKeyboardHolding {
     var activationRefused = false
     private(set) var isFocused = false
-    /// Stagehand taking the keyboard leaves no app window focused.
     weak var windows: FakeWindowSystem?
     func takeKeyboard(on frame: CGRect) async -> KeyboardHolderFocus {
         isFocused = !activationRefused
@@ -63,7 +59,6 @@ final class FakeEmptySpace: EmptySpaceKeyboardHolding {
     func release() { isFocused = false }
 }
 
-/// Records what the app bar and border would show without opening windows.
 @MainActor
 final class FakeOverlays: NavigationPresenting {
     var onFocusWindow: ((String, Int?) -> Void)?
@@ -82,7 +77,6 @@ final class FakeOverlays: NavigationPresenting {
     private(set) var borderSheet: CGRect?
     private(set) var borderSheetInfo: FocusOutlineGeometry.Sheet?
     var suspensions = 0
-    /// Each time the border appeared (true) or disappeared (false).
     var borderVisibility: [Bool] = []
 
     func setBorderColor(_ color: NSColor) {}
@@ -120,7 +114,6 @@ final class FakeOverlays: NavigationPresenting {
     }
 }
 
-/// Records the placeholders the model shows without opening panels.
 @MainActor
 final class FakePlaceholders: ContestedPlaceholderPresenting {
     var onClick: ((String, DisplayID) -> Void)?
@@ -151,7 +144,6 @@ final class FakePlaceholders: ContestedPlaceholderPresenting {
     func click(_ windowID: String, on display: DisplayID) { onClick?(windowID, display) }
 }
 
-/// Finishes every ribbon animation immediately, as with Reduce Motion.
 final class ImmediateFrameDriver: RibbonFrameDriving {
     private(set) var displays: [CGDirectDisplayID] = []
     func start(display: CGDirectDisplayID, onFrame: @escaping (TimeInterval) -> Void) -> Bool {
@@ -161,7 +153,6 @@ final class ImmediateFrameDriver: RibbonFrameDriving {
     func stop() {}
 }
 
-/// Starts but never ticks, so a slide stays in flight until it is cancelled or its watchdog fires.
 final class HeldFrameDriver: RibbonFrameDriving {
     func start(display: CGDirectDisplayID, onFrame: @escaping (TimeInterval) -> Void) -> Bool { true }
     func stop() {}

@@ -17,7 +17,6 @@ import Testing
     #expect(MainThreadActivity.current == nil)
 }
 
-/// A frame write's readback inside a layout names the layout step, the readback and the AX call.
 @MainActor
 @Test func mainThreadActivityKeepsTheCallerOfTheInnermostCall() {
     MainThreadActivity.setEnabled(true)
@@ -50,8 +49,6 @@ import Testing
         == "observe AXWindowCreated pid=1 x9, b x1, unlabeled x1")
 }
 
-/// change_completed reports how many labeled reads and writes to other apps a change
-/// made on the main thread; other labels do not count.
 @MainActor
 @Test func mainThreadActivityCountsCallsToOtherApps() {
     MainThreadActivity.setEnabled(true)

@@ -4,8 +4,6 @@ import StagehandCore
 import Testing
 @testable import StagehandPlatform
 
-/// The input half of a change's felt-delay trace: when input arrived, what typing a
-/// transfer held, and how apps answered motion writes. Times and counts only.
 @MainActor @Test func aNavigationChordCarriesItsArrivalToTheHandlerAndNowhereElse() throws {
     let gate = FocusInputGate(postEvent: { _, _ in })
     var seen: [InputArrival?] = []
@@ -40,7 +38,6 @@ import Testing
     #expect(release.transferAge >= 0)
     if let age = release.oldestHeldEventAge { #expect(age >= 0) }
     #expect(release.postedUptime >= committed)
-    // A transfer that already ended releases nothing.
     #expect(gate.commitTransfer(token: token, processIdentifier: 100) == nil)
     #expect(gate.commitTransfer(token: gate.beginTransfer(), processIdentifier: 0) == nil)
 }

@@ -15,7 +15,6 @@ import StagehandTestSupport
     ) == .failed)
 }
 
-/// A minimized window keeps a readable frame, so it used to exhaust the retries and pause.
 @MainActor @Test func parkingReportsAWindowMinimizedWithoutNotification() async {
     var attempts = 0
     let outcome = await parkWindow(

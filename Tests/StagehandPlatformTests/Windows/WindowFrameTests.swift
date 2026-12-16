@@ -98,7 +98,6 @@ struct WindowFrameTests {
         var actual = CGRect(x: 0, y: 40, width: 600, height: 400)
         let destination = CGRect(x: 1000, y: 40, width: 1000, height: 700)
         let success = FrameWriteResult.write(frame: destination, readFrame: { actual }, setSize: { size in
-            // The original display constrains the first size request.
             actual.size = CGSize(width: actual.minX == 0 ? min(size.width, 600) : size.width,
                                  height: size.height)
             return true
@@ -180,8 +179,6 @@ struct WindowFrameTests {
         #expect(success == sizeChanged)
     }
 
-    /// 2026-11-12: Chrome opened a window 1800 wide at x=322 on an 1800-wide screen. Resizing it
-    /// there through AX stops at the screen edge, so every recovery read 1478 and blocked Start.
     @Test(arguments: [CGRect(x: 1660, y: 39, width: 900, height: 1130),
                       CGRect(x: 322, y: 123, width: 1478, height: 1130)])
     func aRecordedFramePastTheScreenEdgeReturnsTheWindowAtTheSizeTheAppKeeps(start: CGRect) {
@@ -228,8 +225,6 @@ struct WindowFrameTests {
     }
 }
 
-/// Batched Accessibility reads replace three round trips per frame. Each attribute
-/// keeps its own result, and a busy app must not trigger slower individual reads.
 @Test func batchedAttributeReadsKeepPerAttributeErrorsAndNeverRetryABusyApp() throws {
     var point = CGPoint(x: 12, y: 34)
     var error = AXError.noValue
@@ -246,12 +241,10 @@ struct WindowFrameTests {
 
     let busy = try #require(AccessibilityValues.batchedAttributes(status: .cannotComplete, values: nil, count: 2))
     #expect(busy.allSatisfy { $0.value == nil && $0.error == .cannotComplete })
-    // Only an app that rejects batching falls back to individual reads.
     #expect(AccessibilityValues.batchedAttributes(status: .attributeUnsupported, values: nil, count: 2) == nil)
     #expect(AccessibilityValues.batchedAttributes(status: .success, values: [position], count: 2) == nil)
 }
 
-/// A busy app timed out the single unparking attempt, so navigation paused on a window that was still open.
 @MainActor @Test func focusRestorationRetriesWhileTheAppIsBusy() async {
     var attempts = 0
     let restoration = await WindowSystem.restoreForFocus(restore: {
@@ -280,20 +273,16 @@ struct WindowFrameTests {
 
 @Test func companionPanelCentersOnItsAnchorAndStaysOnScreen() {
     let bounds = CGRect(x: 0, y: 39, width: 1800, height: 1130)
-    // A 1024-wide focused window at the ribbon's left edge; the panel lands on its center.
     let anchor = CGRect(x: 0, y: 204, width: 1024, height: 800)
     #expect(CompanionPanelPlacer.companionPanelOrigin(size: CGSize(width: 550, height: 440), over: anchor, within: bounds)
             == CGPoint(x: 237, y: 384))
-    // A panel wider than the remaining room is kept inside the bounds.
     let edge = CGRect(x: 1500, y: 39, width: 300, height: 1130)
     #expect(CompanionPanelPlacer.companionPanelOrigin(size: CGSize(width: 550, height: 440), over: edge, within: bounds)
             == CGPoint(x: 1250, y: 384))
-    // A panel taller than the bounds pins to the top.
     #expect(CompanionPanelPlacer.companionPanelOrigin(size: CGSize(width: 100, height: 2000), over: anchor, within: bounds).y == 39)
 }
 
 @Test func onlyPanelsAboveTheModalLevelCountAsCompanionPanels() {
-    // The authentication panel draws at 1000; a launcher's panel at the modal level stays.
     #expect(CompanionPanelPlacer.isCompanionPanel(level: 1000))
     #expect(CompanionPanelPlacer.isCompanionPanel(level: Int(CGWindowLevelForKey(.modalPanelWindow)) + 1))
     #expect(!CompanionPanelPlacer.isCompanionPanel(level: Int(CGWindowLevelForKey(.modalPanelWindow))))

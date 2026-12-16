@@ -4,7 +4,6 @@ import StagehandCore
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// A model wired to fakes, recording diagnostics to a temporary file.
 @MainActor
 struct ModelHarness {
     let model: StagehandModel
@@ -18,7 +17,6 @@ struct ModelHarness {
     let postedEvents: () -> Int
     let frameDriver = ImmediateFrameDriver()
 
-    /// The Desktop reported to the model; nil means WindowServer gave no identity.
     let desktop: DesktopFixture
 
     init(windowIDs: [String], focused: String, layoutStore: WorkspaceLayoutStore? = nil,
@@ -64,7 +62,6 @@ struct ModelHarness {
         postedEvents = { posted }
     }
 
-    /// Waits for queued changes, motion, and refreshes to finish.
     func settle(timeout: Duration = .seconds(3)) async {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         var quietSince: ContinuousClock.Instant?

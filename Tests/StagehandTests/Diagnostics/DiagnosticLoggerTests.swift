@@ -27,7 +27,6 @@ private struct LogFixture {
 
 private let day: TimeInterval = 24 * 60 * 60
 
-/// Writes are plain appends. Pruning is a separate pass.
 @MainActor
 @Test func recordingAppendsWithoutRewritingAndPruningRemovesOnlyExpiredEntries() async throws {
     let fixture = LogFixture()
@@ -57,7 +56,6 @@ private let day: TimeInterval = 24 * 60 * 60
     #expect(contents.contains("\"today\""))
     #expect(contents.split(separator: "\n").count == 60)
 
-    // The handle reopens after the swap and keeps appending.
     logger.record("later")
     logger.flush()
     contents = fixture.contents()
@@ -148,7 +146,6 @@ private let day: TimeInterval = 24 * 60 * 60
 @Test func writeFailuresBackOffInsteadOfRetryingEveryEvent() throws {
     let fixture = LogFixture()
     defer { fixture.remove() }
-    // A regular file where the log directory should be makes every open fail.
     try FileManager.default.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
     let blocker = fixture.directory.appendingPathComponent("blocked")
     try Data().write(to: blocker)
@@ -216,8 +213,6 @@ private let day: TimeInterval = 24 * 60 * 60
     #expect(fixture.contents().contains("\"after\""))
 }
 
-/// Retention, close, clear and rotation share the append queue. A pending
-/// retention pass must never restore old entries or discard later writes.
 @MainActor
 @Test func queuedRetentionCannotUndoClearOrReplaceAFreshArchive() throws {
     let fixture = LogFixture()
@@ -238,8 +233,6 @@ private let day: TimeInterval = 24 * 60 * 60
     #expect((archive + fixture.contents()).contains("fresh7"))
 }
 
-/// Change IDs restart at 1 in every launch, so the analyzer joins events by
-/// session, and times them by the monotonic uptime because wall time can step.
 @MainActor
 @Test func everyEventCarriesTheLaunchSessionAndMonotonicUptime() throws {
     let fixture = LogFixture()

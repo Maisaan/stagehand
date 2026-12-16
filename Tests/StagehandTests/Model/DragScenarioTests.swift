@@ -9,9 +9,6 @@ import StagehandTestSupport
 extension ModelScenarioTests {
     @MainActor
     struct Drag {
-        /// Holding a file and switching windows to drop it: the held button was taken for a
-        /// title-bar drag, so the slide stopped on its first frame and layout waited for the
-        /// drop (2026-10-25T12:30:37Z, 2026-10-26T03:29:45Z). A title-bar drag still stops it.
         @Test func aSwitchDuringADragAndDropSlidesButOneDuringAWindowDragYields() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -36,9 +33,6 @@ extension ModelScenarioTests {
             #expect(harness.events("automatic_pause").isEmpty)
         }
 
-        /// A swipe while the button holds a window would slide windows under that drag, so it
-        /// is ignored, including a release the keyboard tap claims before its began arrives.
-        /// The same swipe while carrying a drag-and-drop switches.
         @Test func aSwipeIsIgnoredDuringAWindowDragButSwitchesDuringADragAndDrop() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -55,7 +49,6 @@ extension ModelScenarioTests {
                                         recognizerAction: .focusNext, mode: .plain)
             await harness.settle(timeout: .milliseconds(500))
             #expect(harness.model.state.focusedWindowID == "a")
-            // Once at the swipe's began, once for the release the keyboard tap claimed.
             #expect(harness.events("gesture_ignored_for_pointer").count == 2)
             harness.pointer.release()
             await harness.settle()
@@ -67,9 +60,6 @@ extension ModelScenarioTests {
             harness.pointer.release()
         }
 
-        /// A refresh during a title-bar drag defers its layout to mouse-up. If a drag session
-        /// starts later in the same press, the next refresh lays out and keeps that pending
-        /// layout, but does not apply the deferral as a window drop.
         @Test func aDragAndDropKeepsAPendingLayoutButAppliesNoWindowDrop() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -93,9 +83,6 @@ extension ModelScenarioTests {
             harness.pointer.release()
         }
 
-        /// A swipe preview retried a refused first move on every display tick. For a closing
-        /// window, or one whose app is not answering, each try is a main-thread round trip.
-        /// A refusal that can still be read keeps its per-tick retry.
         @Test func aSwipePreviewStopsRetryingAWindowItCannotRead() async throws {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }

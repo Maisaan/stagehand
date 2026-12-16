@@ -12,7 +12,6 @@ private func randomSpaces(_ rng: inout SeededGenerator) -> (ids: [[String]], foc
     var focus: [String?] = []
     var widths: [[String: Double]] = []
     for _ in 0..<Int.random(in: 0...4, using: &rng) {
-        // Duplicates and empty IDs exercise the initializer's cleanup.
         let members = (0..<Int.random(in: 0...5, using: &rng)).map { _ in
             Int.random(in: 0..<20, using: &rng) == 0 ? "" : pool.randomElement(using: &rng)!
         }
@@ -26,7 +25,6 @@ private func randomSpaces(_ rng: inout SeededGenerator) -> (ids: [[String]], foc
 
 private let displayPool = ["A", "B", "C"].map(DisplayID.init(rawValue:))
 
-/// Up to one connected display, and anchors and shown spaces naming any display.
 private func setRandomDisplays(_ state: inout WorkspaceState, _ rng: inout SeededGenerator) {
     let connected = Array(displayPool.shuffled(using: &rng).prefix(Int.random(in: 0...1, using: &rng)))
     state.setDisplays(connected, fallback: Bool.random(using: &rng) ? displayPool.randomElement(using: &rng) : nil)
@@ -68,8 +66,6 @@ private let tileActions: [NavigationAction] = [
 ] + PaneLayout.allCases.map { .arrangeTile($0) }
 private let displayActions: [NavigationAction] = [.moveSpaceToDisplay(direction: -1), .moveSpaceToDisplay(direction: 1)]
 
-/// Applies the same random operation to both models and returns its name and
-/// whether both reported the same result.
 private func applyRandomOperation(_ current: inout WorkspaceState, _ legacy: inout LegacyWorkspace,
                                   _ rng: inout SeededGenerator, withDisplays: Bool = false) -> (String, Bool) {
     let id = pool.randomElement(using: &rng)!
@@ -160,7 +156,6 @@ private func applyRandomOperation(_ current: inout WorkspaceState, _ legacy: ino
     default:
         let action = actions.randomElement(using: &rng)!
         let presets = Bool.random(using: &rng) ? SpaceState.defaultWidthPresets : [0.4, .nan, 0.9, 0.4]
-        // The flat model predates the one extra empty space below the last occupied one.
         if action == .nextSpace {
             var next = current
             if next.apply(action), next.currentSpace.windowIDs.isEmpty, !current.currentSpace.windowIDs.isEmpty {
@@ -183,8 +178,6 @@ private func observablyEqual(_ current: WorkspaceState, _ legacy: LegacyWorkspac
     }
 }
 
-/// Canonical form: splits of two or more children with usable weights, no
-/// split along its parent's axis, no empty window ID.
 private func treeViolations(_ tree: PaneTree, parentAxis: SplitAxis?) -> [String] {
     switch tree {
     case .pane(let windowID):
@@ -199,7 +192,6 @@ private func treeViolations(_ tree: PaneTree, parentAxis: SplitAxis?) -> [String
     }
 }
 
-/// The invariants every reachable state keeps.
 private func invariantViolations(_ state: WorkspaceState) -> [String] {
     var problems: [String] = []
     for (index, space) in state.spaces.enumerated() {
@@ -231,8 +223,6 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
     }
     return problems
 }
-
-// MARK: - Singleton behavior matches the flat model
 
 @Test func singletonTilesBehaveExactlyLikeTheFlatModel() {
     for seed in UInt64(0)..<400 {
@@ -289,7 +279,6 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
         let observedWidths = randomSizes()
         let preferredHeights = randomSizes()
         let observedHeights = randomSizes()
-        // Minimums and the pane gap apply only to multi-pane tiles, so they change nothing here.
         let minimumWidths = randomSizes()
         let minimumHeights = randomSizes()
         let placements = WindowLayout.placements(
@@ -310,8 +299,6 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
         #expect(spacePlacements == expected, "seed \(seed) space")
     }
 }
-
-// MARK: - Invariants
 
 @Test func tileOperationsKeepTheInvariants() throws {
     for seed in UInt64(0)..<300 {

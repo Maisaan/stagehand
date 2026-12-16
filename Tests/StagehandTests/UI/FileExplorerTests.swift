@@ -99,7 +99,7 @@ import StagehandTestSupport
     var requests = 0
     overlays.canRevealNavigation = {
         requests += 1
-        return false  // Stop before presenting a panel or reading the Desktop.
+        return false
     }
     overlays.fileExplorerHotCornerEnabled = true
     overlays.updateNavigation(state: WorkspaceState(), windows: [])
@@ -226,7 +226,6 @@ import StagehandTestSupport
     await explorer.load()
     let placement = FileExplorerPlacement(visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1130),
                                            notch: CGRect(x: 790, y: 1131, width: 220, height: 38), displayID: nil)
-    // SwiftUI forwards hit tests to embedded AppKit views only inside a window.
     let panel = FileExplorerPanel()
     let hosting = FileExplorerSurface(explorer: explorer, placement: placement)
     panel.contentView = hosting

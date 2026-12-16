@@ -4,8 +4,6 @@ import StagehandCore
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// In-memory windows that follow `WindowSystem`'s contracts: logical frames while
-/// parked, refusals for minimized windows, and original frames restored on stop.
 @MainActor
 final class FakeWindowSystem: WindowManaging {
     struct Window {
@@ -51,9 +49,7 @@ final class FakeWindowSystem: WindowManaging {
     private(set) var windows: [String: Window] = [:]
     private(set) var focused: String?
     private(set) var started = false
-    /// Live windows that refuse focus, like an app blocked by a modal dialog.
     var refusesFocus: Set<String> = []
-    /// How long every focus takes, like a busy app letting AX requests time out.
     var focusDelayMilliseconds = 0
     private(set) var focusRequestsInFlight = 0
 
@@ -71,7 +67,6 @@ final class FakeWindowSystem: WindowManaging {
     func setFocus(_ id: String) { focused = id }
     func clearFocus() { focused = nil }
 
-    /// Minimizes without the AX notification some apps never post.
     func minimizeSilently(_ id: String) {
         windows[id]?.minimized = true
         if focused == id { focused = nil }
@@ -82,15 +77,12 @@ final class FakeWindowSystem: WindowManaging {
         onWindowMiniaturized?(id)
     }
 
-    /// macOS focuses a window it restores from the Dock. Without the notification,
-    /// only the next scan finds the window, possibly before focus is reported.
     func restoreFromDock(_ id: String, notify: Bool = true, focus: Bool = false) {
         windows[id]?.minimized = false
         if focus { focused = id }
         if notify { onWindowDeminiaturized?(id) } else { onChange?() }
     }
 
-    /// The app quits after its windows reported their destruction, as most do.
     func terminate(pid: Int32) {
         for id in windows.keys where windows[id]?.record.pid == pid { close(id) }
         onApplicationTerminated?(pid)
@@ -104,7 +96,6 @@ final class FakeWindowSystem: WindowManaging {
 
     func registerOwnWindow(window: NSWindow) -> String { "native" }
     func requestAccessibilityPermission() {}
-    /// Pending recovery clears on the next attempt once the windows can be reached again.
     var recoveryReachable = false
     private(set) var recoveryAttempts = 0
     func recoverInterruptedSession() -> Bool {
@@ -133,8 +124,6 @@ final class FakeWindowSystem: WindowManaging {
         }
     }
 
-    /// Scans report each window's current frame instead of the frame it was added
-    /// with, so a frame the user changed reaches the model as a real scan's would.
     var scansReportLiveFrames = false
 
     func scanWindows() -> [WindowRecord] {
@@ -147,11 +136,9 @@ final class FakeWindowSystem: WindowManaging {
         }.sorted { $0.id < $1.id }
     }
 
-    /// Off-main scans that report windows changed during their read.
     var staleScansRemaining = 0
     private(set) var offMainScans = 0
 
-    /// Runs inside an off-main scan, as a notification arriving during the read would.
     var duringOffMainScan: (() -> Void)?
 
     func scanWindowsOffMain() async -> [WindowRecord]? {
@@ -170,8 +157,6 @@ final class FakeWindowSystem: WindowManaging {
 
     func record(windowID: String) -> WindowRecord? { windows[windowID]?.record }
 
-    /// Frame reads since the last reset that asked the app. Each stands for a
-    /// synchronous AX round trip on the main thread.
     private(set) var frameReads = 0
     private(set) var observedFrameReads = 0
     func resetReadCounts() {
@@ -182,14 +167,11 @@ final class FakeWindowSystem: WindowManaging {
 
     func frame(windowID: String) -> CGRect? {
         guard let window = windows[windowID] else { return nil }
-        // A parked window answers from its logical frame, as WindowSystem does, without asking the app.
         if let restoreFrame = window.restoreFrame { return restoreFrame }
         frameReads += 1
         return window.frame
     }
 
-    /// While set, off-main frame reads are taken when asked but answer only at
-    /// releaseHeldFrameReads(), like a busy app replying at the messaging timeout.
     var holdsFrameReadsOffMain = false
     private var heldFrameReads: [CheckedContinuation<Void, Never>] = []
     var heldFrameReadCount: Int { heldFrameReads.count }
@@ -218,7 +200,6 @@ final class FakeWindowSystem: WindowManaging {
         guard !unreadableFrames.contains(windowID) else { return nil }
         return windows[windowID]?.frame
     }
-    /// Attached sheets by owner, placed relative to the owner's origin.
     var sheets: [String: CGRect] = [:]
     var sheetAvoidsOverlay: Set<String> = []
     var dialogs: Set<String> = []
@@ -253,11 +234,8 @@ final class FakeWindowSystem: WindowManaging {
         return true
     }
 
-    /// Position writes made by ribbon motion; none means nothing slid.
     private(set) var motionPositionWrites = 0
     var motionFrames: [String: [CGRect]] = [:]
-    /// Motion writes since the last summary reset, each answered at once: acknowledged when
-    /// the window moved, failed otherwise.
     private var motionSummary = MotionWriteSummary()
     func setMotionPosition(windowID: String, position: CGPoint) -> Bool {
         motionPositionWrites += 1
@@ -284,15 +262,11 @@ final class FakeWindowSystem: WindowManaging {
 
     func motionWriteStatistics(reset: Bool, focusedWindowID: String?) -> [String: String] { [:] }
 
-    /// Windows whose frame writes are refused, and whose frames cannot be read back,
-    /// like a closing window or one whose app is not answering.
     var refusesFrames: Set<String> = []
     var unreadableFrames: Set<String> = []
     private(set) var setFrameCalls: [String] = []
     var setFrameWrites: [(windowID: String, frame: CGRect)] = []
 
-    /// Sizes apps refuse to go below; a smaller write takes the minimum instead and
-    /// reports the refusal, as WindowSystem's verified write does.
     var minimumSizes: [String: CGSize] = [:]
     private(set) var clampedFrameWrites: [String] = []
 
@@ -314,7 +288,6 @@ final class FakeWindowSystem: WindowManaging {
         return true
     }
 
-    /// The user resized or moved a window directly, as a title-bar drag does.
     func userSetFrame(_ id: String, _ frame: CGRect) {
         windows[id]?.frame = frame
     }
@@ -336,7 +309,6 @@ final class FakeWindowSystem: WindowManaging {
         return true
     }
 
-    /// Focus reads since the last reset; each is a synchronous AX round trip to the focused app.
     private(set) var focusReads = 0
 
     func focusedWindowIDOffMain() async -> String? { focusedWindowID() }
@@ -346,7 +318,6 @@ final class FakeWindowSystem: WindowManaging {
         return focused
     }
 
-    /// The focused window's app is the frontmost app.
     func mayHoldFocus(windowID: String) -> Bool {
         guard let pid = windows[windowID]?.record.pid, let focused else { return false }
         return windows[focused]?.record.pid == pid

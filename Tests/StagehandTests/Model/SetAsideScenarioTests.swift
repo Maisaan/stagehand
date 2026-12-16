@@ -5,8 +5,6 @@ import StagehandCore
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// An app that stops answering Accessibility (Terminal, 2026-11-18) paused Stagehand
-/// and blocked Start until it answered, leaving every other app unmanaged.
 @MainActor
 @Suite(.serialized)
 struct SetAsideScenarioTests {
@@ -32,7 +30,6 @@ struct SetAsideScenarioTests {
         #expect(harness.model.state.focusedWindowID == "a")
         #expect(harness.model.warning?.contains("isn't responding") == true)
 
-        // A refresh while it is still hung does not bring it back.
         harness.model.refreshWindows()
         await harness.settle()
         #expect(!harness.model.state.currentSpace.windowIDs.contains("b"))
@@ -97,8 +94,6 @@ struct SetAsideScenarioTests {
         #expect(harness.model.warning == nil)
     }
 
-    /// The frontmost app alone does not say which of its windows takes held keys: a switch
-    /// to the sibling of a hung window the user is in must leave the app, not confirm focus.
     @Test func switchingToASiblingOfAHungWindowSetsTheAppAsideInsteadOfConfirmingFocus() async {
         let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
         defer { harness.cleanUp() }
@@ -153,7 +148,6 @@ struct SetAsideScenarioTests {
         #expect(harness.model.warning == nil)
     }
 
-    /// Another live Stagehand still owns the record (recoveryPID is nil): Start must wait.
     @Test func aRecordOwnedByAnotherStagehandStillBlocksStart() async {
         let harness = ModelHarness(windowIDs: ["a"], focused: "a")
         defer {

@@ -2,8 +2,6 @@ import Testing
 @testable import Stagehand
 import StagehandTestSupport
 
-/// The queue's generation is how a worker that outlived a pause or Desktop
-/// change tells it must stop touching windows.
 @MainActor
 struct ChangeQueueTests {
     @Test func startingAWorkerAdvancesTheGenerationAndOnlyOneWorkerRuns() async {
@@ -33,7 +31,6 @@ struct ChangeQueueTests {
         await waitUntil { !queue.isProcessing }
         #expect(started == [1])
         #expect(!queue.isProcessing)
-        // Items are the worker's to drain; finishing does not clear them.
         #expect(queue.removeFirst() == 1)
         #expect(queue.removeFirst() == 2)
         #expect(queue.removeFirst() == nil)
@@ -64,7 +61,6 @@ struct ChangeQueueTests {
         #expect(finished == false)
         #expect(cancelledWhileWaiting)
 
-        // A new worker can start under the new generation.
         var newWorkerGeneration: Int?
         queue.startIfIdle { generation in
             newWorkerGeneration = generation
@@ -90,7 +86,6 @@ struct ChangeQueueTests {
     }
 }
 
-/// Suspends a worker until the test opens it.
 @MainActor
 private final class Gate {
     private var isOpen = false

@@ -6,10 +6,6 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// Every queued change ends in exactly one terminal event, change_completed or
-/// change_ended, so scripts/analyze-log.py can tell a merged, cancelled or
-/// refused action from a missing one. Before, 8 of 22 actions in a real log
-/// were "started, never completed" with nothing saying why.
 @MainActor
 @Suite(.serialized)
 struct ChangeTraceTests {
@@ -152,7 +148,6 @@ struct ChangeTraceTests {
         let cancelled = try #require(ended(harness, outcome: "cancelled").first)
         #expect(cancelled["changeID"] == ids.last)
         #expect(cancelled["reason"] == "system_will_sleep")
-        // A change cancelled while queued was never started, and its trace says so.
         #expect(cancelled["queuedUptimeMs"] != nil)
         #expect(cancelled["startedUptimeMs"] == nil)
         #expect(interrupted["startedUptimeMs"] != nil)
@@ -388,7 +383,6 @@ struct ChangeTraceTests {
         })
         #expect(completed["inputSource"] == "keyboardTap")
         #expect(try uptime(completed, "inputReceivedUptimeMs") <= uptime(completed, "queuedUptimeMs"))
-        // A change Stagehand queues itself carries no input.
         let systemIDs = Set(harness.events("change_queued").map(ModelHarness.eventDetails).filter { $0["origin"] == "system" }
             .compactMap { $0["changeID"] })
         let systemTerminals = (harness.events("change_completed") + harness.events("change_ended")).map(ModelHarness.eventDetails)

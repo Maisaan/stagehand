@@ -25,8 +25,6 @@ import Testing
     #expect(driver.requests.isEmpty)
 }
 
-/// Slow Electron activations logged 1.5 s confirmations with only two observations:
-/// every setter and read to the busy app blocked until AX timed out.
 @Test @MainActor func busyTargetGetsNoRequestsUntilActiveAndKeepsTheSlowDeadline() async {
     let inactive = WindowFocusReport.Observation(
         frontmostPID: 456, focusedApplicationPID: nil, focusedApplicationStatus: nil,
@@ -42,10 +40,8 @@ import Testing
 
     let report = await WindowFocusAttempt.run(driver: driver)
 
-    // Activation took longer than the 600 ms deadline for a responsive app.
     #expect(report.outcome == .focused)
     #expect(report.elapsedMilliseconds > 600)
-    // Requests resume only after the target became active.
     let activeAt = report.elapsedMilliseconds - 80
     #expect(!driver.requestTimes.isEmpty)
     #expect(driver.requestTimes.allSatisfy { $0 >= activeAt })
@@ -203,8 +199,6 @@ import Testing
     #expect(report.outcome == .focused)
 }
 
-/// Raycast's panel kept the global AX focus while Terminal stayed frontmost, so
-/// a swipe to another Terminal window timed out and paused Stagehand.
 @Test @MainActor func nonActivatingPanelFromAnotherAppDoesNotBlockExactTargetFocus() async {
     func reading(frontmostPID: Int32, directMatches: Bool) -> WindowFocusReport.Observation {
         WindowFocusReport.Observation(
@@ -234,8 +228,6 @@ import Testing
     }
 }
 
-/// After the panel closed, global AX named the target app with another of its
-/// windows focused. That successful read is never overridden by the direct read.
 @Test @MainActor func targetAppFocusingAnotherWindowIsNotConfirmedAfterAPanelCloses() async {
     let panel = WindowFocusReport.Observation(
         frontmostPID: 123, focusedApplicationPID: 999, focusedApplicationStatus: AXError.success.rawValue,
@@ -271,8 +263,6 @@ import Testing
 }
 
 @Test func failedMinimizedReadIsUnknownNotMinimized() {
-    // A busy app (Chrome right after closing a sibling window) answers with
-    // cannotComplete. Treating that as minimized paused Stagehand on 2026-10-12.
     #expect(WindowSystem.availability(minimizedStatus: .success, minimized: false) == .available)
     #expect(WindowSystem.availability(minimizedStatus: .success, minimized: nil) == .available)
     #expect(WindowSystem.availability(minimizedStatus: .success, minimized: true) == .minimized)
@@ -283,8 +273,6 @@ import Testing
     #expect(WindowSystem.availability(minimizedStatus: .apiDisabled, minimized: nil) == .unknown)
 }
 
-/// A focus attempt already under way when its app is marked as not answering sends
-/// nothing more: each request would only land whenever the app wakes.
 @Test @MainActor func aFocusAttemptStopsOnceItsAppIsMarkedNotAnswering() async {
     let driver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
     driver.targetNotAnswering = true
@@ -294,8 +282,6 @@ import Testing
     #expect(report.elapsedMilliseconds < 100)
 }
 
-/// An exiting target (e.g. Xcode closing at 2026-12-07T04:34:14Z) must leave the
-/// focus attempt immediately as `.unavailable` instead of waiting out the deadline.
 @Test @MainActor func focusAttemptStopsImmediatelyWhenTargetBecomesUnavailable() async {
     let prepareDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
     prepareDriver.unavailableDuringPrepare = true
@@ -312,15 +298,11 @@ import Testing
     #expect(midAttemptReport.elapsedMilliseconds < 100)
     #expect(midAttemptDriver.resyncTimes.isEmpty)
 
-    // Negative boundary: a live unresponsive target still times out instead of dropping.
     let liveDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
     let liveReport = await WindowFocusAttempt.run(driver: liveDriver)
     #expect(liveReport.outcome == .timedOut)
 }
 
-/// Replays the 2026-12-07T04:34:15Z WindowServer/LaunchServices split-brain
-/// (`frontmostPID == 624` while Finder stayed frontmost in WindowServer) and guards
-/// against extending deadlines, looping, or triggering on normal/busy switches.
 @Test @MainActor func stuckActivationResyncHealsSplitBrainAndKeepsSafetyBoundaries() async {
     func loginwindowReading() -> WindowFocusReport.Observation {
         WindowFocusReport.Observation(
@@ -335,7 +317,6 @@ import Testing
         )
     }
 
-    // Positive: resync bounces once at >= 120 ms and the next observation confirms focus.
     let splitBrainDriver = FocusDriverFixture(readings: [loginwindowReading()])
     splitBrainDriver.resyncBehavior = { [weak splitBrainDriver] observation in
         #expect(observation.frontmostPID == 624)
@@ -351,7 +332,6 @@ import Testing
     #expect(splitBrainDriver.resyncTimes.count == 1)
     #expect(splitBrainDriver.resyncTimes[0] >= WindowTuning.focusActivationResyncDelayMilliseconds)
 
-    // Negative 1: real modal dialog (not split-brain) refuses resync and keeps 600 ms timeout.
     let modalDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
     modalDriver.resyncBehavior = { _ in WindowFocusResync(resynced: false, operations: []) }
     let modalReport = await WindowFocusAttempt.run(driver: modalDriver)
@@ -359,7 +339,6 @@ import Testing
     #expect(modalDriver.resyncTimes.count == 1)
     #expect(modalReport.elapsedMilliseconds < 700)
 
-    // Negative 2: target still does not confirm exact window after resync -> runs once, times out.
     let stubbornDriver = FocusDriverFixture(readings: [loginwindowReading()])
     stubbornDriver.resyncBehavior = { _ in
         WindowFocusResync(resynced: true, operations: [.init("resyncActivate", accepted: true)])
@@ -368,7 +347,6 @@ import Testing
     #expect(stubbornReport.outcome == .timedOut)
     #expect(stubbornDriver.resyncTimes.count == 1)
 
-    // Negative 3: fast normal switch (< 120 ms) and busy target never trigger resync.
     let fastDriver = FocusDriverFixture(readings: [
         focusReading(active: false, matches: false),
         focusReading(active: true, matches: true)

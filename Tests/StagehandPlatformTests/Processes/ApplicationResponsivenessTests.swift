@@ -16,7 +16,6 @@ private final class Changes: @unchecked Sendable {
     func append(_ change: ApplicationResponsiveness.Change) { list.withLock { $0.append(change) } }
 }
 
-/// Work queued for when the main thread next yields, run only when a test says so.
 private final class MainThreadTurns: @unchecked Sendable {
     private let pending = OSAllocatedUnfairLock(initialState: [@Sendable () -> Void]())
     func enqueue(_ work: @escaping @Sendable () -> Void) { pending.withLock { $0.append(work) } }
@@ -35,8 +34,6 @@ private func tracker(clock: TestClock, onMain: Bool = true,
 private let timeout = Duration.milliseconds(100)
 private let pid: pid_t = 4242
 
-/// The benchmark's busy probe spins 150 ms on each activation, about once a second, and
-/// answers in between; the background probe asks it every 300 ms after a timeout.
 @Test func aBusyAppThatAnswersBetweenActivationsIsNeverMarked() {
     let clock = TestClock()
     let (responsiveness, changes) = tracker(clock: clock)
@@ -64,7 +61,6 @@ private let pid: pid_t = 4242
     #expect(changes.all == [.notAnswering])
 }
 
-/// A refusal made without asking the app is not evidence that it stopped answering.
 @Test func anInstantCannotCompleteDoesNotCount() {
     let clock = TestClock()
     let (responsiveness, _) = tracker(clock: clock)
@@ -90,7 +86,6 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(main.call(pid: pid, .read) { sent += 1; return .success } == .cannotComplete)
     #expect(main.call(pid: pid, .write) { sent += 1; return .success } == .cannotComplete)
     #expect(sent == 0)
-    // Not sent, so not an answer either: the app stays marked.
     #expect(main.isNotAnswering(pid))
 
     let (background, _) = tracker(clock: clock, onMain: false)
@@ -102,7 +97,6 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(sent == 2)
 }
 
-/// Terminal answered a restore between spins on 2026-11-18; one answer must not reopen it.
 @Test func aMarkedAppIsUnmarkedOnlyAfterAnsweringRepeatedly() {
     let clock = TestClock()
     let (responsiveness, changes) = tracker(clock: clock)
@@ -131,8 +125,6 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(AccessibilityValues.batchedStatus(status: .cannotComplete, values: nil, count: 2) == .cannotComplete)
 }
 
-/// Frozen 400 ms, answering 400 ms: one answering stretch is too short to forgive the
-/// timeouts, so the app is marked instead of costing every switch a stall.
 @Test func anAppThatFreezesAndAnswersInTurnIsMarked() {
     let clock = TestClock()
     let (responsiveness, changes) = tracker(clock: clock)
@@ -148,8 +140,6 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     #expect(changes.all == [.notAnswering])
 }
 
-/// System Settings flapping under load (2026-11-21): one layout wrote, read back and read
-/// AXMinimized from it, each waiting out the timeout, before it could be marked.
 @Test func insideALayoutAnAppThatTimedOutIsNotCalledAgainFromMain() {
     let clock = TestClock()
     let turns = MainThreadTurns()
@@ -174,8 +164,6 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
     turns.yield()
 }
 
-/// Restoring the focus target retries every 40 ms for 1.5 s while its app is busy; each
-/// retry follows a yield of the main thread, so the scope must not refuse it.
 @Test func insideALayoutAnAppIsCalledAgainOnceTheMainThreadYields() {
     let clock = TestClock()
     let turns = MainThreadTurns()

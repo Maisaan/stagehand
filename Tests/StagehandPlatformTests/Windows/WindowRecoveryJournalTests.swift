@@ -80,9 +80,6 @@ import Testing
     #expect(WindowRecoveryJournal(url: url).records.isEmpty)
 }
 
-/// The journal holds the only copy of frames a crash left displaced. One record
-/// from another version must not discard the rest, and an unreadable file must
-/// not be overwritten by the next save.
 @Test func windowRecoveryJournalKeepsReadableRecordsAndPreservesAnUnreadableFile() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -107,9 +104,6 @@ import Testing
     #expect(WindowRecoveryJournal(url: url).records == [valid.windowID: valid])
 }
 
-/// A window tracked before WindowServer reported its number keeps its fallback
-/// key. Its record must still be writable once the number is known, or the window
-/// could never be managed.
 @Test func windowRecoveryJournalAcceptsAFallbackKeyOnceTheWindowNumberIsKnown() throws {
     let (directory, url, _) = try journalFixture()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -154,9 +148,6 @@ import Testing
     ) == nil)
 }
 
-/// Without _AXUIElementGetWindow every identity lookup is nil. The second
-/// recovery inventory must not read that as "every journaled window closed" and
-/// delete the journal.
 @Test func recoverySearchDistinguishesAbsentFromUnidentifiable() {
     let first = AXUIElementCreateApplication(1)
     let second = AXUIElementCreateApplication(2)
@@ -179,8 +170,6 @@ import Testing
     }
 }
 
-/// A flapping app can answer its window list and time out on one window's number.
-/// Two such passes read the parked window as closed and deleted its only record.
 @Test func anUnreadableWindowNumberKeepsTheRecordUnlessWindowServerKnowsNoSuchWindow() {
     let elements = [AXUIElementCreateApplication(1), AXUIElementCreateApplication(2)]
     func search(_ placement: NativeSpaces.Placement) -> RecoverySearch {
@@ -195,11 +184,6 @@ import Testing
     if case .onOtherSpace = search(.otherSpace) {} else { Issue.record("On another Space") }
 }
 
-/// Accessibility lists only the current Space's windows, so a window in native full
-/// screen, or on a Desktop the user is not on, is missing from its app's list. It read as
-/// "maybe published late": a full-screen window blocked every Start until its app quit
-/// (1Password, 2026-10-26), and a second Start while away would have deleted the records
-/// of windows that were only unreachable. WindowServer's Spaces tell them apart.
 @MainActor @Test func aWindowMissingFromTheListIsPlacedByItsSpaces() {
     typealias Space = NativeSpaces.Space
     let desktop = Space(id: 1, type: 0), other = Space(id: 7, type: 0)
@@ -211,7 +195,6 @@ import Testing
     #expect(NativeSpaces.placement(of: [], currentSpaces: [1]) == .nowhere)
     #expect(NativeSpaces.placement(of: nil, currentSpaces: [1]) == .unknown)
     #expect(NativeSpaces.placement(of: [desktop], currentSpaces: []) == .unknown)
-    // With separate Spaces each display shows its own Desktop, and all of them are current.
     #expect(NativeSpaces.placement(of: [other], currentSpaces: [1, 7]) == .currentSpace)
     #expect(NativeSpaces.placement(of: [other], currentSpaces: [1, 9]) == .otherSpace)
 
@@ -229,7 +212,6 @@ import Testing
     _ = RecoverySearch.match(elements, numbers: [9], target: 9, identityAvailable: true,
                                    targetPlacement: { asked = true; return .unknown })
     #expect(!asked)
-    // A window that does not exist is on no Space.
     #expect(NativeSpaces.placement(of: NativeSpaces.spaces(windowNumber: UInt32.max),
                                    currentSpaces: NativeSpaces.currentSpaces()) != .otherSpace)
 }
@@ -246,8 +228,6 @@ private func journalFixture() throws -> (directory: URL, url: URL, record: Windo
     return (directory, directory.appendingPathComponent("window-recovery.json"), record)
 }
 
-/// A read error other than "no such file" could hide displaced frames, so the
-/// journal refuses to save over the file it could not read.
 @Test func windowRecoveryJournalRefusesToSaveAfterAReadErrorOtherThanMissingFile() throws {
     let (directory, url, record) = try journalFixture()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -257,7 +237,6 @@ private func journalFixture() throws -> (directory: URL, url: URL, record: Windo
     try missing.save(record)
     #expect(WindowRecoveryJournal(url: url).records == [record.windowID: record])
 
-    // A directory where the file should be cannot be read, and is not "no file".
     let blocked = directory.appendingPathComponent("blocked.json")
     try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: false)
     let journal = WindowRecoveryJournal(url: blocked)
@@ -273,7 +252,6 @@ private func journalFixture() throws -> (directory: URL, url: URL, record: Windo
         try? FileManager.default.removeItem(at: directory)
     }
     try Data("{ truncated".utf8).write(to: url)
-    // A read-only directory refuses the quarantine move.
     try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
     let journal = WindowRecoveryJournal(url: url)
     #expect(journal.failure != nil)

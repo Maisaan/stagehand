@@ -2,9 +2,6 @@ import Testing
 import StagehandCore
 @testable import StagehandPlatform
 
-// Each change to the fixture stands for a Desktop or session notification, which
-// invalidates the scope's cached answer.
-
 @MainActor @Test func desktopScopeSuspendsWhileUserSessionIsInactive() {
     var sessionIsActive = true
     let scope = DesktopScope(
@@ -73,9 +70,6 @@ import StagehandCore
     #expect(scope.refresh() == .home)
 }
 
-/// One switch asks for the Desktop several times, each a WindowServer round trip.
-/// A home or away answer is reused until a notification or the cache age; an
-/// unknown answer (the lock screen) is read again every time.
 @MainActor @Test func desktopScopeReusesAnAnswerUntilInvalidatedOrAged() {
     var desktop: UInt64? = 41
     var reads = 0
@@ -105,8 +99,6 @@ import StagehandCore
     #expect(reads == 4)
 }
 
-/// Two displays with separate Spaces. CGSGetActiveSpace follows keyboard focus, so it
-/// changes when focus moves to the other display although neither display switched.
 @MainActor
 private final class DisplaysFixture {
     static let builtIn = DisplayID(rawValue: "37D8832A-0000-0000-0000-000000000001")
@@ -195,7 +187,6 @@ private final class DisplaysFixture {
     scope.invalidate()
     #expect(scope.refresh() == .away)
 
-    // Unplugging the away display returns to one reading, in the remaining display's terms.
     displays.connected = [DisplaysFixture.builtIn]
     displays.active = 1
     #expect(scope.bind(displays: displays.connected))

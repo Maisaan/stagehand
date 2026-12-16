@@ -19,8 +19,6 @@ import StagehandTestSupport
     }
 }
 
-/// Ordinary attached sheets get edge-light panels directly on their edges without touching
-/// the interior; payment sheets marked `avoidsOverlay` get no panels at all so Touch ID stays unoccluded.
 @MainActor
 @Test func focusBorderOutlinesAttachedSheetAndKeepsProtectedSheetClear() throws {
     let overlays = NavigationOverlays()
@@ -76,7 +74,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     ) == expected)
 }
 
-/// The glow must stay inside the strips that show it, which are `edgeLightDepth` deep.
 @MainActor
 @Test func edgeLightIsBrightestAtTheEdgeAndGoneBeyondItsDepth() throws {
     let tile = try #require(EdgeLightMask.tile(cornerRadius: 16))
@@ -97,8 +94,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     #expect(alpha(pointsFromLeftEdge: CGFloat(tile.image.width) / EdgeLightMask.scale / 2) == 0)
 }
 
-/// A lock or a trip to another Desktop keeps the panels, so the first presentation after
-/// unlock does not build and draw new ones on the main thread. Stop releases them.
 @MainActor
 @Test func suspendKeepsThePanelsAndHideReleasesThem() throws {
     let overlays = NavigationOverlays()
@@ -156,7 +151,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
 
     let panel = try #require(ribbon.panel)
     let padding = HUDContainerView.padding * 2
-    // A narrow list of four groups.
     #expect(abs(panel.frame.width - padding - ShortcutHintsView.width) <= 1)
     #expect(panel.frame.height - padding > 300)
     let visible = try #require(ribbon.screen()).visibleFrame
@@ -175,7 +169,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     ribbon.toggle()
     #expect(ribbon.isShowing)
     ribbon.toggle()
-    // The fade runs on main-actor tasks; a loaded test host can delay them.
     await waitUntil { ribbon.panel?.isVisible != true }
     #expect(!ribbon.isShowing)
     #expect(ribbon.panel?.isVisible == false)
@@ -211,7 +204,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     #expect(!panel.isVisible)
 }
 
-/// App bar chips look their app's icon up once, not on every redraw.
 @MainActor
 @Test func appIconsAreLookedUpOnce() {
     let first = AppIconCache.icon(for: "com.apple.finder")
@@ -220,7 +212,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     #expect(AppIconCache.icon(for: "invalid.stagehand.none") == nil)
 }
 
-/// A new window count lays the bar out again inside the same panel instead of resizing it.
 @Test func appBarPanelKeepsItsFrameAcrossWindowCounts() {
     let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
     let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
@@ -239,7 +230,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
         #expect(wide.panelFrame.contains(narrow.contentFrame))
         #expect(narrow.contentFrame.midX == wide.contentFrame.midX)
     }
-    // A display narrower than the widest bar clamps both to its edges.
     let small = CGRect(x: 0, y: 0, width: 400, height: 600)
     func clamped(_ count: Int) -> NavigationHUDGeometry {
         NavigationHUDGeometry.layout(screenFrame: small, visibleFrame: small, safeAreaTop: 0,
@@ -250,8 +240,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     #expect(clamped(30).contentFrame.width == small.width - 32)
 }
 
-/// Accepting mouse events makes a panel catch clicks on its transparent padding, so only
-/// the bar itself takes the pointer.
 @MainActor
 @Test func appBarTakesThePointerOnlyOverTheBar() throws {
     var pointer = CGPoint(x: -10_000, y: -10_000)
@@ -273,7 +261,6 @@ func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     overlays.pointerMoved()
     #expect(!hud.ignoresMouseEvents)
 
-    // Beside the one-window bar, still inside the panel.
     pointer = CGPoint(x: hud.frame.minX + 4, y: bar.midY)
     overlays.pointerMoved()
     #expect(hud.ignoresMouseEvents)

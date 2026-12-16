@@ -4,10 +4,6 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// The frame reads after a layout's focus or motion go to the app that was just
-/// activated, while it is busiest; on the main thread each waited up to the 100 ms
-/// messaging timeout and delayed typing, gestures and ribbon frames in every app
-/// (busy benchmarks, 2026-11-13).
 @MainActor
 @Suite(.serialized)
 struct LayoutReadbackTests {
@@ -16,8 +12,6 @@ struct LayoutReadbackTests {
             .filter { $0["operation"] == operation }
     }
 
-    /// "a" alone on the second space, refusing widths below the returned minimum, so
-    /// the readback after focus finds a constraint to learn.
     private func harnessWithASpaceToSwitchTo() async throws -> (ModelHarness, minimumWidth: CGFloat) {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
         harness.model.start()

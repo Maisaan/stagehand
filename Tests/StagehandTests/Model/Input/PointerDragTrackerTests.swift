@@ -1,8 +1,6 @@
 import Testing
 @testable import Stagehand
 
-/// A drag session started during a press makes it a drag-and-drop until release, and
-/// gesture recognition hears once that the press carries a drop, and again when it ends.
 @MainActor
 @Test func aDragAndDropIsReportedToGesturesUntilThePressEnds() {
     let pointer = FakePointer()
@@ -18,15 +16,12 @@ import Testing
     pointer.tracker.pressEnded()
     #expect(!pointer.tracker.isDragAndDrop)
     #expect(reports == [true, false])
-    // A title-bar drag reports nothing.
     pointer.tracker.pressBegan(in: .otherApp)
     #expect(!pointer.tracker.isDragAndDrop)
     pointer.tracker.pressEnded()
     #expect(reports == [true, false])
 }
 
-/// A press Stagehand did not see begin, or an internal reorder in Settings, is never
-/// a drag-and-drop, so a missed event cannot make a window drag look like one.
 @MainActor
 @Test func anUnseenPressOrSettingsReorderIsNotADragAndDrop() {
     let pointer = FakePointer()
@@ -39,8 +34,6 @@ import Testing
     #expect(!pointer.tracker.isDragAndDrop)
 }
 
-/// A missed release: finding the button up ends the press, so the old count is not
-/// compared against the next press.
 @MainActor
 @Test func findingTheButtonUpEndsThePress() {
     let pointer = FakePointer()
@@ -55,9 +48,6 @@ import Testing
     #expect(!pointer.tracker.isDragAndDrop)
 }
 
-/// Whether macOS kept moving the pointer while a drag was carried: the longest gap
-/// between drag events, including the one before the drop, and how far the held finger
-/// moved during it.
 @MainActor
 @Test func aDragAndDropReportsItsLongestPointerGapAndTheHeldFingerTravel() {
     var buttonDown = true, count = 10, time = 100.0, travel = 0.0
@@ -73,7 +63,6 @@ import Testing
         travel += 0.002
         tracker.pointerDragged()
     }
-    // The pointer stops while the held finger keeps moving, until the drop.
     time += 1.5
     travel += 0.25
     tracker.pressEnded()
@@ -84,14 +73,11 @@ import Testing
     #expect(reports.first?["heldFingerTravelDuringGap"] == "250")
     #expect(reports.first?["dockControlEventsWithheld"] == "0")
 
-    // A press that never carried a drag-and-drop reports nothing.
     tracker.pressBegan(in: .otherApp)
     tracker.pressEnded()
     #expect(reports.count == 1)
 }
 
-/// Drags Stagehand posts for a locked held click are counted apart from macOS's, so
-/// the longest gap still says how long macOS itself sent nothing.
 @MainActor
 @Test func stagehandsOwnDragsDoNotEndAGapInMacOSDrags() {
     var count = 10, time = 100.0
@@ -115,8 +101,6 @@ import Testing
     #expect(reports.first?["longestPointerGapMilliseconds"] == "500")
 }
 
-/// An ignored swipe's log says whether the press was seen, where it began, and whether
-/// a drag session started during it.
 @MainActor
 @Test func dropDetectionDetailsNameWhatDecidedThePress() {
     let pointer = FakePointer()

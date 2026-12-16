@@ -5,7 +5,6 @@ import Testing
 @testable import StagehandPlatform
 import StagehandTestSupport
 
-/// Ticks on demand at the given target times, with the cadence a display link would report.
 @MainActor
 private final class SteppedFrameDriver: RibbonFrameDriving {
     private var handler: ((TimeInterval) -> Void)?
@@ -26,7 +25,6 @@ private final class SteppedFrameDriver: RibbonFrameDriving {
     func tick(target: TimeInterval) { handler?(target) }
 }
 
-/// Ticks on its own at about 120 Hz, reporting a 60 Hz cadence, like a running display link.
 @MainActor
 final class RunningFrameDriver: RibbonFrameDriving {
     private var ticker: Task<Void, Never>?
@@ -125,7 +123,6 @@ struct GestureFollowTests {
         #expect(events == 0)
     }
 
-    /// Starts a swipe from frames that landed `touchesLanded` and waits until its follow writes.
     private func beginSwipe(_ harness: ModelHarness, touchesLanded: TimeInterval) async {
         let writes = harness.windows.motionPositionWrites
         InputArrival.delivering(InputArrival(source: .trackpad, eventUptime: touchesLanded + 0.03,
@@ -141,8 +138,6 @@ struct GestureFollowTests {
         harness.events("gesture_follow_ended").map(ModelHarness.eventDetails)
     }
 
-    /// An app adjusting its window right after a layout deferred a refresh 450 ms out;
-    /// that refresh ran mid-swipe and cut the follow (found by the gesture benchmark).
     @Test(.enabled(if: reduceMotionIsOff, "Reduce Motion turns off the preview"))
     func aRefreshDeferredRightAfterALayoutWaitsForASwipeInProgress() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a", motionDriver: RunningFrameDriver())
@@ -207,7 +202,6 @@ struct GestureFollowTests {
         #expect(ended["handoff"] == "settle")
         #expect(ended["settleOperation"] == "gesture.preview.restore")
         #expect(ended["handoffChangeID"] == nil)
-        // The follow's writes, counted before the restore reset them.
         #expect(Int(ended["motionWritesSent"] ?? "") ?? 0 > 0)
     }
 

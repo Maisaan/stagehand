@@ -9,8 +9,6 @@ import StagehandTestSupport
 @MainActor
 @Suite(.serialized)
 struct BenchmarkMeasurementTests {
-    /// The busy-quiet benchmark turns logging off; before 2026-11-12 it then saw no
-    /// motion or focus at all and reported n=0 for both.
     @Test func motionAndFocusAreObservedWithLoggingOff() async {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
         defer { harness.cleanUp() }
@@ -28,8 +26,6 @@ struct BenchmarkMeasurementTests {
         #expect(observed.filter { $0.hasPrefix("navigation_focus_") } == ["navigation_focus_succeeded"])
     }
 
-    /// The benchmark counted the logged navigation_focus_confirmed event as success
-    /// even when its focusConfirmed detail was false.
     @Test func aRefusedFocusIsObservedAsRejected() async {
         let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
         defer { harness.cleanUp() }
@@ -65,7 +61,6 @@ struct BenchmarkMeasurementTests {
         ])
     }
 
-    /// Real typing during a run skews its timing; such a run must not count as a result.
     @Test func ownerInputDuringARunFailsItAndIsRecorded() throws {
         var touched = BenchmarkRecord()
         var tally = OwnerInputTally()
@@ -108,8 +103,6 @@ struct BenchmarkMeasurementTests {
         return EndedChangeTrace(changeID: id, operation: "action.focusNext", outcome: outcome, trace: trace)
     }
 
-    /// busy-quiet logs nothing, so a switch's queue wait, first acknowledged write and
-    /// stall steps come from the change trace, which is filled either way.
     @Test func aSwitchTakesItsFeltDelaysFromItsOwnChangesTrace() throws {
         let recorder = BenchmarkSwitchRecorder()
         recorder.begin(at: 10)
@@ -184,7 +177,6 @@ struct BenchmarkMeasurementTests {
         #expect(json?["interruptWakeups"] as? Int == 300)
     }
 
-    /// A failed kernel read is unavailable, never a zero cost.
     @Test func aPhaseWhoseUsageCouldNotBeReadIsUnavailableNotFree() throws {
         let start = BenchmarkRecord.ResourceMark(uptime: 100, usage: nil)
         let end = BenchmarkRecord.ResourceMark(uptime: 110,
@@ -205,7 +197,6 @@ struct BenchmarkMeasurementTests {
         #expect(StagehandModel.costSummary(record.phases.idle!.resourceCost).hasPrefix("unavailable"))
     }
 
-    /// The same split analyze-log.py makes of logged stalls (its StallKindTests use these numbers).
     @Test func stallsSplitByTheMainThreadsOwnCPUAndTheLoad() {
         let thresholds = BenchmarkRecord.StallKind.Thresholds(starvedAtLoad: 10)
         func kind(_ cpu: Double?, _ load: Double?) -> BenchmarkRecord.StallKind? {
@@ -255,7 +246,6 @@ struct BenchmarkMeasurementTests {
             == "  stalls by kind: waiting 120 ms (1), unknown 90 ms (1); load 2.0-4.0")
     }
 
-    /// The benchmark's monitor reads the main thread's CPU for a stall, as the watchdog does.
     @Test func theLatencyMonitorRecordsTheMainThreadsCPUDuringAStall() async throws {
         let monitor = MainThreadLatencyMonitor()
         monitor.start()
@@ -275,7 +265,6 @@ struct BenchmarkMeasurementTests {
             .allSatisfy { $0.mainThreadCPUMilliseconds == nil })
     }
 
-    /// The default workspace stays 2+1+1; a larger one keeps every probe app busy.
     @Test func probeWindowsAreSpreadOverTheProbeApps() throws {
         #expect(StagehandModel.probeWindows(total: StagehandModel.defaultProbeWindowCount) == [2, 1, 1])
         #expect(StagehandModel.probeWindows(total: 12) == [4, 4, 4])
@@ -290,7 +279,6 @@ struct BenchmarkMeasurementTests {
         #expect((json?["settings"] as? [String: Any])?["probeWindows"] as? [Int] == [4, 4, 4])
     }
 
-    /// The runner's checkout can differ from the binary that ran, so raw samples name the binary.
     @Test func rawSamplesNameTheBuildThatRan() throws {
         var record = BenchmarkRecord()
         record.build = BuildIdentity(version: "ae0cfcd-dirty", buildNumber: "812",
@@ -305,7 +293,6 @@ struct BenchmarkMeasurementTests {
     }
 }
 
-/// The `--gestures` scenarios: model-path swipes with planned stimulus times.
 @MainActor
 @Suite(.serialized)
 struct BenchmarkGestureTests {
@@ -345,7 +332,6 @@ struct BenchmarkGestureTests {
             touchesLanded: 0.99, writes: MotionWriteSummary(), handoff: handoff))
     }
 
-    /// A follow cut by another change (a refresh mid-swipe) is not the swipe's own commit.
     @Test func aGestureIsJudgedByWhatEndedItsFollowAndWhatItsReleaseQueued() {
         typealias Gesture = BenchmarkRecord.Gesture
         #expect(Gesture.outcome(changeID: 5, follow: follow(.change(id: 5))) == .commit)
@@ -370,7 +356,6 @@ struct BenchmarkGestureTests {
     func theGesturePhaseCommitsFlicksAndDragsAndRestoresAReversal() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c", "d"], focused: "a", motionDriver: RunningFrameDriver())
         defer { harness.cleanUp() }
-        // As a real scan does; the fake's own reports the frames it was created with.
         harness.windows.scansReportLiveFrames = true
         harness.model.start()
         await harness.settle()

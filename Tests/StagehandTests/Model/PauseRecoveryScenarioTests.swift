@@ -9,11 +9,6 @@ import StagehandTestSupport
 extension ModelScenarioTests {
     @MainActor
     struct PauseRecovery {
-        /// Quitting while away from the Desktop (2026-10-26 11:56Z, behind the lock screen)
-        /// could restore no window, and nothing tried again until Start: seven windows stayed
-        /// parked. The quit now restores once without retries, records how the session ended,
-        /// and the paused model retries recovery when the user is back, then starts only if
-        /// the session ended by quitting.
         @Test func recoveryLeftByAQuitWhileAwayIsRetriedOnReturnAndThenStarts() async {
             let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
             defer {
@@ -33,12 +28,10 @@ extension ModelScenarioTests {
             #expect(harness.events("restore_deferred").count == 1)
             #expect(harness.model.recoveryWatchTask != nil)
 
-            // Still away: nothing recovers, nothing starts.
             harness.model.startAfterRecovery = true
             harness.model.retryRecovery(trigger: "test")
             #expect(!harness.model.isRunning)
 
-            // Back on the Desktop: recovery completes and Stagehand starts.
             harness.desktop.id = 1
             harness.windows.recoveryReachable = true
             harness.model.retryRecovery(trigger: "test")
@@ -49,7 +42,6 @@ extension ModelScenarioTests {
             #expect(harness.model.lastSessionEnd == nil)
         }
 
-        /// After a pause, recovery on return puts the windows back but Stagehand stays paused.
         @Test func recoveryAfterAPauseWhileAwayDoesNotStart() async {
             let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
             defer {
@@ -69,8 +61,6 @@ extension ModelScenarioTests {
             #expect(!harness.model.isRunning)
         }
 
-        /// Quitting and relaunching Stagehand while apps keep running must return
-        /// windows to their spaces and order.
         @Test func relaunchRestoresTheSavedLayoutOfStillRunningWindows() async {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("stagehand-layout-\(UUID().uuidString).json")
@@ -109,8 +99,6 @@ extension ModelScenarioTests {
             #expect(relaunchedApps.model.state.spaces[2].windowIDs.isEmpty)
         }
 
-        /// The dangerous opposite: a live window that refuses focus must still pause
-        /// and restore every window, rather than being skipped.
         @Test func aLiveWindowThatRefusesFocusStillPausesAndRestoresFrames() async {
             let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
             defer { harness.cleanUp() }
@@ -120,7 +108,6 @@ extension ModelScenarioTests {
             harness.windows.refusesFocus = ["b"]
 
             harness.model.navigate(.focusNext)
-            // Stop at the pause; the automatic resume retries 100 ms later.
             await waitUntil { !harness.events("automatic_pause").isEmpty }
 
             let pause = harness.events("automatic_pause").first?["details"] as? [String: String]
@@ -130,7 +117,6 @@ extension ModelScenarioTests {
             #expect(harness.overlays.warnings.contains { $0.contains("paused and restored") })
         }
 
-        /// A pause during an interrupted switch resumes the layout from before it.
         @Test func pauseAndResumeRestoresTheLayoutAndOmitsClosedWindows() async {
             let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
             defer { harness.cleanUp() }
@@ -149,9 +135,6 @@ extension ModelScenarioTests {
             #expect(harness.model.state.spaces[0].windowIDs == layout.spaces[0].windowIDs.filter { $0 != "c" })
         }
 
-        /// README: after an automatic pause Stagehand tries to resume once after
-        /// 100 ms. The retry must happen exactly once and clear the warning when
-        /// it succeeds.
         @Test func anAutomaticPauseResumesOnceAndClearsTheWarning() async {
             let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
             defer { harness.cleanUp() }
@@ -172,8 +155,6 @@ extension ModelScenarioTests {
             #expect(harness.model.automaticResumeTask == nil)
         }
 
-        /// If the resume fails too, Stagehand stays paused with frames restored and
-        /// tells the user to press Start; it must not keep retrying.
         @Test func aSecondFailureStaysPausedWithARetryWarning() async {
             let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
             defer { harness.cleanUp() }
@@ -196,7 +177,6 @@ extension ModelScenarioTests {
             #expect(harness.overlays.warnings.last?.hasSuffix("Press Start to retry.") == true)
             #expect(harness.windows.windows.mapValues(\.frame) == originals)
 
-            // A manual Start resets the single-retry budget.
             harness.windows.refusesFocus = []
             harness.windows.setFocus("a")
             harness.model.start()
@@ -205,9 +185,6 @@ extension ModelScenarioTests {
             #expect(harness.model.warning == nil)
         }
 
-        /// Pausing returns windows to their frames from before Stagehand. Resuming
-        /// must lay them out at the heights chosen while Stagehand ran, as it does
-        /// for widths, not at those older heights.
         @Test func resumingKeepsTheHeightChosenBeforeThePause() async {
             let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
             defer { harness.cleanUp() }
