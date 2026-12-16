@@ -50,6 +50,17 @@ struct AccessibilityClient: Sendable {
         return status == .success && identifier != 0 ? identifier : nil
     }
 
+    func readUnminimizedFrame(_ element: AXUIElement) -> CGRect? {
+        if let values = copyAttributes(element, [kAXMinimizedAttribute, kAXPositionAttribute, kAXSizeAttribute]) {
+            guard values[0].value as? Bool != true,
+                  let position = AccessibilityValues.point(values[1].value),
+                  let size = AccessibilityValues.size(values[2].value) else { return nil }
+            return CGRect(origin: position, size: size)
+        }
+        guard attribute(element, kAXMinimizedAttribute) as? Bool != true else { return nil }
+        return readFrame(element)
+    }
+
     func readFrame(_ element: AXUIElement) -> CGRect? {
         if let values = copyAttributes(element, [kAXPositionAttribute, kAXSizeAttribute]) {
             guard let position = AccessibilityValues.point(values[0].value),

@@ -30,7 +30,7 @@ What macOS does that the window system in `Sources/StagehandPlatform` (Windows/,
 - `unavailability`: some apps minimize or close a window without posting the AX notification.
 - `focus(windowID:)`: a busy app answers `kAXMinimized` with cannotComplete, as Chrome does for its remaining windows just after one closes.
 - `RecoveryLedger.deferred`: the Dock tile hides a parked position; a minimized window's frame can often still be written.
-- `ParkCheck.readReason`: AX can move a parked window back onscreen, and some apps move windows silently. e31ae1f (2026-09-24) read every parked window on every parking round, about 45 main-thread round trips per switch (2026-10-26 launch trace); 40b9652 trusts a verified window until a move notification, a changed request, a display change, or `ParkCheck.lifetime`.
+- `ParkCheck.readReason`: AX can move a parked window back onscreen, and some apps move windows silently. e31ae1f (2026-09-24) read every parked window on every parking round, about 45 main-thread round trips per switch (2026-10-26 launch trace); 40b9652 trusts a verified window until a move notification, a changed display, bounds, or remnant width, or `ParkCheck.lifetime`. `preferredSide` is omitted because `WindowParking.park` leaves an already-parked window on its current edge regardless of preferred side.
 - `park(windowID:)`: a thin remnant avoids macOS's fully-offscreen clamp.
 - `WindowParking.park`: Y is kept because some apps apply AX moves asynchronously; a native Space transition can move a parked window onscreen.
 - `WindowParking.restore`: the aggregate frame setter can fail on a read-only size even though the position moved; apps can clamp X, Y, width and height to a keep-onscreen margin.

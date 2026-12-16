@@ -33,7 +33,7 @@ extension WindowSystem {
         parkingStatistics.requests += 1
         guard let reason = ParkCheck.readReason(
             isParked: tracked.parking.isParked, observationComplete: tracked.observationComplete,
-            check: tracked.parkCheck, bounds: requestedBounds, side: preferredSide, remnantWidth: remnantWidth,
+            check: tracked.parkCheck, bounds: requestedBounds, remnantWidth: remnantWidth,
             displayGeneration: displayGeneration, now: now) else {
             parkingStatistics.skipped += 1
             return true
@@ -41,9 +41,8 @@ extension WindowSystem {
         parkingStatistics.readReasons[reason, default: 0] += 1
         windows[windowID]?.parkReadDisplayGeneration = displayGeneration
         motionWriter.settle(pid: tracked.record.pid)
-        guard accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
-        guard let currentFrame = accessibility.readFrame(tracked.element) else { return false }
-        guard captureOriginalFrame(windowID: windowID) else { return false }
+        guard let currentFrame = accessibility.readUnminimizedFrame(tracked.element) else { return false }
+        guard captureOriginalFrame(windowID: windowID, currentFrame: currentFrame) else { return false }
         let screens = NSScreen.screens
         guard let primaryTop = screens.first?.frame.maxY else { return false }
         let displays = screens.map { AccessibilityCoordinates.flipped($0.frame, primaryTop: primaryTop) }
@@ -70,7 +69,7 @@ extension WindowSystem {
                                    readFrame: { self.accessibility.readFrame(tracked.element) })
         windows[windowID]?.parking = parking
         windows[windowID]?.parkCheck = success
-            ? ParkCheck(at: now, side: preferredSide, remnantWidth: remnantWidth,
+            ? ParkCheck(at: now, remnantWidth: remnantWidth,
                         displayGeneration: displayGeneration, bounds: requestedBounds) : nil
         if focusDiagnosticsEnabled {
             let actual = success ? "verified" : String(describing: self.accessibility.readFrame(tracked.element))

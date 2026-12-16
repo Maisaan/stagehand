@@ -153,7 +153,7 @@ extension WindowSystem {
     }
 
     @discardableResult
-    public func captureOriginalFrame(windowID: String) -> Bool {
+    public func captureOriginalFrame(windowID: String, currentFrame: CGRect? = nil) -> Bool {
         if nativeWindows.contains(windowID: windowID) {
             nativeWindows.captureOriginalFrame(windowID: windowID)
             return true
@@ -184,7 +184,7 @@ extension WindowSystem {
             windows[windowID]?.originalFrame = existing.frame
             return true
         }
-        guard let frame = accessibility.readFrame(tracked.element) else { return false }
+        guard let frame = currentFrame ?? accessibility.readFrame(tracked.element) else { return false }
         guard let record = WindowRecoveryRecord.validated(
             windowID: windowID, bundleIdentifier: tracked.record.bundleIdentifier, pid: tracked.record.pid,
             windowNumber: tracked.windowNumber,
