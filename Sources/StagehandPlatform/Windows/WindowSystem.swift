@@ -148,6 +148,9 @@ public final class WindowSystem {
         for id in removedIDs {
             windows.removeValue(forKey: id)
         }
+        ownedWindows.removeAll {
+            removedIDs.contains($0.parentID) || AccessibilityValues.pid(of: $0.element) == pid
+        }
         for record in recovery.journal.records.values where record.pid == pid {
             recovery.discard(windowID: record.windowID)
         }
