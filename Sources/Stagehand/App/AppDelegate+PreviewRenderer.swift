@@ -10,7 +10,7 @@ extension AppDelegate {
         // Keep the preview window conventional. Full-size transparent title bars rely on
         // WindowServer compositing, which `cacheDisplay` cannot capture reliably.
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 620),
+            contentRect: NSRect(origin: .zero, size: SettingsWindow.minimumContentSize),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
@@ -52,7 +52,7 @@ extension AppDelegate {
                 }
 
                 let sizes = [
-                    (suffix: "", size: NSSize(width: 700, height: 620)),
+                    (suffix: "", size: SettingsWindow.minimumContentSize),
                     (suffix: "-expanded", size: NSSize(width: 900, height: 760))
                 ]
                 for section in SettingsPage.allCases {
@@ -67,17 +67,17 @@ extension AppDelegate {
 
                 try await render(
                     OnboardingView(model: model, onComplete: {}),
-                    size: NSSize(width: 520, height: 600),
+                    size: OnboardingWindow.contentSize,
                     filename: "onboarding.png"
                 )
                 try await render(
                     OnboardingView(model: model, onComplete: {}, initialStep: .overview),
-                    size: NSSize(width: 520, height: 600),
+                    size: OnboardingWindow.contentSize,
                     filename: "onboarding-overview.png"
                 )
                 try await render(
                     SettingsView(model: model, initialTab: .about, expandAboutDetails: true),
-                    size: NSSize(width: 700, height: 620),
+                    size: SettingsWindow.minimumContentSize,
                     filename: "about-details-expanded.png"
                 )
                 try await render(
@@ -87,7 +87,7 @@ extension AppDelegate {
                         quit: {},
                         requestAccessibility: {}
                     ),
-                    size: NSSize(width: 340, height: 400),
+                    size: NSSize(width: QuickControlsPanel.width, height: 400),
                     filename: "quick-controls.png"
                 )
 
