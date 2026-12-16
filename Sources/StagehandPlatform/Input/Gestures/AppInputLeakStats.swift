@@ -35,19 +35,27 @@ struct AppInputLeakStats: Equatable, Sendable {
 
     /// Event kinds, for splitting what passed after a lift and what the tail withheld.
     /// Scroll entries are `CGScrollPhase` values; gesture entries are raw CG event types.
-    static let kindLabels = ["s0", "s1", "s2", "s4", "s8", "s128", "s?", "g19", "g20", "g29", "g30", "g31", "g?"]
+    private static let countedScrollPhases: [Int64] = [0, 1, 2, 4, 8, 128]
+    private static let countedGestureTypes: [UInt32] = [19, 20, 29, 30, 31]
+    private static let otherScrollIndex = countedScrollPhases.count
+    private static let firstGestureIndex = otherScrollIndex + 1
+    private static let otherGestureIndex = firstGestureIndex + countedGestureTypes.count
+    static let kindLabels = countedScrollPhases.map { "s\($0)" } + ["s?"] + countedGestureTypes.map { "g\($0)" } + ["g?"]
     static func kindIndex(_ kind: SuppressibleInputEvent, rawType: UInt32) -> Int {
         if case .scroll(let phase, _) = kind {
-            return [0, 1, 2, 4, 8, 128].firstIndex(of: phase) ?? 6
+            return countedScrollPhases.firstIndex(of: phase) ?? otherScrollIndex
         }
-        return [19, 20, 29, 30, 31].firstIndex(of: rawType).map { $0 + 7 } ?? 12
+        return countedGestureTypes.firstIndex(of: rawType).map { $0 + firstGestureIndex } ?? otherGestureIndex
     }
-    private(set) var afterLiftKinds = [Int](repeating: 0, count: 13)
-    private(set) var tailKinds = [Int](repeating: 0, count: 13)
+    private(set) var afterLiftKinds = [Int](repeating: 0, count: kindLabels.count)
+    private(set) var tailKinds = [Int](repeating: 0, count: kindLabels.count)
     /// What ended each lift tail: new contacts, a scroll began or may-begin, a
     /// begin-gesture event, or the cap running out with events still arriving.
-    static let tailEndLabels = ["contacts", "scrollBegan", "mayBegin", "beginGesture", "cap"]
-    private(set) var tailEnds = [Int](repeating: 0, count: 5)
+    enum LiftTailEnd: Int, CaseIterable {
+        case contacts, scrollBegan, mayBegin, beginGesture, cap
+    }
+    static let tailEndLabels = LiftTailEnd.allCases.map { "\($0)" }
+    private(set) var tailEnds = [Int](repeating: 0, count: LiftTailEnd.allCases.count)
     /// Passed after a lift though the event was made before the lift: the lifted
     /// sequence's own input, delivered late.
     private(set) var passedMadeBeforeLift = 0
@@ -80,7 +88,7 @@ struct AppInputLeakStats: Equatable, Sendable {
             pendingBeforeOwnership = Counts()
         } else if ownedBefore {
             longestOwnedFrameGapMilliseconds = max(longestOwnedFrameGapMilliseconds,
-                                                   Int(((now - lastFrameTime) * 1000).rounded()))
+                                                   Self.milliseconds(now - lastFrameTime))
         }
         lastFrameTime = now
         if !ownedBefore, ownedAfter {
@@ -88,16 +96,16 @@ struct AppInputLeakStats: Equatable, Sendable {
             beforeOwnership.scroll &+= pendingBeforeOwnership.scroll
             beforeOwnership.gesture &+= pendingBeforeOwnership.gesture
             pendingBeforeOwnership = Counts()
-            longestLandingMilliseconds = max(longestLandingMilliseconds, Int(((now - landingTime) * 1000).rounded()))
+            longestLandingMilliseconds = max(longestLandingMilliseconds, Self.milliseconds(now - landingTime))
         }
     }
 
-    mutating func recordTailEnd(_ index: Int) { tailEnds[index] &+= 1 }
+    mutating func recordTailEnd(_ end: LiftTailEnd) { tailEnds[end.rawValue] &+= 1 }
 
     private mutating func recordTiming(eventTime: TimeInterval?, lift: TimeInterval, now: TimeInterval) {
         guard let eventTime else { return }
         if eventTime < lift { passedMadeBeforeLift &+= 1 }
-        longestDeliveryLagMilliseconds = max(longestDeliveryLagMilliseconds, Int(((now - eventTime) * 1000).rounded()))
+        longestDeliveryLagMilliseconds = max(longestDeliveryLagMilliseconds, Self.milliseconds(now - eventTime))
     }
 
     mutating func recordPassed(_ kind: SuppressibleInputEvent, ownership: GestureInputOwnership, now: TimeInterval,
@@ -116,10 +124,10 @@ struct AppInputLeakStats: Equatable, Sendable {
             }
             add(&afterLift)
             afterLiftKinds[Self.kindIndex(kind, rawType: rawType)] &+= 1
-            longestAfterLiftMilliseconds = max(longestAfterLiftMilliseconds, Int(((now - lift) * 1000).rounded()))
+            longestAfterLiftMilliseconds = max(longestAfterLiftMilliseconds, Self.milliseconds(now - lift))
             if ownership.liftTailPending, !ownership.inLiftTail(now: now), !capCounted {
                 capCounted = true
-                tailEnds[4] &+= 1
+                recordTailEnd(.cap)
             }
             recordTiming(eventTime: eventTime, lift: lift, now: now)
         }
@@ -134,7 +142,7 @@ struct AppInputLeakStats: Equatable, Sendable {
         default: withheldInTail.gesture &+= 1
         }
         tailKinds[Self.kindIndex(kind, rawType: rawType)] &+= 1
-        longestWithheldInTailMilliseconds = max(longestWithheldInTailMilliseconds, Int(((now - lift) * 1000).rounded()))
+        longestWithheldInTailMilliseconds = max(longestWithheldInTailMilliseconds, Self.milliseconds(now - lift))
     }
 
     var summary: String {
@@ -148,6 +156,10 @@ struct AppInputLeakStats: Equatable, Sendable {
             + "tailKinds=\(Self.labeled(tailKinds, Self.kindLabels)) "
             + "tailEnds=\(Self.labeled(tailEnds, Self.tailEndLabels)) "
             + "madeBeforeLift=\(passedMadeBeforeLift) lagMs=\(longestDeliveryLagMilliseconds)"
+    }
+
+    private static func milliseconds(_ interval: TimeInterval) -> Int {
+        Int((interval * 1000).rounded())
     }
 
     /// Nonzero counts as `label:count`, comma-separated; `-` when all are zero.

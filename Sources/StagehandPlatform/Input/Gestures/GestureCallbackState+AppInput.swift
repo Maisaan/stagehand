@@ -3,7 +3,7 @@ import Foundation
 extension GestureCallbackState {
     mutating func observeOwnership(contactCount: Int, eligible: Bool, now: TimeInterval) {
         let ownedBefore = ownership.ownsSequence
-        if contactCount > 0, ownership.inLiftTail(now: now) { appInputLeaks.recordTailEnd(0) }
+        if contactCount > 0, ownership.inLiftTail(now: now) { appInputLeaks.recordTailEnd(.contacts) }
         ownership.observe(contactCount: contactCount, fingerCount: recognizer.fingerCount,
                           eligible: eligible, now: now)
         appInputLeaks.observe(contactCount: contactCount, ownedBefore: ownedBefore,
@@ -30,9 +30,9 @@ extension GestureCallbackState {
             let suppressed = ownership.suppress(kind, now: now)
             if tailWasActive, !ownership.liftTailPending {
                 switch kind {
-                case .scroll(phase: 1, _): appInputLeaks.recordTailEnd(1)
-                case .scroll: appInputLeaks.recordTailEnd(2)
-                default: appInputLeaks.recordTailEnd(3)
+                case .scroll(phase: 1, _): appInputLeaks.recordTailEnd(.scrollBegan)
+                case .scroll: appInputLeaks.recordTailEnd(.mayBegin)
+                default: appInputLeaks.recordTailEnd(.beginGesture)
                 }
             }
             if suppressed {
