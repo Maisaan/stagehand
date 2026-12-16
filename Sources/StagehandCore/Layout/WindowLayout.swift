@@ -1,26 +1,14 @@
 import CoreGraphics
 import Foundation
 
-public struct WindowPlacement: Equatable, Sendable {
-    public let windowID: String
-    public let frame: CGRect
-    public let isVisible: Bool
-    public let isFocused: Bool
-
-    public init(windowID: String, frame: CGRect, isVisible: Bool, isFocused: Bool) {
-        self.windowID = windowID
-        self.frame = frame
-        self.isVisible = isVisible
-        self.isFocused = isFocused
-    }
-}
-
 public enum WindowLayout {
+    public static let defaultGap: CGFloat = 8
+
     public static func placements(
         for state: WorkspaceState,
         availableFrame: CGRect,
-        gap: CGFloat = 8,
-        paneGap: CGFloat = 8,
+        gap: CGFloat = defaultGap,
+        paneGap: CGFloat = defaultGap,
         observedWidths: [String: CGFloat] = [:],
         preferredHeights: [String: CGFloat] = [:],
         observedHeights: [String: CGFloat] = [:],
@@ -48,8 +36,8 @@ public enum WindowLayout {
     public static func placements(
         for space: SpaceState,
         availableFrame: CGRect,
-        tileGap: CGFloat = 8,
-        paneGap: CGFloat = 8,
+        tileGap: CGFloat = defaultGap,
+        paneGap: CGFloat = defaultGap,
         observedWidths: [String: CGFloat] = [:],
         preferredHeights: [String: CGFloat] = [:],
         observedHeights: [String: CGFloat] = [:],
@@ -59,8 +47,8 @@ public enum WindowLayout {
         guard !availableFrame.isEmpty, !availableFrame.isInfinite,
               availableFrame.origin.x.isFinite, availableFrame.origin.y.isFinite,
               availableFrame.width.isFinite, availableFrame.height.isFinite else { return [] }
-        let gap: CGFloat = tileGap.isFinite ? tileGap : 8
-        let paneGap = max(0, paneGap.isFinite ? paneGap : 8)
+        let gap: CGFloat = tileGap.isFinite ? tileGap : defaultGap
+        let paneGap = usablePaneGap(paneGap)
         let panes = PaneMetrics(paneGap: paneGap, observedWidths: observedWidths,
                                 observedHeights: observedHeights, minimumWidths: minimumWidths,
                                 minimumHeights: minimumHeights)
@@ -77,12 +65,10 @@ public enum WindowLayout {
             var holdsFocus = false
             if tile.windowIDs.count == 1 {
                 let windowID = tile.windowIDs[0]
-                let width = observed(observedWidths[windowID]) ?? requestedWidth
+                let width = observedWidths[windowID]?.positiveFinite ?? requestedWidth
                 // Accepted app constraints take precedence over either requested size.
-                let preferredHeight = preferredHeights[windowID] ?? availableFrame.height
-                let requestedHeight = preferredHeight.isFinite && preferredHeight > 0
-                    ? preferredHeight : availableFrame.height
-                let height = observed(observedHeights[windowID]) ?? requestedHeight
+                let requestedHeight = preferredHeights[windowID]?.positiveFinite ?? availableFrame.height
+                let height = observedHeights[windowID]?.positiveFinite ?? requestedHeight
                 let frame = CGRect(x: cursor, y: availableFrame.midY - height / 2, width: width, height: height)
                 holdsFocus = windowID == space.focusedWindowID
                 tileWidth = width
@@ -135,100 +121,12 @@ public enum WindowLayout {
     /// counts as zero) and the pane gaps between them.
     public static func minimumTileSize(_ tile: Tile, paneGap: CGFloat, minimumWidths: [String: CGFloat],
                                        minimumHeights: [String: CGFloat]) -> CGSize {
-        PaneMetrics(paneGap: max(0, paneGap.isFinite ? paneGap : 8), observedWidths: [:], observedHeights: [:],
+        PaneMetrics(paneGap: usablePaneGap(paneGap), observedWidths: [:], observedHeights: [:],
                     minimumWidths: minimumWidths, minimumHeights: minimumHeights)
             .minimumSize(of: tile.panes)
     }
 
-    private static func observed(_ value: CGFloat?) -> CGFloat? {
-        guard let value, value.isFinite, value > 0 else { return nil }
-        return value
-    }
-
-    private struct PaneMetrics {
-        let paneGap: CGFloat
-        let observedWidths: [String: CGFloat]
-        let observedHeights: [String: CGFloat]
-        let minimumWidths: [String: CGFloat]
-        let minimumHeights: [String: CGFloat]
-
-        func minimumSize(of tree: PaneTree) -> CGSize {
-            switch tree {
-            case .pane(let windowID):
-                return CGSize(
-                    width: max(observed(minimumWidths[windowID]) ?? 0, observed(observedWidths[windowID]) ?? 0),
-                    height: max(observed(minimumHeights[windowID]) ?? 0, observed(observedHeights[windowID]) ?? 0)
-                )
-            case .split(let axis, let children, _):
-                let gaps = paneGap * CGFloat(max(0, children.count - 1))
-                var along = gaps
-                var across: CGFloat = 0
-                for child in children {
-                    let size = minimumSize(of: child)
-                    along += axis == .horizontal ? size.width : size.height
-                    across = max(across, axis == .horizontal ? size.height : size.width)
-                }
-                return axis == .horizontal ? CGSize(width: along, height: across)
-                    : CGSize(width: across, height: along)
-            }
-        }
-
-        func place(_ tree: PaneTree, in rect: CGRect, into ribbon: inout [(windowID: String, frame: CGRect)]) {
-            switch tree {
-            case .pane(let windowID):
-                let width = observed(observedWidths[windowID]) ?? rect.width
-                let height = observed(observedHeights[windowID]) ?? rect.height
-                ribbon.append((windowID, CGRect(
-                    x: width < rect.width ? rect.midX - width / 2 : rect.minX,
-                    y: height < rect.height ? rect.midY - height / 2 : rect.minY,
-                    width: width, height: height
-                )))
-            case .split(let axis, let children, let weights):
-                let extent = axis == .horizontal ? rect.width : rect.height
-                let minimums = children.map { child in
-                    let size = minimumSize(of: child)
-                    return axis == .horizontal ? size.width : size.height
-                }
-                let gaps = paneGap * CGFloat(children.count - 1)
-                let sizes = Self.shares(of: max(0, extent - gaps), weights: weights, minimums: minimums)
-                var start = axis == .horizontal ? rect.minX : rect.minY
-                for (child, size) in zip(children, sizes) {
-                    let childRect = axis == .horizontal
-                        ? CGRect(x: start, y: rect.minY, width: size, height: rect.height)
-                        : CGRect(x: rect.minX, y: start, width: rect.width, height: size)
-                    place(child, in: childRect, into: &ribbon)
-                    start += size + paneGap
-                }
-            }
-        }
-
-        /// Divides `extent` by weight. A child whose share is below its minimum
-        /// takes the minimum, and the rest is shared again, until every share is
-        /// at least its minimum.
-        private static func shares(of extent: CGFloat, weights: [Double], minimums: [CGFloat]) -> [CGFloat] {
-            var held = [Bool](repeating: false, count: weights.count)
-            var fixed: CGFloat = 0
-            var flexibleWeight = 0.0
-            var flexible: CGFloat = 0
-            var changed = true
-            while changed {
-                changed = false
-                // Summed again rather than subtracted, so no rounding residue is
-                // left to share once every child is held.
-                flexibleWeight = 0
-                for index in weights.indices where !held[index] { flexibleWeight += weights[index] }
-                flexible = flexibleWeight > 0 ? max(0, extent - fixed) : 0
-                for index in weights.indices where !held[index] {
-                    let share = flexible * CGFloat(weights[index] / flexibleWeight)
-                    guard share < minimums[index] else { continue }
-                    held[index] = true
-                    fixed += minimums[index]
-                    changed = true
-                }
-            }
-            return weights.indices.map { index in
-                held[index] ? minimums[index] : flexible * CGFloat(weights[index] / flexibleWeight)
-            }
-        }
+    private static func usablePaneGap(_ paneGap: CGFloat) -> CGFloat {
+        max(0, paneGap.isFinite ? paneGap : defaultGap)
     }
 }

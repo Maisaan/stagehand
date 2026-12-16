@@ -1,116 +1,6 @@
 import Foundation
 import StagehandCore
 
-struct GestureContact: Equatable, Sendable {
-    var id: Int32
-    var x: Double
-    var y: Double
-}
-
-public enum GestureAxis: Equatable, Sendable {
-    case horizontal, vertical
-}
-
-public enum GestureMode: Equatable, Sendable {
-    case plain, shortcut
-}
-
-/// Displacement is in normalized trackpad coordinates, velocity in those units per second.
-/// Only `ended` may commit navigation. A preview must not change keyboard focus.
-public enum GestureNavigationEvent: Equatable, Sendable {
-    case began(axis: GestureAxis, displacement: Double, mode: GestureMode)
-    case changed(displacement: Double, velocity: Double)
-    case ended(displacement: Double, velocity: Double, action: NavigationAction?, mode: GestureMode)
-    case cancelled
-}
-
-public struct GestureNavigationCompletion: Equatable, Sendable {
-    public let axis: GestureAxis
-    public let displacement: Double
-    public let velocity: Double
-    public let recognizerAction: NavigationAction?
-    public let mode: GestureMode
-    public let arrival: InputArrival?
-}
-
-/// Preserve lifecycle boundaries while dropping obsolete visual frames if the main thread is busy.
-struct GestureEventBuffer {
-    private var events: [(event: GestureNavigationEvent, axis: GestureAxis?, arrival: InputArrival?)] = []
-    private var activeAxis: GestureAxis?
-    /// Releases that `drain()` handed to main-actor delivery and that have not finished
-    /// their handoff yet. The keyboard tap must keep treating them as pending: a batch may
-    /// hold a `.began` whose preview does AX work before the `.ended` begins its transfer.
-    private(set) var completionsInFlight = 0
-
-    mutating func append(_ event: GestureNavigationEvent, arrival: InputArrival? = nil) {
-        if case .began(let axis, _, _) = event { activeAxis = axis }
-        let buffered = (event, activeAxis, arrival)
-        if case .changed = event, case .changed = events.last?.event {
-            events[events.count - 1] = buffered
-        } else {
-            events.append(buffered)
-        }
-        if case .ended = event { activeAxis = nil }
-        if case .cancelled = event { activeAxis = nil }
-    }
-
-    /// A release is queued, or was drained for delivery and has not finished its handoff.
-    var hasCompletion: Bool {
-        completionsInFlight > 0 || events.contains { Self.isCompletion($0) }
-    }
-
-    private static func isCompletion(
-        _ buffered: (event: GestureNavigationEvent, axis: GestureAxis?, arrival: InputArrival?)
-    ) -> Bool {
-        if case .ended = buffered.event { buffered.axis != nil } else { false }
-    }
-
-    /// Hands every queued event to delivery. Each completion stays counted until
-    /// `completionDelivered()` is called for it.
-    mutating func drain() -> [GestureNavigationEvent] {
-        drainWithArrivals().map(\.event)
-    }
-
-    /// `drain()`, with the frame each event came from.
-    mutating func drainWithArrivals() -> [(event: GestureNavigationEvent, arrival: InputArrival?)] {
-        completionsInFlight += events.count { if case .ended = $0.event { true } else { false } }
-        let result = events.map { ($0.event, $0.arrival) }
-        events.removeAll(keepingCapacity: true)
-        return result
-    }
-
-    /// Call after delivering one `.ended` from `drain()` has returned.
-    mutating func completionDelivered() {
-        completionsInFlight = max(0, completionsInFlight - 1)
-    }
-
-    /// Drops queued events without counting their completions as delivered work.
-    mutating func removeAll() {
-        events.removeAll(keepingCapacity: true)
-    }
-
-    /// A keyboard event can reach the main run loop before queued gesture delivery.
-    /// Claim the release and its earlier preview events together so the model can resolve
-    /// width-dependent completion before routing the keyboard event.
-    mutating func takeCompletion() -> GestureNavigationCompletion? {
-        for (index, buffered) in events.enumerated() {
-            guard case .ended(let displacement, let velocity, let action, let mode) = buffered.event,
-                  let axis = buffered.axis else { continue }
-            events.removeFirst(index + 1)
-            return GestureNavigationCompletion(
-                axis: axis,
-                displacement: displacement,
-                velocity: velocity,
-                recognizerAction: action,
-                mode: mode,
-                arrival: buffered.arrival
-            )
-        }
-        return nil
-    }
-
-}
-
 /// One drag per contact sequence. Wait for all fingers to lift before accepting another.
 struct NavigationGestureRecognizer: Sendable {
     /// Contacts must land inside this normalized band; edge touches are usually a palm.
@@ -199,26 +89,7 @@ struct NavigationGestureRecognizer: Sendable {
                 return cancel(reason: "invalid-contact")
             }
         }
-        guard contacts.count == fingerCount else {
-            guard !origin.isEmpty else { return nil }
-            // A normal staggered lift ends immediately. A replacement finger cancels.
-            guard contacts.allSatisfy({ contact in origin.contains(where: { $0.id == contact.id }) }) else { return cancel(reason: "replacement-on-lift") }
-            if let axis, let previousDisplacement = samples.last?.displacement {
-                // The lift callback still contains movement from fingers touching the pad.
-                // Measure it against those same fingers in the preceding frame, not a new
-                // subset centroid, which would jump when fingers have travelled differently.
-                let deltas = contacts.compactMap { contact -> (x: Double, y: Double)? in
-                    guard let previous = lastContacts.first(where: { $0.id == contact.id }) else { return nil }
-                    return (contact.x - previous.x, contact.y - previous.y)
-                }
-                guard deltas.count == contacts.count else { return cancel(reason: "missing-lift-history") }
-                let dx = deltas.reduce(0) { $0 + $1.x } / Double(deltas.count)
-                let dy = deltas.reduce(0) { $0 + $1.y } / Double(deltas.count)
-                guard deltas.allSatisfy({ abs($0.x - dx) < Self.coherenceTolerance && abs($0.y - dy) < Self.coherenceTolerance }) else { return cancel(reason: "incoherent-lift") }
-                record(displacement: previousDisplacement + (axis == .horizontal ? dx : dy), timestamp: timestamp)
-            }
-            return finish(timestamp: timestamp)
-        }
+        guard contacts.count == fingerCount else { return lift(to: contacts, timestamp: timestamp) }
         let ordered = contacts.sorted { $0.id < $1.id }
         if origin.isEmpty {
             origin = ordered
@@ -248,7 +119,6 @@ struct NavigationGestureRecognizer: Sendable {
             return cancel(reason: "incoherent-movement")
         }
         defer { lastContacts = ordered }
-        let x = abs(dx), y = abs(dy)
         if let axis {
             let displacement = axis == .horizontal ? dx : dy
             let previousDisplacement = samples.last?.displacement
@@ -256,6 +126,33 @@ struct NavigationGestureRecognizer: Sendable {
             guard displacement != previousDisplacement else { return nil }
             return .changed(displacement: displacement, velocity: velocity(at: timestamp))
         }
+        return lockAxis(dx: dx, dy: dy, previousTimestamp: previousTimestamp, timestamp: timestamp)
+    }
+
+    private mutating func lift(to contacts: [GestureContact], timestamp: TimeInterval) -> GestureNavigationEvent? {
+        guard !origin.isEmpty else { return nil }
+        // A normal staggered lift ends immediately. A replacement finger cancels.
+        guard contacts.allSatisfy({ contact in origin.contains(where: { $0.id == contact.id }) }) else { return cancel(reason: "replacement-on-lift") }
+        if let axis, let previousDisplacement = samples.last?.displacement {
+            // The lift callback still contains movement from fingers touching the pad.
+            // Measure it against those same fingers in the preceding frame, not a new
+            // subset centroid, which would jump when fingers have travelled differently.
+            let deltas = contacts.compactMap { contact -> (x: Double, y: Double)? in
+                guard let previous = lastContacts.first(where: { $0.id == contact.id }) else { return nil }
+                return (contact.x - previous.x, contact.y - previous.y)
+            }
+            guard deltas.count == contacts.count else { return cancel(reason: "missing-lift-history") }
+            let dx = deltas.reduce(0) { $0 + $1.x } / Double(deltas.count)
+            let dy = deltas.reduce(0) { $0 + $1.y } / Double(deltas.count)
+            guard deltas.allSatisfy({ abs($0.x - dx) < Self.coherenceTolerance && abs($0.y - dy) < Self.coherenceTolerance }) else { return cancel(reason: "incoherent-lift") }
+            record(displacement: previousDisplacement + (axis == .horizontal ? dx : dy), timestamp: timestamp)
+        }
+        return finish(timestamp: timestamp)
+    }
+
+    private mutating func lockAxis(dx: Double, dy: Double, previousTimestamp: TimeInterval,
+                                   timestamp: TimeInterval) -> GestureNavigationEvent? {
+        let x = abs(dx), y = abs(dy)
         guard max(x, y) >= Self.axisLockDistance else { return nil }
         let lockedAxis: GestureAxis
         if x >= y * Self.axisLockRatio { lockedAxis = .horizontal }
