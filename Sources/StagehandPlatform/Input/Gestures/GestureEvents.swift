@@ -21,6 +21,13 @@ public enum GestureNavigationEvent: Equatable, Sendable {
     case changed(displacement: Double, velocity: Double)
     case ended(displacement: Double, velocity: Double, action: NavigationAction?, mode: GestureMode)
     case cancelled
+
+    var endsSequence: Bool {
+        switch self {
+        case .ended, .cancelled: true
+        case .began, .changed: false
+        }
+    }
 }
 
 public struct GestureNavigationCompletion: Equatable, Sendable {

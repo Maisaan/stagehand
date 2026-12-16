@@ -91,11 +91,7 @@ extension GestureCallbackState {
             default: break
             }
         }
-        if case .ended = event {
-            shortcutModifiers = nil
-            shortcutAxis = nil
-        }
-        if case .cancelled = event {
+        if event?.endsSequence == true {
             shortcutModifiers = nil
             shortcutAxis = nil
         }

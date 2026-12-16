@@ -15,8 +15,7 @@ struct GestureEventBuffer {
         } else {
             events.append(buffered)
         }
-        if case .ended = event { activeAxis = nil }
-        if case .cancelled = event { activeAxis = nil }
+        if event.endsSequence { activeAxis = nil }
     }
 
     /// A release is queued, or was drained for delivery and has not finished its handoff.
