@@ -33,7 +33,6 @@ import Testing
     for _ in 0..<20 {
         _ = observation.register { _ in calls += 1; return .cannotComplete }
     }
-    #expect(observation.attempts == 20)
     #expect(calls == 20 * ApplicationObservation.notifications.count)
     var complete = ApplicationObservation()
     _ = complete.register { _ in .success }

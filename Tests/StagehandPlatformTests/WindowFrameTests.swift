@@ -58,7 +58,7 @@ struct WindowFrameTests {
         var sizeWrites: [CGSize] = []
         var positionWrites: [CGPoint] = []
         let restored = parking.restore(to: destination, setFrame: { frame in
-            FrameWriteResult.writeFrame(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
+            FrameWriteResult.write(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
                 sizeWrites.append(size)
                 actual.size = size
                 return true
@@ -66,7 +66,7 @@ struct WindowFrameTests {
                 positionWrites.append(position)
                 actual.origin = position
                 return true
-            })
+            }) == .matched
         }, readFrame: { actual })
 
         #expect(restored)
@@ -88,16 +88,16 @@ struct WindowFrameTests {
         #expect(destination == original)
         var writes = 0
 
-        #expect(FrameWriteResult.writeFrame(frame: destination, readFrame: { original },
+        #expect(FrameWriteResult.write(frame: destination, readFrame: { original },
                                         setSize: { _ in writes += 1; return true },
-                                        setPosition: { _ in writes += 1; return true }))
+                                        setPosition: { _ in writes += 1; return true }) == .matched)
         #expect(writes == 0)
     }
 
     @Test func resizingRetriesTheRequestedSizeAfterMoving() {
         var actual = CGRect(x: 0, y: 40, width: 600, height: 400)
         let destination = CGRect(x: 1000, y: 40, width: 1000, height: 700)
-        let success = FrameWriteResult.writeFrame(frame: destination, readFrame: { actual }, setSize: { size in
+        let success = FrameWriteResult.write(frame: destination, readFrame: { actual }, setSize: { size in
             // The original display constrains the first size request.
             actual.size = CGSize(width: actual.minX == 0 ? min(size.width, 600) : size.width,
                                  height: size.height)
@@ -105,7 +105,7 @@ struct WindowFrameTests {
         }, setPosition: { position in
             actual.origin = position
             return true
-        })
+        }) == .matched
 
         #expect(success)
         #expect(actual == destination)
@@ -125,14 +125,14 @@ struct WindowFrameTests {
         let destination = try #require(WindowLayout.placements(for: state, availableFrame: viewport).first).frame
         var resizePositions: [CGPoint] = []
         let restored = parking.restore(to: destination, setFrame: { frame in
-            FrameWriteResult.writeFrame(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
+            FrameWriteResult.write(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
                 resizePositions.append(actual.origin)
                 actual.size = size
                 return true
             }, setPosition: { position in
                 actual.origin = position
                 return true
-            })
+            }) == .matched
         }, readFrame: { actual })
 
         #expect(restored)
@@ -145,11 +145,11 @@ struct WindowFrameTests {
     func aPositionWriteSucceedsOnlyWhenTheWindowIsSeenToMove(setterReportsSuccess: Bool, windowMoves: Bool) {
         var actual = CGRect(x: 1000, y: 692, width: 900, height: 700)
         let destination = CGRect(x: 0, y: 40, width: 900, height: 700)
-        let success = FrameWriteResult.writeFrame(frame: destination, readFrame: { actual }, setSize: { _ in true },
+        let success = FrameWriteResult.write(frame: destination, readFrame: { actual }, setSize: { _ in true },
                                               setPosition: { position in
             if windowMoves { actual.origin = position }
             return setterReportsSuccess
-        })
+        }) == .matched
         #expect(success == windowMoves)
     }
 
@@ -157,9 +157,9 @@ struct WindowFrameTests {
         let original = CGRect(x: 1000, y: 692, width: 600, height: 700)
         let destination = CGRect(x: 0, y: 40, width: 900, height: 700)
         var sizeWrites = 0
-        let success = FrameWriteResult.writeFrame(frame: destination, resizeFirst: false, readFrame: { original },
+        let success = FrameWriteResult.write(frame: destination, resizeFirst: false, readFrame: { original },
                                               setSize: { _ in sizeWrites += 1; return true },
-                                              setPosition: { _ in false })
+                                              setPosition: { _ in false }) == .matched
         #expect(!success)
         #expect(sizeWrites == 0)
     }
@@ -168,13 +168,13 @@ struct WindowFrameTests {
     func aRefusedSizeWriteUsesObservedSize(sizeChanged: Bool, resizeFirst: Bool) {
         var actual = CGRect(x: 1000, y: 692, width: 600, height: 700)
         let destination = CGRect(x: 0, y: 40, width: 900, height: 700)
-        let success = FrameWriteResult.writeFrame(frame: destination, resizeFirst: resizeFirst, readFrame: { actual }, setSize: { size in
+        let success = FrameWriteResult.write(frame: destination, resizeFirst: resizeFirst, readFrame: { actual }, setSize: { size in
             if sizeChanged { actual.size = size }
             return false
         }, setPosition: { position in
             actual.origin = position
             return true
-        })
+        }) == .matched
 
         #expect(actual.origin == destination.origin)
         #expect(success == sizeChanged)
@@ -200,8 +200,8 @@ struct WindowFrameTests {
         #expect(result == .sizeChosenByApp)
         #expect(result.returnsWindowToOrigin)
         #expect(actual == CGRect(x: 322, y: 123, width: 1478, height: 1130))
-        #expect(!FrameWriteResult.writeFrame(frame: recorded, readFrame: { actual },
-                                         setSize: clampAtScreenEdge, setPosition: moveTo))
+        #expect(FrameWriteResult.write(frame: recorded, readFrame: { actual },
+                                         setSize: clampAtScreenEdge, setPosition: moveTo) != .matched)
     }
 
     @Test func aSizeWriteTheAppDidNotAnswerKeepsTheWindowPendingRecovery() {

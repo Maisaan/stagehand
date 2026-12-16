@@ -7,12 +7,6 @@ enum FrameWriteResult: Equatable {
 
     var returnsWindowToOrigin: Bool { self != .failed }
 
-    static func writeFrame(frame: CGRect, resizeFirst: Bool = true, readFrame: () -> CGRect?,
-                           setSize: (CGSize) -> Bool, setPosition: (CGPoint) -> Bool) -> Bool {
-        write(frame: frame, resizeFirst: resizeFirst, readFrame: readFrame,
-              setSize: setSize, setPosition: setPosition) == .matched
-    }
-
     static func write(frame: CGRect, resizeFirst: Bool = true, readFrame: () -> CGRect?,
                       setSize: (CGSize) -> Bool, setPosition: (CGPoint) -> Bool) -> FrameWriteResult {
         func readBack() -> CGRect? { MainThreadActivity.during("frame write readback") { readFrame() } }

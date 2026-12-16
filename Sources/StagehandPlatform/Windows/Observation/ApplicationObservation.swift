@@ -22,14 +22,12 @@ struct ApplicationObservation {
                                 kAXApplicationHiddenNotification, kAXApplicationShownNotification,
                                 kAXSheetCreatedNotification]
     private(set) var pending = ApplicationObservation.notifications
-    private(set) var attempts = 0
 
     /// Subscriptions that must be removed when the observer is torn down.
     var registered: [String] { Self.notifications.filter { !pending.contains($0) } }
 
     mutating func register(using subscribe: (String) -> AXError) -> Bool {
         guard !pending.isEmpty else { return false }
-        attempts += 1
         pending = pending.filter { subscribe($0) == .cannotComplete }
         return !pending.isEmpty
     }
