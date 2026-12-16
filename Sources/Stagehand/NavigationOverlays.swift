@@ -655,7 +655,6 @@ final class HUDContainerView: NSView {
         addSubview(animatedView)
         animatedView.addSubview(hostingView)
         animatedView.layer?.shadowColor = NSColor.black.cgColor
-        animatedView.layer?.shadowOpacity = 0.25
         animatedView.layer?.shadowRadius = 12
         animatedView.layer?.shadowOffset = CGSize(width: 0, height: -4)
         // Accepting mouse events, the panel receives the pointer's moves over its
@@ -669,10 +668,17 @@ final class HUDContainerView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// Liquid Glass casts its own shadow; a second layer shadow would double it.
+    private var castsLayerShadow: Bool {
+        if #available(macOS 26, *) { return attachedToNotch }
+        return true
+    }
+
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        animatedView.layer?.shadowOpacity = castsLayerShadow ? 0.25 : 0
         animatedView.frame = contentRect ?? CGRect(
             x: Self.padding, y: Self.padding,
             width: max(0, bounds.width - Self.padding * 2),

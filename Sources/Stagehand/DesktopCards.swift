@@ -226,10 +226,3 @@ private struct DesktopCardView: View {
         .accessibilityHidden(true)
     }
 }
-
-private extension NSColor {
-    var isLight: Bool {
-        guard let rgb = usingColorSpace(.sRGB) else { return true }
-        return 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent > 0.5
-    }
-}

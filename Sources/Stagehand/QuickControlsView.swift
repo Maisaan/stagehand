@@ -198,11 +198,9 @@ private struct QuickRow<Trailing: View>: View {
 
 private extension View {
     func footerButtonChrome() -> some View {
-        let shape = RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous)
-        return font(.callout.weight(.medium))
+        font(.callout.weight(.medium))
             .padding(.vertical, 9)
-            .background(StagehandStyle.cardFill, in: shape)
-            .overlay { shape.stroke(StagehandStyle.hairline, lineWidth: 1) }
-            .contentShape(shape)
+            .stagehandCard()
+            .contentShape(RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous))
     }
 }

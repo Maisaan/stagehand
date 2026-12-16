@@ -137,7 +137,7 @@ struct SettingsView: View {
     private func sidebarRow(_ item: SettingsPage) -> some View {
         Button { page = item } label: {
             HStack(spacing: 10) {
-                SettingsSidebarIcon(symbol: item.icon, color: item.color)
+                IconTile(symbol: item.icon, color: item.color)
                 Text(item.rawValue)
                 Spacer(minLength: 0)
                 if item == .general, model.warning != nil || !model.inputIssues.isEmpty {
@@ -766,7 +766,7 @@ private struct SettingsPageHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            SettingsSidebarIcon(symbol: page.icon, color: page.color)
+            IconTile(symbol: page.icon, color: page.color)
             Text(page.rawValue)
                 .font(.title2.weight(.semibold))
         }
@@ -823,12 +823,8 @@ struct SettingsCard<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
-        .background(StagehandStyle.cardFill)
         .clipShape(RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous)
-                .stroke(StagehandStyle.hairline, lineWidth: 1)
-        }
+        .stagehandCard()
     }
 }
 
@@ -950,19 +946,7 @@ private struct StatusLabel: View {
     }
 }
 
-private struct SettingsSidebarIcon: View {
-    let symbol: PhosphorIconName
-    let color: Color
 
-    var body: some View {
-        PhosphorIcon(symbol)
-            .foregroundStyle(.white)
-            .frame(width: 14, height: 14)
-            .frame(width: 22, height: 22)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: StagehandStyle.Corner.iconTile, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
 
 private struct ShortcutRecorder: NSViewRepresentable {
     let title: String

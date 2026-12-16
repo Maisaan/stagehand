@@ -91,48 +91,47 @@ struct ShortcutHintsView: View {
     private static let keyColumnWidth: CGFloat = 50
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(model.sections.enumerated()), id: \.element.id) { index, section in
-                Text(section.title.uppercased())
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.45))
-                    .padding(.horizontal, 4)
+                Text(section.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 8)
                     .padding(.top, index == 0 ? 0 : 16)
-                    .padding(.bottom, 6)
+                    .padding(.bottom, 7)
                 VStack(spacing: 0) {
                     ForEach(Array(section.hints.enumerated()), id: \.element.id) { row, hint in
-                        if row > 0 { Rectangle().fill(.white.opacity(0.06)).frame(height: 1) }
+                        if row > 0 { StagehandStyle.hairline.frame(height: 1) }
                         hintRow(hint)
                     }
                 }
                 .padding(.horizontal, 12)
-                .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .stagehandCard()
             }
             if let tip = model.swipeTip {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 11) {
                     TrackpadGlyph()
+                        .frame(width: 26, height: 26)
+                        .background(Color.blue.gradient,
+                                    in: RoundedRectangle(cornerRadius: StagehandStyle.Corner.iconTile, style: .continuous))
                     Text(tip)
                         .font(.system(size: 12, weight: .medium))
                         .lineSpacing(2)
-                        .foregroundStyle(Color(red: 0.78, green: 0.87, blue: 1).opacity(0.85))
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(red: 0.5, green: 0.7, blue: 1).opacity(0.1),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .padding(.top, 16)
+                .stagehandCard()
+                .padding(.top, 14)
             }
         }
         .padding(14)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(white: 0.07), in: shape)
-        .overlay { shape.stroke(.white.opacity(0.12), lineWidth: 1) }
+        .stagehandGlass(cornerRadius: StagehandStyle.Corner.panel)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Stagehand shortcuts")
@@ -171,17 +170,15 @@ private struct TrackpadGlyph: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .stroke(.white.opacity(0.6), lineWidth: 1.2)
+                .stroke(.white.opacity(0.9), lineWidth: 1.2)
             HStack(alignment: .top, spacing: 1.8) {
                 Circle().frame(width: 2.2, height: 2.2).padding(.top, 1.5)
                 Circle().frame(width: 2.2, height: 2.2)
                 Circle().frame(width: 2.2, height: 2.2).padding(.top, 1.5)
             }
-            .foregroundStyle(.white.opacity(0.75))
+            .foregroundStyle(.white)
         }
         .frame(width: 16, height: 14)
-        .scaleEffect(1.2)
-        .frame(width: 19, height: 17)
     }
 }
 
