@@ -1,13 +1,42 @@
 import AppKit
 import os
 
-// A disposable external app for --acceptance. It opens text windows and mirrors
-// each window's text to a report file so the runner can check where typing landed.
-// Arguments: --windows <count> --report <directory> --label <name>
-// --busy loads the main thread like a heavy app (Chrome, Electron): 6 ms of work
-// every 16 ms, and 150 ms on each activation, so Accessibility replies wait.
-// --hangable: SIGUSR1 blocks the main thread like a beach-balling app until SIGUSR2,
-// and never longer than HangSwitch.longestHold, so a dead runner cannot leave it stuck.
+enum AcceptanceProbeTiming {
+    static let busyFrameWorkMilliseconds = 6
+    static let busyActivationWorkMilliseconds = 150
+    static let busyFramesPerSecond = 60.0
+    static let lifetimeSeconds = 180
+}
+
+enum AcceptanceProbeArguments {
+    static let valueOptions: Set<String> = ["--windows", "--report", "--label"]
+    static let flags: Set<String> = ["--busy", "--hangable"]
+    static let usage = """
+    Usage: AcceptanceProbe [--windows <count>] [--report <directory>] [--label <name>] [--busy] [--hangable]
+
+    A disposable app for Stagehand's --acceptance and --benchmark runs. It opens <count> text windows
+    titled <label>-<index> and mirrors each window's text to <directory>/<title>.txt.
+      --busy      loads the main thread like Chrome or an Electron app: \(AcceptanceProbeTiming.busyFrameWorkMilliseconds) ms of work
+                  every frame and \(AcceptanceProbeTiming.busyActivationWorkMilliseconds) ms on each activation
+      --hangable  SIGUSR1 blocks the main thread until SIGUSR2, for at most \(Int(HangSwitch.longestHold)) s
+    It quits by itself after \(AcceptanceProbeTiming.lifetimeSeconds) s.
+    """
+
+    static func firstUnknownOption(in arguments: [String]) -> String? {
+        var index = arguments.startIndex
+        while index < arguments.endIndex {
+            let argument = arguments[index]
+            if valueOptions.contains(argument) {
+                index += 2
+                continue
+            }
+            if argument.hasPrefix("--"), !flags.contains(argument) { return argument }
+            index += 1
+        }
+        return nil
+    }
+}
+
 @MainActor
 final class AcceptanceProbeDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate {
     private var windows: [NSWindow] = []
@@ -41,15 +70,14 @@ final class AcceptanceProbeDelegate: NSObject, NSApplicationDelegate, NSTextView
         }
         NSApp.activate()
         if arguments.contains("--busy") {
-            let frameWork = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in Self.spin(milliseconds: 6) }
+            let frameWork = Timer(timeInterval: 1 / AcceptanceProbeTiming.busyFramesPerSecond, repeats: true) { _ in Self.spin(milliseconds: Double(AcceptanceProbeTiming.busyFrameWorkMilliseconds)) }
             RunLoop.main.add(frameWork, forMode: .common)
             NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                   object: nil, queue: .main) { _ in Self.spin(milliseconds: 150) }
+                                                   object: nil, queue: .main) { _ in Self.spin(milliseconds: Double(AcceptanceProbeTiming.busyActivationWorkMilliseconds)) }
         }
         if arguments.contains("--hangable") { HangSwitch.install() }
-        // Never outlive an interrupted runner.
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(180))
+            try? await Task.sleep(for: .seconds(AcceptanceProbeTiming.lifetimeSeconds))
             NSApp.terminate(nil)
         }
     }
@@ -66,7 +94,6 @@ final class AcceptanceProbeDelegate: NSObject, NSApplicationDelegate, NSTextView
     }
 }
 
-/// The signal handlers run on their own queue, so release works while main is blocked.
 enum HangSwitch {
     static let longestHold: Double = 90
     private static let held = OSAllocatedUnfairLock(initialState: false)
@@ -93,6 +120,15 @@ enum HangSwitch {
         while held.withLock({ $0 }), CFAbsoluteTimeGetCurrent() < end {}
         held.withLock { $0 = false }
     }
+}
+let probeArguments = Array(CommandLine.arguments.dropFirst())
+if probeArguments.contains("--help") {
+    print(AcceptanceProbeArguments.usage)
+    exit(0)
+}
+if let unknown = AcceptanceProbeArguments.firstUnknownOption(in: probeArguments) {
+    FileHandle.standardError.write(Data("Unknown option \(unknown)\n\n\(AcceptanceProbeArguments.usage)\n".utf8))
+    exit(2)
 }
 
 MainActor.assumeIsolated {
