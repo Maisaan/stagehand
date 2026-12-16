@@ -89,26 +89,7 @@ struct NavigationGestureRecognizer: Sendable {
                 return cancel(reason: "invalid-contact")
             }
         }
-        guard contacts.count == fingerCount else {
-            guard !origin.isEmpty else { return nil }
-            // A normal staggered lift ends immediately. A replacement finger cancels.
-            guard contacts.allSatisfy({ contact in origin.contains(where: { $0.id == contact.id }) }) else { return cancel(reason: "replacement-on-lift") }
-            if let axis, let previousDisplacement = samples.last?.displacement {
-                // The lift callback still contains movement from fingers touching the pad.
-                // Measure it against those same fingers in the preceding frame, not a new
-                // subset centroid, which would jump when fingers have travelled differently.
-                let deltas = contacts.compactMap { contact -> (x: Double, y: Double)? in
-                    guard let previous = lastContacts.first(where: { $0.id == contact.id }) else { return nil }
-                    return (contact.x - previous.x, contact.y - previous.y)
-                }
-                guard deltas.count == contacts.count else { return cancel(reason: "missing-lift-history") }
-                let dx = deltas.reduce(0) { $0 + $1.x } / Double(deltas.count)
-                let dy = deltas.reduce(0) { $0 + $1.y } / Double(deltas.count)
-                guard deltas.allSatisfy({ abs($0.x - dx) < Self.coherenceTolerance && abs($0.y - dy) < Self.coherenceTolerance }) else { return cancel(reason: "incoherent-lift") }
-                record(displacement: previousDisplacement + (axis == .horizontal ? dx : dy), timestamp: timestamp)
-            }
-            return finish(timestamp: timestamp)
-        }
+        guard contacts.count == fingerCount else { return lift(to: contacts, timestamp: timestamp) }
         let ordered = contacts.sorted { $0.id < $1.id }
         if origin.isEmpty {
             origin = ordered
@@ -138,7 +119,6 @@ struct NavigationGestureRecognizer: Sendable {
             return cancel(reason: "incoherent-movement")
         }
         defer { lastContacts = ordered }
-        let x = abs(dx), y = abs(dy)
         if let axis {
             let displacement = axis == .horizontal ? dx : dy
             let previousDisplacement = samples.last?.displacement
@@ -146,6 +126,33 @@ struct NavigationGestureRecognizer: Sendable {
             guard displacement != previousDisplacement else { return nil }
             return .changed(displacement: displacement, velocity: velocity(at: timestamp))
         }
+        return lockAxis(dx: dx, dy: dy, previousTimestamp: previousTimestamp, timestamp: timestamp)
+    }
+
+    private mutating func lift(to contacts: [GestureContact], timestamp: TimeInterval) -> GestureNavigationEvent? {
+        guard !origin.isEmpty else { return nil }
+        // A normal staggered lift ends immediately. A replacement finger cancels.
+        guard contacts.allSatisfy({ contact in origin.contains(where: { $0.id == contact.id }) }) else { return cancel(reason: "replacement-on-lift") }
+        if let axis, let previousDisplacement = samples.last?.displacement {
+            // The lift callback still contains movement from fingers touching the pad.
+            // Measure it against those same fingers in the preceding frame, not a new
+            // subset centroid, which would jump when fingers have travelled differently.
+            let deltas = contacts.compactMap { contact -> (x: Double, y: Double)? in
+                guard let previous = lastContacts.first(where: { $0.id == contact.id }) else { return nil }
+                return (contact.x - previous.x, contact.y - previous.y)
+            }
+            guard deltas.count == contacts.count else { return cancel(reason: "missing-lift-history") }
+            let dx = deltas.reduce(0) { $0 + $1.x } / Double(deltas.count)
+            let dy = deltas.reduce(0) { $0 + $1.y } / Double(deltas.count)
+            guard deltas.allSatisfy({ abs($0.x - dx) < Self.coherenceTolerance && abs($0.y - dy) < Self.coherenceTolerance }) else { return cancel(reason: "incoherent-lift") }
+            record(displacement: previousDisplacement + (axis == .horizontal ? dx : dy), timestamp: timestamp)
+        }
+        return finish(timestamp: timestamp)
+    }
+
+    private mutating func lockAxis(dx: Double, dy: Double, previousTimestamp: TimeInterval,
+                                   timestamp: TimeInterval) -> GestureNavigationEvent? {
+        let x = abs(dx), y = abs(dy)
         guard max(x, y) >= Self.axisLockDistance else { return nil }
         let lockedAxis: GestureAxis
         if x >= y * Self.axisLockRatio { lockedAxis = .horizontal }
