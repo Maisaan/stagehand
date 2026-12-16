@@ -233,7 +233,7 @@ extension WindowSystem {
             return false
         }
         do {
-            try recovery.journal.save(record)
+            try recovery.journal.replace(record)
         } catch {
             windowSystemLogger.error("Window recovery save failed for \(windowID, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return false

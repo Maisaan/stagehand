@@ -132,6 +132,12 @@ final class WindowRecoveryJournal {
         try store(record)
     }
 
+    /// Writes over a record under the same ID that belongs to an earlier process or window.
+    func replace(_ record: WindowRecoveryRecord) throws {
+        try checkWritable(record)
+        try store(record)
+    }
+
     private func checkWritable(_ record: WindowRecoveryRecord) throws {
         guard record.isValid else { throw JournalError.invalidRecord }
         if let failure { throw failure }
