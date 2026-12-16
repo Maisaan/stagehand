@@ -65,20 +65,7 @@ struct QuickControlsView: View {
                 QuickDivider()
 
                 QuickRow("Space color") {
-                    HStack(spacing: 8) {
-                        HexColorInput(color: model.focusBorderColor) { color in
-                            model.setFocusBorderColor(color)
-                        }
-                        .id(model.state.activeSpaceIndex)
-                        .frame(width: 104, height: TextInputMetrics.height)
-                        SpaceColorPicker(
-                            "Space \(model.state.activeSpaceIndex + 1) color",
-                            model: model,
-                            spaceIndex: model.state.activeSpaceIndex,
-                            color: model.focusBorderColor
-                        )
-                        .id(model.state.activeSpaceIndex)
-                    }
+                    SpaceColorControl(model: model, spaceIndex: model.state.activeSpaceIndex, pickerTitle: "Space \(model.state.activeSpaceIndex + 1) color")
                 }
             }
 

@@ -82,20 +82,7 @@ extension SettingsView {
                     Divider()
 
                     SettingsRow("Space color") {
-                        HStack(spacing: 8) {
-                            HexColorInput(color: model.focusBorderColor(forSpace: selectedSpaceIndex)) { color in
-                                model.setFocusBorderColor(color, forSpace: selectedSpaceIndex)
-                            }
-                            .id(selectedSpaceIndex)
-                            .frame(width: 104, height: TextInputMetrics.height)
-                            SpaceColorPicker(
-                                "Space \(selectedSpaceIndex + 1) border color",
-                                model: model,
-                                spaceIndex: selectedSpaceIndex,
-                                color: model.focusBorderColor(forSpace: selectedSpaceIndex)
-                            )
-                            .id(selectedSpaceIndex)
-                        }
+                        SpaceColorControl(model: model, spaceIndex: selectedSpaceIndex, pickerTitle: "Space \(selectedSpaceIndex + 1) border color")
                     }
 
                     Divider()
