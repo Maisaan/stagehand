@@ -24,7 +24,7 @@ final class GestureMonitor {
     private var scrollTap: EventTapThread?
     private var generation: UInt64 = 0
 
-    func start(fingerCount: Int = 4, unmodifiedEnabled: Bool, shortcutEnabled: Bool,
+    func start(fingerCount: Int, unmodifiedEnabled: Bool, shortcutEnabled: Bool,
                shortcutBindings: [ShortcutBinding], reverseShortcutDirection: Bool) -> String? {
         guard !isRunning else { return nil }
         if UserDefaults.standard.bool(forKey: Self.disablePreferenceKey) {
@@ -32,9 +32,7 @@ final class GestureMonitor {
         }
         if let dataFailure { return dataFailure }
         guard AXIsProcessTrusted() else { return "Allow Stagehand in Accessibility settings to use gestures." }
-        guard MemoryLayout<RawContact>.stride == rawContactStride,
-              MemoryLayout<RawContact>.offset(of: \.normalized) == rawContactNormalizedOffset,
-              MemoryLayout<RawContact>.offset(of: \.absolute) == rawContactAbsoluteOffset else {
+        guard rawContactLayoutMatches() else {
             return "This version of macOS does not expose trackpad data Stagehand can use. Keyboard shortcuts still work."
         }
         guard installScrollTap() else { return "Gesture navigation couldn't start. Re-enable Accessibility for Stagehand, then try again." }

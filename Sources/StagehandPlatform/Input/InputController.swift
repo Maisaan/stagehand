@@ -24,9 +24,6 @@ public final class InputController {
     public private(set) var issues: [String] = []
 
     static let navigationGestureFingerCount = 3
-    /// `defaults write com.example.Stagehand StagehandDisableTrackpadGestures -bool YES` keeps
-    /// the private MultitouchSupport framework from loading, as a recovery switch after a
-    /// macOS update.
 
     private var isRunning = false
     private var eventHandler: EventHandlerRef?
