@@ -10,8 +10,8 @@ public enum WindowCornerRadius {
         // draws its frame with rounded corners. Stagehand's own windows ask AppKit.
         if let window = NSApp?.windows.first(where: {
             CGWindowID(exactly: $0.windowNumber) == windowNumber
-        }), let radius = window.nativeCornerRadius {
-            return radius
+        }) {
+            return window.contentCornerRadius
         }
         return MainThreadActivity.during("windowCornerRadius") { nativeRadius(windowNumber) }
     }
