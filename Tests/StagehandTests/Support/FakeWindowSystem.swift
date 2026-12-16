@@ -55,6 +55,7 @@ final class FakeWindowSystem: WindowManaging {
     var refusesFocus: Set<String> = []
     /// How long every focus takes, like a busy app letting AX requests time out.
     var focusDelayMilliseconds = 0
+    private(set) var focusRequestsInFlight = 0
 
     var trackedWindowIDs: Set<String> { Set(windows.keys) }
 
@@ -352,6 +353,8 @@ final class FakeWindowSystem: WindowManaging {
     }
 
     func focus(windowID: String) async -> Bool {
+        focusRequestsInFlight += 1
+        defer { focusRequestsInFlight -= 1 }
         if focusDelayMilliseconds > 0 {
             try? await Task.sleep(for: .milliseconds(focusDelayMilliseconds))
         }

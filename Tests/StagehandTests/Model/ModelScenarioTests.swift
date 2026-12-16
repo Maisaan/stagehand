@@ -814,6 +814,7 @@ struct ModelScenarioTests {
 
         harness.model.navigate(.focusNext)
         await harness.settle()
+        #expect(await waitUntil { harness.events("automatic_pause").count == 2 })
         try? await Task.sleep(for: .milliseconds(300))
 
         #expect(!harness.model.isRunning)
@@ -1054,8 +1055,7 @@ struct ModelScenarioTests {
         harness.windows.focusDelayMilliseconds = 400
 
         harness.model.navigate(.focusNext)
-        await waitUntil { harness.model.changes.isProcessing }
-        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await waitUntil { harness.windows.focusRequestsInFlight > 0 })
         harness.model.systemWillSleep()
 
         #expect(harness.model.isRunning)
@@ -1098,7 +1098,7 @@ struct ModelScenarioTests {
         harness.model.displayArrangementProvider = { .testBuiltIn }
         harness.model.screenParametersChanged()
         #expect(harness.model.state.display(ofSpace: externalSpace) == builtIn)
-        try? await Task.sleep(for: .milliseconds(150))
+        #expect(await waitUntil { harness.model.displayCheckTask == nil })
         await harness.settle()
         #expect(harness.model.isRunning)
         #expect(harness.events("automatic_pause").isEmpty)
@@ -1107,7 +1107,7 @@ struct ModelScenarioTests {
 
         harness.model.displayArrangementProvider = { both }
         harness.model.screenParametersChanged()
-        try? await Task.sleep(for: .milliseconds(150))
+        #expect(await waitUntil { harness.model.displayCheckTask == nil })
         await harness.settle()
         #expect(harness.model.isRunning)
         #expect(harness.model.state.display(ofSpace: externalSpace) == external)

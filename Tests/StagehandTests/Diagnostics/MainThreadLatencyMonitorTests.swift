@@ -1,3 +1,4 @@
+import StagehandTestSupport
 import Testing
 @testable import Stagehand
 
@@ -8,9 +9,7 @@ import Testing
     try await Task.sleep(for: .milliseconds(20))
     _ = monitor.stop()
     monitor.start()
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(monitor.liveSamplers == 1)
+    #expect(await waitUntil { monitor.liveSamplers == 1 })
     _ = monitor.stop()
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(monitor.liveSamplers == 0)
+    #expect(await waitUntil { monitor.liveSamplers == 0 })
 }

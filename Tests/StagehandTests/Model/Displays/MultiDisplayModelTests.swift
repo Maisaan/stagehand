@@ -155,7 +155,7 @@ struct MultiDisplayModelTests {
         harness.model.screenParametersChanged()
         #expect(harness.model.state.displays.ids.contains(externalID))
         #expect(harness.model.state.shownSpaceIndex(on: externalID) == nil)
-        try? await Task.sleep(for: .milliseconds(150))
+        #expect(await waitUntil { harness.model.displayCheckTask == nil })
         await harness.settle()
 
         #expect(harness.model.state.shownSpaceIndex(on: externalID) == 1)
