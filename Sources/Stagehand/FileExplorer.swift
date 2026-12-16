@@ -269,7 +269,8 @@ private struct ExplorerRow: View {
         .foregroundStyle(.white.opacity(0.46))
         .padding(.leading, 6).padding(.trailing, 11)
         .frame(height: FileExplorerPlacement.rowHeight)
-        .background(.white.opacity(explorer.selection == item.url ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8))
+        .background(explorer.selection == item.url ? StagehandStyle.selectedFill : .clear,
+                    in: RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous))
         .overlay {
             FileDragSource(url: item.url) { clicks in
                 explorer.selection = item.url
