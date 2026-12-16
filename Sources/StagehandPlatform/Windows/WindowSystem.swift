@@ -99,34 +99,19 @@ public final class WindowSystem {
             }
         }
         recovery.onDeferredPoll = { [weak self] in self?.pollDeferredRecovery() }
-        nativeWindows.onChange = { [weak self] in
-            guard let self, self.started else { return }
-            self.onChange?()
-        }
-        nativeWindows.onFrameChange = { [weak self] id, frame in
-            guard let self, self.started else { return }
-            self.onFrameChange?(id, frame)
-        }
-        nativeWindows.onFocusedWindowChange = { [weak self] id in
-            guard let self, self.started else { return }
-            self.onFocusedWindowChange?(id)
-        }
-        nativeWindows.onWindowDestroyed = { [weak self] id in
-            guard let self, self.started else { return }
-            self.onWindowDestroyed?(id)
-        }
-        nativeWindows.onWindowMiniaturized = { [weak self] id in
-            guard let self, self.started else { return }
-            self.onWindowMiniaturized?(id)
-        }
-        nativeWindows.onWindowDeminiaturized = { [weak self] id in
-            guard let self, self.started else { return }
-            self.onWindowDeminiaturized?(id)
-        }
-        nativeWindows.onSheetChange = { [weak self] id in
-            guard let self, self.started else { return }
-            self.onSheetChange?(id)
-        }
+        forwardNativeWindowEvents()
+    }
+
+    private var ifStarted: WindowSystem? { started ? self : nil }
+
+    private func forwardNativeWindowEvents() {
+        nativeWindows.onChange = { [weak self] in self?.ifStarted?.onChange?() }
+        nativeWindows.onFrameChange = { [weak self] id, frame in self?.ifStarted?.onFrameChange?(id, frame) }
+        nativeWindows.onFocusedWindowChange = { [weak self] id in self?.ifStarted?.onFocusedWindowChange?(id) }
+        nativeWindows.onWindowDestroyed = { [weak self] id in self?.ifStarted?.onWindowDestroyed?(id) }
+        nativeWindows.onWindowMiniaturized = { [weak self] id in self?.ifStarted?.onWindowMiniaturized?(id) }
+        nativeWindows.onWindowDeminiaturized = { [weak self] id in self?.ifStarted?.onWindowDeminiaturized?(id) }
+        nativeWindows.onSheetChange = { [weak self] id in self?.ifStarted?.onSheetChange?(id) }
     }
 
     /// Register Stagehand's settings explicitly. HUD and empty-space windows stay unmanaged.
