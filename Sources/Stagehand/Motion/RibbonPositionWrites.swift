@@ -29,12 +29,13 @@ func writeRibbonPositions(
 func commitRibbonPositions(
     frames: [String: CGRect],
     backingScaleFactor: CGFloat,
+    initialObserved: [String: CGRect]? = nil,
     setPosition: (String, CGPoint) -> Bool,
     observedFrame: (String) -> CGRect?
 ) -> [RibbonPositionWriteFailure] {
     frames.compactMap { windowID, frame in
         let position = RibbonMotion.pixelAligned(frame.origin, backingScaleFactor: backingScaleFactor)
-        guard let before = observedFrame(windowID) else {
+        guard let before = initialObserved.map({ $0[windowID] }) ?? observedFrame(windowID) else {
             return RibbonPositionWriteFailure(windowID: windowID, requestedFrame: frame, actualFrame: nil)
         }
         if ribbonPositionMatches(before.origin, position) { return nil }

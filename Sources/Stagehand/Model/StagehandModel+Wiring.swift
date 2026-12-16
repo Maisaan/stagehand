@@ -76,10 +76,10 @@ extension StagehandModel {
             guard let self else { return false }
             return self.isRunning && !self.isSuspended && !self.changes.isProcessing && self.gestureBase == nil
         }
-        windowSystem.wantsFrameChange = { [weak self] in
+        windowSystem.wantsFrameChange = { [weak self] id in
             guard let self else { return false }
             return self.isRunning && !self.isSuspended && !self.isLayingOutWindows && !self.ribbonMotion.isRunning
-                && self.gestureBase == nil && self.focusBorder.windowID != nil
+                && self.gestureBase == nil && self.focusBorder.windowID == id && self.state.focusedWindowID == id
         }
         windowSystem.wantsInventory = { [weak self] in
             guard let self else { return false }
@@ -99,8 +99,7 @@ extension StagehandModel {
             self.updateFocusBorder(windowID: id, frame: frame, refreshShape: false)
         }
         windowSystem.onFrameChange = { [weak self] id, frame in
-            guard let self, self.windowSystem.wantsFrameChange?() == true,
-                  self.focusBorder.windowID == id, self.state.focusedWindowID == id else { return }
+            guard let self, self.windowSystem.wantsFrameChange?(id) == true else { return }
             guard self.desktopScope.refresh() == .home else {
                 self.nativeDesktopChanged()
                 return

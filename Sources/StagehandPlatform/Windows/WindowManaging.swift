@@ -20,7 +20,7 @@ public protocol WindowManaging: AnyObject {
     var onSheetChange: ((String) -> Void)? { get set }
     var onFocusedWindowChange: ((String) -> Void)? { get set }
     var wantsObservedFocus: (() -> Bool)? { get set }
-    var wantsFrameChange: (() -> Bool)? { get set }
+    var wantsFrameChange: ((String) -> Bool)? { get set }
     var wantsInventory: (() -> Bool)? { get set }
     var onTitleChange: ((String, String) -> Void)? { get set }
     var onApplicationTerminated: ((pid_t) -> Void)? { get set }
@@ -55,6 +55,7 @@ public protocol WindowManaging: AnyObject {
     func frame(windowID: String) -> CGRect?
     func framesOffMain(_ windowIDs: [String]) async -> [String: CGRect]
     func observedFrame(windowID: String) -> CGRect?
+    func observedFramesOffMain(_ windowIDs: [String]) async -> [String: CGRect]
     func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo?
     func isDialog(windowID: String) -> Bool
     func windowNumber(for windowID: String) -> CGWindowID?

@@ -7,7 +7,7 @@ extension WindowSystem {
             titleRereadsPending.insert(id)
             return
         }
-        let request = TitleReadRequest(element: element)
+        let request = ElementReadRequest(element: element)
         let accessibility = self.accessibility
         observationQueue(pid: AccessibilityClient.pid(of: element)).async { [weak self] in
             let title = accessibility.attribute(request.element, kAXTitleAttribute) as? String
@@ -28,7 +28,33 @@ extension WindowSystem {
         if reread { readTitleOffMain(windowID: id, element: element) }
     }
 
-    private struct TitleReadRequest: @unchecked Sendable {
+    func readFrameChangeOffMain(windowID id: String, element: AXUIElement) {
+        guard frameReadsInFlight.insert(id).inserted else {
+            frameRereadsPending.insert(id)
+            return
+        }
+        let request = ElementReadRequest(element: element)
+        let accessibility = self.accessibility
+        observationQueue(pid: AccessibilityClient.pid(of: element)).async { [weak self] in
+            let frame = accessibility.readFrame(request.element)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.applyFrameChangeRead(frame, windowID: id, element: request.element) }
+            }
+        }
+    }
+
+    private func applyFrameChangeRead(_ frame: CGRect?, windowID id: String, element: AXUIElement) {
+        frameReadsInFlight.remove(id)
+        let reread = frameRereadsPending.remove(id) != nil
+        guard started, let tracked = windows[id], tracked.isAdmitted,
+              wantsFrameChange?(id) ?? true else { return }
+        if let frame {
+            MainThreadActivity.during("frame change consumer") { onFrameChange?(id, frame) }
+        }
+        if reread { readFrameChangeOffMain(windowID: id, element: element) }
+    }
+
+    private struct ElementReadRequest: @unchecked Sendable {
         let element: AXUIElement
     }
 }

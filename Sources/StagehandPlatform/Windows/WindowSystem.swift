@@ -41,7 +41,7 @@ public final class WindowSystem {
     var focusReportInFlight = false
     var focusReportPending = false
     public var wantsObservedFocus: (() -> Bool)?
-    public var wantsFrameChange: (() -> Bool)?
+    public var wantsFrameChange: ((String) -> Bool)?
     public var wantsInventory: (() -> Bool)?
     var applicationObservations: [pid_t: ApplicationObservation] = [:]
     var observationRetries: [pid_t: Task<Void, Never>] = [:]
@@ -159,6 +159,10 @@ public final class WindowSystem {
         for retry in observationRetries.values { retry.cancel() }
         observationRetries.removeAll()
         applicationObservations.removeAll()
+        frameReadsInFlight.removeAll()
+        frameRereadsPending.removeAll()
+        titleReadsInFlight.removeAll()
+        titleRereadsPending.removeAll()
     }
 
     deinit {
@@ -181,6 +185,8 @@ public final class WindowSystem {
     var reportedMissingMetadata: [pid_t: Set<String>] = [:]
     var titleReadsInFlight: Set<String> = []
     var titleRereadsPending: Set<String> = []
+    var frameReadsInFlight: Set<String> = []
+    var frameRereadsPending: Set<String> = []
 
     public func record(windowID: String) -> WindowRecord? {
         nativeWindows.record(windowID: windowID) ?? windows[windowID]?.record

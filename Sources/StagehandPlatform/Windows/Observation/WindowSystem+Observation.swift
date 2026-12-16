@@ -75,10 +75,9 @@ extension WindowSystem {
         if name == kAXFocusedWindowChangedNotification { reportCurrentFocus() }
         if onFrameChange != nil,
            name == kAXMovedNotification || name == kAXResizedNotification,
-           wantsFrameChange?() ?? true,
            let id = identifiedWindowID(changedWindow),
-           let frame = accessibility.readFrame(changedWindow) {
-            MainThreadActivity.during("frame change consumer") { onFrameChange?(id, frame) }
+           wantsFrameChange?(id) ?? true {
+            readFrameChangeOffMain(windowID: id, element: changedWindow)
         }
         if name == kAXWindowCreatedNotification {
             windowCreatedAt[AccessibilityClient.pid(of: changedWindow)] = .now

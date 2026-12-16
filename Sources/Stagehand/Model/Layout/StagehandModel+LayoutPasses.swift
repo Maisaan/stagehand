@@ -6,7 +6,11 @@ extension StagehandModel {
     func runLayoutPasses(_ context: LayoutContext, _ layout: inout LayoutPass) async -> LayoutOutcome? {
         let maximumPass = state.currentSpace.windowIDs.count
         for pass in 0...maximumPass {
-            guard preferenceFocusStillMatches(context.request) else { return .completed }
+            guard await preferenceFocusStillMatches(context.request) else { return .completed }
+            guard isManaging, !Task.isCancelled else {
+                if let token = context.token { focusGate.cancelTransfer(token: token) }
+                return .interrupted
+            }
             switch await runLayoutPass(pass, maximumPass: maximumPass, context, &layout) {
             case .repeatPass: continue
             case .settled: return nil
@@ -19,7 +23,27 @@ extension StagehandModel {
     private func runLayoutPass(_ pass: Int, maximumPass: Int, _ context: LayoutContext,
                                _ layout: inout LayoutPass) async -> LayoutPassResult {
         let (visible, slideStarts) = planPass(pass, context, &layout)
-        writeFrames(of: visible, slideStarts: slideStarts, pass: pass, context, &layout)
+        let unparkedToRead = visible.compactMap { placement -> String? in
+            var preparedFrame = placement.frame
+            if let start = slideStarts?[placement.windowID] { preparedFrame.origin.x = start.minX }
+            if pass > 0, layout.acceptedFrames[placement.windowID] == preparedFrame { return nil }
+            guard !windowSystem.isParked(windowID: placement.windowID),
+                  context.slideFrom?[placement.windowID] == nil else { return nil }
+            return placement.windowID
+        }
+        let currentFrames: [String: CGRect]
+        if unparkedToRead.isEmpty {
+            currentFrames = [:]
+        } else {
+            currentFrames = await windowSystem.framesOffMain(unparkedToRead)
+            guard confirmHomeDesktop() else { return .ended(.interrupted) }
+            guard isManaging, !Task.isCancelled else {
+                if let token = context.token { focusGate.cancelTransfer(token: token) }
+                return .ended(.interrupted)
+            }
+        }
+        writeFrames(of: visible, slideStarts: slideStarts, currentFrames: currentFrames,
+                    pass: pass, context, &layout)
         guard let focusedID = state.focusedWindowID,
               let record = windows.first(where: { $0.id == focusedID }) else {
             guard context.request == .navigation else { return .ended(.completed) }
@@ -75,16 +99,15 @@ extension StagehandModel {
         return (visible, slideStarts)
     }
 
-    private func writeFrames(of visible: [WindowPlacement], slideStarts: [String: CGRect]?, pass: Int,
+    private func writeFrames(of visible: [WindowPlacement], slideStarts: [String: CGRect]?,
+                             currentFrames: [String: CGRect], pass: Int,
                              _ context: LayoutContext, _ layout: inout LayoutPass) {
         for placement in visible.sorted(by: { !$0.isFocused && $1.isFocused }) {
             var preparedFrame = placement.frame
             if let start = slideStarts?[placement.windowID] { preparedFrame.origin.x = start.minX }
             if pass > 0, layout.acceptedFrames[placement.windowID] == preparedFrame { continue }
             let current = windowSystem.isParked(windowID: placement.windowID)
-                ? nil : context.slideFrom?[placement.windowID] ?? MainThreadActivity.during("layout current frame read") {
-                    windowSystem.frame(windowID: placement.windowID)
-                }
+                ? nil : context.slideFrom?[placement.windowID] ?? currentFrames[placement.windowID]
             if let current, framesMatch(observed: current, target: preparedFrame) {
                 layout.acceptedFrames[placement.windowID] = current
                 noteAppliedFrame(current, windowID: placement.windowID)

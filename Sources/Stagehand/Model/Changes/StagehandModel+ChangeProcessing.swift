@@ -106,7 +106,9 @@ extension StagehandModel {
             return true
         }
         batch = NavigationBatch()
-        guard prepareLayoutState(for: change) else {
+        let layoutPrepared = await prepareLayoutState(for: change)
+        guard changes.isCurrent(generation), isManaging, !Task.isCancelled else { return false }
+        guard layoutPrepared else {
             endSkippedChange(change)
             return true
         }
@@ -228,9 +230,10 @@ extension StagehandModel {
         return .applied
     }
 
-    private func prepareLayoutState(for change: Change) -> Bool {
+    private func prepareLayoutState(for change: Change) async -> Bool {
         guard change.policy == .preferences else { return true }
-        let focusedWindowID = windowSystem.focusedWindowID()
+        let focusedWindowID = await windowSystem.focusedWindowIDOffMain()
+        guard isManaging, !Task.isCancelled else { return false }
         let prepared: WorkspaceState?
         if case .observedFocus(let notificationWindowID) = change {
             prepared = prepareObservedFocus(

@@ -127,9 +127,12 @@ extension StagehandModel {
 
     private func commitSettledPositions(_ frames: [String: CGRect]) async -> SettleCommit {
         var visibleFrames = frames
+        let initialObserved = await windowSystem.observedFramesOffMain(Array(visibleFrames.keys))
+        guard isManaging, !Task.isCancelled, desktopScope.refresh() == .home else { return .interrupted }
         var commitFailures = commitRibbonPositions(
             frames: visibleFrames,
             backingScaleFactor: motionBackingScaleFactor,
+            initialObserved: initialObserved,
             setPosition: { windowSystem.setPosition(windowID: $0, position: $1) },
             observedFrame: { windowSystem.observedFrame(windowID: $0) }
         )
@@ -143,9 +146,13 @@ extension StagehandModel {
                   desktopScope.refresh() == .home else { return .interrupted }
             let failedIDs = Set(commitFailures.map(\.windowID))
             visibleFrames = visibleFrames.filter { failedIDs.contains($0.key) }
+            let retryObserved = await windowSystem.observedFramesOffMain(Array(visibleFrames.keys))
+            guard isManaging, !Task.isCancelled,
+                  desktopScope.refresh() == .home else { return .interrupted }
             commitFailures = commitRibbonPositions(
                 frames: visibleFrames,
                 backingScaleFactor: motionBackingScaleFactor,
+                initialObserved: retryObserved,
                 setPosition: { windowSystem.setPosition(windowID: $0, position: $1) },
                 observedFrame: { windowSystem.observedFrame(windowID: $0) }
             )
