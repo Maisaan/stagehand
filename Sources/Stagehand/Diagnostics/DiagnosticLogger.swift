@@ -1,4 +1,5 @@
 import Foundation
+import StagehandPlatform
 
 @MainActor
 final class DiagnosticLogger {

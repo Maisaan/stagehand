@@ -16,8 +16,10 @@ extension WindowSystem {
             return recovery.interrupted.contains { recovery.journal.records[$0] != nil }
         }
         var foundInterruptedWindow = false
-        for id in recovery.interrupted {
-            if recoverInterruptedWindow(id) { foundInterruptedWindow = true }
+        recovery.journal.writingRemovalsOnce {
+            for id in recovery.interrupted {
+                if recoverInterruptedWindow(id) { foundInterruptedWindow = true }
+            }
         }
         recovery.interrupted = recovery.interrupted.filter { recovery.journal.records[$0] != nil }
         recovery.deferred = recovery.deferred.filter { recovery.journal.records[$0] != nil }
@@ -153,7 +155,7 @@ extension WindowSystem {
     }
 
     @discardableResult
-    public func captureOriginalFrame(windowID: String) -> Bool {
+    public func captureOriginalFrame(windowID: String, currentFrame: CGRect? = nil) -> Bool {
         if nativeWindows.contains(windowID: windowID) {
             nativeWindows.captureOriginalFrame(windowID: windowID)
             return true
@@ -184,7 +186,7 @@ extension WindowSystem {
             windows[windowID]?.originalFrame = existing.frame
             return true
         }
-        guard let frame = accessibility.readFrame(tracked.element) else { return false }
+        guard let frame = currentFrame ?? accessibility.readFrame(tracked.element) else { return false }
         guard let record = WindowRecoveryRecord.validated(
             windowID: windowID, bundleIdentifier: tracked.record.bundleIdentifier, pid: tracked.record.pid,
             windowNumber: tracked.windowNumber,
@@ -208,6 +210,10 @@ extension WindowSystem {
 
     public func restoreAll(retrying: Bool = true) {
         nativeWindows.restoreAll()
+        recovery.journal.writingRemovalsOnce { restoreTrackedWindows(retrying: retrying) }
+    }
+
+    private func restoreTrackedWindows(retrying: Bool) {
         var failed = Set<String>()
         for id in Array(windows.keys) where returnToOriginalFrame(windowID: id) == .failed {
             failed.insert(id)

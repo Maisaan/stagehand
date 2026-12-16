@@ -41,7 +41,7 @@ public final class WindowSystem {
     var focusReportInFlight = false
     var focusReportPending = false
     public var wantsObservedFocus: (() -> Bool)?
-    public var wantsFrameChange: (() -> Bool)?
+    public var windowWantingFrameChanges: (() -> String?)?
     public var wantsInventory: (() -> Bool)?
     var applicationObservations: [pid_t: ApplicationObservation] = [:]
     var observationRetries: [pid_t: Task<Void, Never>] = [:]
@@ -108,9 +108,9 @@ public final class WindowSystem {
         started = true
         observeApplicationNotifications()
         observeSessionAndDisplayNotifications()
-        let records = scanWindows()
-        startApplicationInventory()
-        return records
+        let scan = scanWindowsForStart()
+        startApplicationInventory(initialEligible: scan.eligible, initialVisibleWindows: scan.visibleWindows)
+        return scan.records
     }
 
     func applicationTerminated(pid: pid_t) {
@@ -126,9 +126,8 @@ public final class WindowSystem {
         ownedWindows.removeAll {
             removedIDs.contains($0.parentID) || AccessibilityValues.pid(of: $0.element) == pid
         }
-        for record in recovery.journal.records.values where record.pid == pid {
-            recovery.discard(windowID: record.windowID)
-        }
+        let terminatedRecords = Set(recovery.journal.records.values.filter { $0.pid == pid }.map(\.windowID))
+        recovery.discard(windowIDs: terminatedRecords)
         onApplicationTerminated?(pid)
     }
 
@@ -148,6 +147,7 @@ public final class WindowSystem {
         for id in Array(windows.keys) {
             windows[id]?.isAdmitted = false
             windows[id]?.observationComplete = false
+            windows[id]?.observationInFlight = false
         }
         ownedWindows.removeAll()
         let center = NSWorkspace.shared.notificationCenter
@@ -159,6 +159,10 @@ public final class WindowSystem {
         for retry in observationRetries.values { retry.cancel() }
         observationRetries.removeAll()
         applicationObservations.removeAll()
+        frameReadsInFlight.removeAll()
+        frameRereadsPending.removeAll()
+        titleReadsInFlight.removeAll()
+        titleRereadsPending.removeAll()
     }
 
     deinit {
@@ -181,6 +185,8 @@ public final class WindowSystem {
     var reportedMissingMetadata: [pid_t: Set<String>] = [:]
     var titleReadsInFlight: Set<String> = []
     var titleRereadsPending: Set<String> = []
+    var frameReadsInFlight: Set<String> = []
+    var frameRereadsPending: Set<String> = []
 
     public func record(windowID: String) -> WindowRecord? {
         nativeWindows.record(windowID: windowID) ?? windows[windowID]?.record

@@ -22,11 +22,10 @@ struct WindowParking {
         remnantWidth = Self.clampedRemnantWidth(requestedRemnantWidth)
         let isReparking = restoreFrame != nil
         if isReparking {
-            if let actual = readFrame(), Self.valid(actual),
-               acceptablyParked(actual, bounds: bounds, neighbors: neighbors) {
+            if acceptablyParked(frame, bounds: bounds, neighbors: neighbors) {
                 isParked = true
                 parkingBounds = bounds
-                parkedFrame = actual
+                parkedFrame = frame
                 return true
             }
             isParked = false

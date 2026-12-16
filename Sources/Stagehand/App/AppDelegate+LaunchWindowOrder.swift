@@ -13,16 +13,14 @@ extension AppDelegate {
             model.diagnostics.record("launch_window_order", details: [
                 "front": front.map { "\($0.owner)#\($0.number)" }.joined(separator: " > "),
                 "focusedWindowID": focusedID,
-                "focusedIsFrontmost": String(front.first.map { UInt32($0.number) == focusedNumber } ?? false)
+                "focusedIsFrontmost": String(front.first.map { $0.number == focusedNumber } ?? false)
             ])
         }
     }
 
-    nonisolated private static func frontWindows(limit: Int) -> [(owner: String, number: Int)] {
-        onScreenWindowsFrontToBack().lazy.filter { $0.layer == 0 }.prefix(limit).map {
-            let ownerPID = $0.ownerPID ?? 0
-            return (NSRunningApplication(processIdentifier: ownerPID)?.bundleIdentifier ?? "pid \(ownerPID)",
-                    $0.number ?? 0)
+    nonisolated private static func frontWindows(limit: Int) -> [(owner: String, number: CGWindowID)] {
+        WindowServerWindows.onScreenFrontToBack().lazy.filter { $0.level == 0 }.prefix(limit).map {
+            (NSRunningApplication(processIdentifier: $0.ownerPID)?.bundleIdentifier ?? "pid \($0.ownerPID)", $0.number)
         }
     }
 }

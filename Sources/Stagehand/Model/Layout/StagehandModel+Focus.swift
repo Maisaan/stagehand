@@ -11,7 +11,7 @@ extension StagehandModel {
         var focusReport: WindowFocusReport?
         let confirmation = await request.confirmFocus(
             windowID: record.id,
-            currentFocus: { windowSystem.focusedWindowID() },
+            currentFocus: { await windowSystem.focusedWindowIDOffMain() },
             activate: {
                 let activated = await windowSystem.focus(windowID: record.id)
                 if diagnostics.isEnabled { focusReport = windowSystem.lastFocusReport }
@@ -102,8 +102,10 @@ extension StagehandModel {
         return .completed
     }
 
-    func preferenceFocusStillMatches(_ request: LayoutRequestPolicy) -> Bool {
-        request == .navigation || (state.focusedWindowID != nil && windowSystem.focusedWindowID() == state.focusedWindowID)
+    func preferenceFocusStillMatches(_ request: LayoutRequestPolicy) async -> Bool {
+        guard request != .navigation else { return true }
+        guard let focusedWindowID = state.focusedWindowID else { return false }
+        return await windowSystem.focusedWindowIDOffMain() == focusedWindowID
     }
 
     func updateFocusBorder(

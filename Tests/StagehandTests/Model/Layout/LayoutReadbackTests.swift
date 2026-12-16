@@ -112,4 +112,36 @@ struct LayoutReadbackTests {
         #expect(harness.windows.setFrameCalls.count == writesBeforeRelease)
         #expect(harness.overlays.borderVisibility == borderBeforeRelease)
     }
+
+    @Test func aPauseDuringSettledPositionReadEndsTheSwitchWithoutWritingFrames() async {
+        let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+        harness.windows.holdsObservedFrameReadsOffMain = true
+
+        harness.model.navigate(.focusNext)
+        await waitUntil { harness.windows.heldObservedFrameReadCount > 0 }
+        #expect(harness.windows.heldObservedFrameReadCount == 1)
+        harness.model.pause()
+        let writesBeforeRelease = harness.windows.setFrameCalls.count
+
+        harness.windows.holdsObservedFrameReadsOffMain = false
+        harness.windows.releaseHeldObservedFrameReads()
+        await harness.settle()
+
+        #expect(endings(harness, operation: "action.focusNext").map { $0["outcome"] } == ["interrupted"])
+        #expect(harness.windows.setFrameCalls.count == writesBeforeRelease)
+    }
+
+    @Test func onlyTheFocusedBorderedWindowWantsFrameChanges() async {
+        let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
+        defer { harness.cleanUp() }
+        harness.model.start()
+        await harness.settle()
+
+        #expect(harness.windows.windowWantingFrameChanges?() == "a")
+        harness.model.pause()
+        #expect(harness.windows.windowWantingFrameChanges?() == nil)
+    }
 }

@@ -30,7 +30,7 @@ enum LayoutRequestPolicy: Equatable {
 
     func confirmFocus(
         windowID: String,
-        currentFocus: () -> String?,
+        currentFocus: () async -> String?,
         activate: () async -> Bool,
         unavailability: () -> WindowUnavailability? = { nil },
         isParked: () -> Bool = { false },
@@ -38,10 +38,14 @@ enum LayoutRequestPolicy: Equatable {
         notResponding: () -> Bool = { false },
         isWindowUserIsIn: () -> Bool = { false }
     ) async -> FocusConfirmation {
-        guard self == .navigation else { return currentFocus() == windowID ? .focused : .failed }
+        guard self == .navigation else { return await currentFocus() == windowID ? .focused : .failed }
         if notResponding() { return isWindowUserIsIn() ? .focused : .unavailable(.notResponding) }
-        if !isParked(), mayHoldFocus(), currentFocus() == windowID { return .focused }
-        if await activate() || (mayHoldFocus() && currentFocus() == windowID) { return .focused }
+        if !isParked(), mayHoldFocus(), await currentFocus() == windowID { return .focused }
+        if Task.isCancelled { return .failed }
+        if await activate() { return .focused }
+        if Task.isCancelled { return .failed }
+        if mayHoldFocus(), await currentFocus() == windowID { return .focused }
+        if Task.isCancelled { return .failed }
         return unavailability().map(FocusConfirmation.unavailable) ?? .failed
     }
 }

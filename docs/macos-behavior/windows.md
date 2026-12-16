@@ -6,7 +6,7 @@ What macOS does that the window system in `Sources/StagehandPlatform` (Windows/,
 
 - `AccessibilityWindowNumber`: `_AXUIElementGetWindow` is private. It is resolved lazily so Stagehand still launches if the symbol disappears; without it every identity lookup is nil, which `RecoverySearch.identityAvailable` must not read as "every window closed".
 - `WindowTuning.accessibilityMessagingTimeoutSeconds`: setting the timeout on the system-wide element sets it for every element.
-- `observationQueue(pid:)`: a launching app answers each `AXObserverAddNotification` with cannotComplete only at the messaging timeout; four on the main thread blocked it for about 400 ms. Registration runs on the app's own queue (cd459be).
+- `observationQueue(pid:)`: a launching or busy app answers each `AXObserverAddNotification` with cannotComplete only at the messaging timeout; four on the main thread blocked it for about 400 ms. Both application-level (cd459be) and window-level notification registration and unregistration run on the app's own serial queue.
 - `AccessibilityValues.batchedStatus`, `WindowScanMetadata.read`: some apps reject batched reads, and a busy app answers a batch with a timeout per attribute inside a successful reply.
 - `AccessibilityClient.readFrame`: one batched read returns position and size from the same run-loop turn; two separate reads can straddle a move.
 - `ApplicationWindowReader.readAll`: each slow app waits out the timeout, so apps are read in parallel; three slow apps read in turn made a 330 ms scan (2026-11-21).
@@ -24,13 +24,15 @@ What macOS does that the window system in `Sources/StagehandPlatform` (Windows/,
 - `awaitVisibility`: AX reports a new window before WindowServer shows it; a new Terminal window waited 155 ms and System Settings 891 ms (2026-11-21).
 - `reportedMissingMetadata`: Finder lists one window permanently without the metadata a scan needs.
 - `VisibleWindowList.readOffMain`: with WindowServer loaded, one main-thread window-list read waited 9 s (2026-10-25).
+- `WindowServerWindows.separateConnection`: every public window-list call (`CGWindowListCopyWindowInfo`, `CGWindowListCreate`, `CGWindowListCreateDescriptionFromArray`) first waits for the last Core Animation transaction on the process's main WindowServer connection, up to 500 ms, and holds that connection's lock while it waits (`SLSConnectionSynchronizeSLSCATransaction`, macOS 27.2.1). The main thread takes the same lock to register each transaction it commits, so a background read that lands between two transactions of one commit leaves both waiting until the 500 ms run out (sampled in a benchmark run, 2026-12-16). A connection that draws nothing has no transaction to wait for. In a probe that moved three windows while a background thread read the list, five launches gave 26 such freezes with the public call and none with a separate connection. The main connection must exist first: the first connection a process opens becomes its main one.
+- `WindowServerQuery.window`: the public list reports the window as drawn, so a window WindowServer scales (Stage Manager's strip) needs `SLSWindowIteratorGetScreenRect`; `GetBounds` is its unscaled frame.
 
 ## Minimize, close and parking
 
 - `unavailability`: some apps minimize or close a window without posting the AX notification.
 - `focus(windowID:)`: a busy app answers `kAXMinimized` with cannotComplete, as Chrome does for its remaining windows just after one closes.
 - `RecoveryLedger.deferred`: the Dock tile hides a parked position; a minimized window's frame can often still be written.
-- `ParkCheck.readReason`: AX can move a parked window back onscreen, and some apps move windows silently. e31ae1f (2026-09-24) read every parked window on every parking round, about 45 main-thread round trips per switch (2026-10-26 launch trace); 40b9652 trusts a verified window until a move notification, a changed request, a display change, or `ParkCheck.lifetime`.
+- `ParkCheck.readReason`: AX can move a parked window back onscreen, and some apps move windows silently. e31ae1f (2026-09-24) read every parked window on every parking round, about 45 main-thread round trips per switch (2026-10-26 launch trace); 40b9652 trusts a verified window until a move notification, a changed display, bounds, or remnant width, or `ParkCheck.lifetime`. `preferredSide` is omitted because `WindowParking.park` leaves an already-parked window on its current edge regardless of preferred side.
 - `park(windowID:)`: a thin remnant avoids macOS's fully-offscreen clamp.
 - `WindowParking.park`: Y is kept because some apps apply AX moves asynchronously; a native Space transition can move a parked window onscreen.
 - `WindowParking.restore`: the aggregate frame setter can fail on a read-only size even though the position moved; apps can clamp X, Y, width and height to a keep-onscreen margin.

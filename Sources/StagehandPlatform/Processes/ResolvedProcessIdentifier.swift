@@ -24,22 +24,30 @@ final class ProcessIdentifierResolver: @unchecked Sendable {
     func pid(for app: NSRunningApplication) -> pid_t {
         guard let path = app.executableURL?.resolvingSymlinksInPath().path else { return -1 }
         let key = Key(path: path, launchDate: app.launchDate)
-        lock.lock()
-        defer { lock.unlock() }
-        if let pid = resolved[key] {
+        let now = ProcessInfo.processInfo.systemUptime
+        let cached: (pid: pid_t?, recentlyFailed: Bool) = lock.withLock {
+            let pid = resolved[key]
+            let recentlyFailed = failedAt[key].map { now - $0 < Self.retrySeconds } ?? false
+            return (pid, recentlyFailed)
+        }
+        if let pid = cached.pid {
             switch Self.executablePath(pid: pid) {
             case nil, path?: return pid
-            default: resolved.removeValue(forKey: key)
+            default:
+                lock.withLock {
+                    if resolved[key] == pid { resolved.removeValue(forKey: key) }
+                }
             }
         }
-        let now = ProcessInfo.processInfo.systemUptime
-        if let failed = failedAt[key], now - failed < Self.retrySeconds { return -1 }
+        if cached.recentlyFailed { return -1 }
         guard let pid = Self.findProcess(path: path, launchDate: app.launchDate) else {
-            failedAt[key] = now
+            lock.withLock { failedAt[key] = ProcessInfo.processInfo.systemUptime }
             return -1
         }
-        failedAt.removeValue(forKey: key)
-        resolved[key] = pid
+        lock.withLock {
+            failedAt.removeValue(forKey: key)
+            resolved[key] = pid
+        }
         return pid
     }
 
@@ -51,7 +59,19 @@ final class ProcessIdentifierResolver: @unchecked Sendable {
             proc_listallpids($0.baseAddress, Int32($0.count))
         }
         guard count > 0 else { return nil }
-        let matches = pids.prefix(Int(count)).filter { $0 > 0 && executablePath(pid: $0) == path }
+        let targetName = URL(fileURLWithPath: path).lastPathComponent
+        let suffix = "/" + targetName
+        var buffer = [UInt8](repeating: 0, count: Int(4 * MAXPATHLEN))
+        var matches: [pid_t] = []
+        for pid in pids.prefix(Int(count)) where pid > 0 {
+            guard let raw = rawExecutablePath(pid: pid, buffer: &buffer) else { continue }
+            if raw == path {
+                matches.append(pid)
+            } else if raw.hasSuffix(suffix) || raw == targetName,
+                      URL(fileURLWithPath: raw).resolvingSymlinksInPath().path == path {
+                matches.append(pid)
+            }
+        }
         guard let launchDate, matches.count > 1 else { return matches.first }
         return matches.min { lhs, rhs in
             let lhsGap = ProcessLaunchDate.kernelStartDate(pid: lhs).map { abs($0.timeIntervalSince(launchDate)) } ?? .infinity
@@ -62,9 +82,13 @@ final class ProcessIdentifierResolver: @unchecked Sendable {
 
     static func executablePath(pid: pid_t) -> String? {
         var buffer = [UInt8](repeating: 0, count: Int(4 * MAXPATHLEN))
+        guard let raw = rawExecutablePath(pid: pid, buffer: &buffer) else { return nil }
+        return URL(fileURLWithPath: raw).resolvingSymlinksInPath().path
+    }
+
+    private static func rawExecutablePath(pid: pid_t, buffer: inout [UInt8]) -> String? {
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard length > 0 else { return nil }
-        let path = String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
-        return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        return String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
     }
 }

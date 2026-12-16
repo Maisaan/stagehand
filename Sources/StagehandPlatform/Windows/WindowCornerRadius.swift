@@ -9,7 +9,9 @@ public enum WindowCornerRadius {
         }) {
             return window.contentCornerRadius
         }
-        return MainThreadActivity.during("windowCornerRadius") { nativeRadius(windowNumber) }
+        return MainThreadActivity.during("windowCornerRadius") {
+            validatedRadius(WindowServerWindows.separateConnection?.cornerRadii(windowNumber: windowNumber) ?? [])
+        }
     }
 
     public nonisolated static func fallback(majorOSVersion: Int) -> CGFloat {
@@ -60,32 +62,6 @@ public enum WindowCornerRadius {
         guard let number = value as? NSNumber else { return nil }
         return validatedRadius([number])
     }
-
-    private static let nativeRadius: (CGWindowID) -> CGFloat? = {
-        guard let query = SkyLight.function(
-                  "SLSWindowQueryWindows", as: (@convention(c) (Int32, CFArray, UInt32) -> Unmanaged<CFTypeRef>?).self),
-              let windows = SkyLight.function(
-                  "SLSWindowQueryResultCopyWindows", as: (@convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?).self),
-              let advance = SkyLight.function(
-                  "SLSWindowIteratorAdvance", as: (@convention(c) (CFTypeRef) -> Bool).self),
-              let corners = SkyLight.function(
-                  "SLSWindowIteratorGetCornerRadii", as: (@convention(c) (CFTypeRef) -> Unmanaged<CFArray>?).self) else {
-            return { _ in nil }
-        }
-        return { windowNumber in
-            guard let client = SkyLight.connection() else { return nil }
-            let ids = [NSNumber(value: windowNumber)] as CFArray
-            guard let result = query(client, ids, 0)?.takeRetainedValue() else { return nil }
-            return withExtendedLifetime(result) {
-                guard let iterator = windows(result)?.takeRetainedValue() else { return nil }
-                return withExtendedLifetime(iterator) {
-                    guard advance(iterator), let radii = corners(iterator)?.takeUnretainedValue(),
-                          let values = radii as? [NSNumber] else { return nil }
-                    return validatedRadius(values)
-                }
-            }
-        }
-    }()
 }
 
 extension NSWindow {

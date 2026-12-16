@@ -59,14 +59,16 @@ extension StagehandModel {
             $0.isVisible || context.slideFrom?[$0.windowID]?.intersects(context.availableFrame) == true
         }
         let animatedWindowIDs = context.slideFrom == nil ? Set<String>() : Set(sliding.map(\.windowID))
-        guard preferenceFocusStillMatches(context.request) else { return .completed }
+        guard await preferenceFocusStillMatches(context.request) else { return .completed }
+        guard isManaging, !Task.isCancelled else { return .interrupted }
         guard confirmHomeDesktop() else { return .interrupted }
         let placementFrames = layout.placements.framesByWindowID
         if let outcome = await parkWindowsOutsideLayout(keeping: visibleIDs.union(animatedWindowIDs),
                                                         layoutFrames: placementFrames) {
             return outcome
         }
-        guard preferenceFocusStillMatches(context.request) else { return .completed }
+        guard await preferenceFocusStillMatches(context.request) else { return .completed }
+        guard isManaging, !Task.isCancelled else { return .interrupted }
         preferencesNeedLayout = false
         if context.request == .navigation { overlays.showNavigation(state: state, windows: windows) }
         if context.slideFrom != nil {

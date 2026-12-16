@@ -34,7 +34,7 @@ macOS and toolchain facts behind the scripts in `scripts/`, and the measurements
 
 - Results are saved under `~/Library/Application Support/Stagehand/Benchmarks`, not `~/Library/Logs`: cleaners such as Mole delete that folder and saved baselines with it.
 - Single benchmark runs vary by 10 to 30 percent, so `BENCHMARK_REPEAT` defaults to 3 (af1c28e).
-- The `-stacking` mode polls `CGWindowListCopyWindowInfo` every 4 ms. Even from a background thread this froze Stagehand's main thread for about 500 ms at the start of motion in most busy runs, so latency and stalls from those runs are not comparable.
+- The `-stacking` mode polls the window list every 4 ms. Builds before the separate WindowServer connection froze the main thread for about 500 ms at the start of motion in most busy runs, so latency and stalls from their stacking runs are not comparable.
 - `compare-benchmarks.py` refuses runs whose median start load differs by more than `LOAD_TOLERANCE` (2.0). In T4's first comparison (median load 8 against 11) freezes looked 2 to 9 ms worse and the difference vanished at equal load.
 - The build a result belongs to is read from `raw.json`'s `build` block, written by the binary that ran: the runner's checkout may not have built it (`Run.build`).
 - `SETTINGS_ASSUMED_FOR_OLDER_RESULTS` holds the values runs had before those settings were saved.

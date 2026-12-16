@@ -60,14 +60,15 @@ extension WindowSystem {
         return min(max(doubled, base), WindowTuning.applicationInventoryMaxPollSeconds)
     }
 
-    func startApplicationInventory() {
+    func startApplicationInventory(initialEligible: [NSRunningApplication]? = nil,
+                                   initialVisibleWindows: [VisibleWindow]? = nil) {
         applicationInventoryTask?.cancel()
-        let initialVisibleWindows = VisibleWindowList.read()
-        lastApplicationInventory = applicationInventory(
-            eligible: eligibleApplications(from: NSWorkspace.shared.runningApplications,
-                                           accessoryPIDs: Set(initialVisibleWindows.map(\.pid))),
-            visibleWindows: initialVisibleWindows
+        let visibleWindows = initialVisibleWindows ?? VisibleWindowList.read()
+        let eligible = initialEligible ?? eligibleApplications(
+            from: NSWorkspace.shared.runningApplications,
+            accessoryPIDs: Set(visibleWindows.map(\.pid))
         )
+        lastApplicationInventory = applicationInventory(eligible: eligible, visibleWindows: visibleWindows)
         applicationInventoryTask = Task { @MainActor [weak self] in
             var unchangedPolls = 0
             while !Task.isCancelled {

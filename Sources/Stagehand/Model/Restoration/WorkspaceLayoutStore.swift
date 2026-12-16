@@ -5,7 +5,7 @@ import StagehandPlatform
 struct WorkspaceLayoutStore {
     static let currentVersion = 3
 
-    private struct SavedLayout: Codable {
+    fileprivate struct SavedLayout: Codable, Sendable {
         var version: Int
         var state: WorkspaceState
         var processLaunchDates: [String: Date]
@@ -36,6 +36,7 @@ struct WorkspaceLayoutStore {
 
     let url: URL
     let launchDate: (Int32) -> Date?
+    private let writer = WorkspaceLayoutWriter()
 
     init(url: URL = WorkspaceLayoutStore.defaultURL,
          launchDate: @escaping (Int32) -> Date? = { ProcessLaunchDate.launchDate(pid: $0) }) {
@@ -45,6 +46,23 @@ struct WorkspaceLayoutStore {
 
     func save(_ state: WorkspaceState, windows: [WindowRecord],
               preferredHeights: [String: CGFloat] = [:]) throws {
+        let payload = preparedPayload(state, windows: windows, preferredHeights: preferredHeights)
+        try writer.writeSynchronously(payload, to: url)
+    }
+
+    func saveInBackground(_ state: WorkspaceState, windows: [WindowRecord],
+                          preferredHeights: [String: CGFloat] = [:],
+                          onError: @escaping @Sendable (any Error) -> Void = { _ in }) {
+        let payload = preparedPayload(state, windows: windows, preferredHeights: preferredHeights)
+        writer.writeAsynchronously(payload, to: url, onError: onError)
+    }
+
+    func flush() {
+        writer.flush()
+    }
+
+    private func preparedPayload(_ state: WorkspaceState, windows: [WindowRecord],
+                                 preferredHeights: [String: CGFloat]) -> SavedLayout {
         var launchDates: [String: Date] = [:]
         for window in windows {
             if let date = launchDate(window.pid) { launchDates[window.id] = date }
@@ -52,15 +70,13 @@ struct WorkspaceLayoutStore {
         var saved = state
         saved.isPaused = false
         saved.reconcile(windowIDs: saved.spaces.flatMap(\.windowIDs).filter { launchDates[$0] != nil })
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        let data = try JSONEncoder().encode(
-            SavedLayout(version: Self.currentVersion, state: saved, processLaunchDates: launchDates,
-                        preferredHeights: preferredHeights.filter { launchDates[$0.key] != nil }
-                            .mapValues(Double.init))
+        return SavedLayout(
+            version: Self.currentVersion,
+            state: saved,
+            processLaunchDates: launchDates,
+            preferredHeights: preferredHeights.filter { launchDates[$0.key] != nil }
+                .mapValues(Double.init)
         )
-        try PrivateFile.replace(url, with: data, temporarySuffix: "save")
     }
 
     enum LoadResult: Equatable {
@@ -69,6 +85,7 @@ struct WorkspaceLayoutStore {
     }
 
     func load(windows: [WindowRecord]) -> LoadResult {
+        writer.flush()
         guard let data = try? Data(contentsOf: url) else { return .unavailable(reason: "no_saved_layout") }
         guard let saved = try? JSONDecoder().decode(SavedLayout.self, from: data) else {
             return .unavailable(reason: setAside(because: "unreadable"))
@@ -109,5 +126,48 @@ struct WorkspaceLayoutStore {
             NSLog("Stagehand could not set aside the unreadable layout file: %@", error.localizedDescription)
             return "\(reason) move_aside_failed"
         }
+    }
+}
+
+private final class WorkspaceLayoutWriter: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "app.stagehand.layout-store", qos: .utility)
+    private let lock = NSLock()
+    private var latestGeneration: UInt64 = 0
+
+    func writeSynchronously(_ payload: WorkspaceLayoutStore.SavedLayout, to url: URL) throws {
+        lock.withLock { latestGeneration &+= 1 }
+        try queue.sync { try Self.write(payload, to: url) }
+    }
+
+    func writeAsynchronously(_ payload: WorkspaceLayoutStore.SavedLayout, to url: URL,
+                             onError: @escaping @Sendable (any Error) -> Void) {
+        let generation: UInt64 = lock.withLock {
+            latestGeneration &+= 1
+            return latestGeneration
+        }
+        queue.async {
+            guard self.isLatest(generation) else { return }
+            do {
+                try Self.write(payload, to: url)
+            } catch {
+                onError(error)
+            }
+        }
+    }
+
+    func flush() {
+        queue.sync {}
+    }
+
+    private func isLatest(_ generation: UInt64) -> Bool {
+        lock.withLock { generation == latestGeneration }
+    }
+
+    private static func write(_ payload: WorkspaceLayoutStore.SavedLayout, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let data = try JSONEncoder().encode(payload)
+        try PrivateFile.replace(url, with: data, temporarySuffix: "save")
     }
 }

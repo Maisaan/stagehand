@@ -185,10 +185,16 @@ extension StagehandModel {
                 do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
             }
             guard !Task.isCancelled, let self, self.isRunning, !self.isSuspended, !self.changes.isProcessing,
+                  self.desktopScope.refresh() == .home else { return }
+            let focused = await self.windowSystem.focusedWindowIDOffMain()
+            guard !Task.isCancelled, self.isRunning, !self.isSuspended, !self.changes.isProcessing,
                   self.desktopScope.refresh() == .home,
-                  self.windowSystem.focusedWindowID() == windowID else { return }
-            if self.windowSystem.frame(windowID: windowID) != original {
-                self.refreshWindows()
+                  focused == windowID else { return }
+            let current = await self.windowSystem.framesOffMain([windowID])[windowID]
+            guard !Task.isCancelled, self.isRunning, !self.isSuspended, !self.changes.isProcessing,
+                  self.desktopScope.refresh() == .home else { return }
+            if current != original {
+                self.scheduleRefresh(immediately: true)
                 return
             }
             self.refreshTask?.cancel()

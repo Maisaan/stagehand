@@ -8,8 +8,11 @@ extension StagehandModel {
         return .milliseconds(min(2_000, 100 << min(staleScans, 10)))
     }
 
-    func scheduleRefresh(immediately: Bool = false) {
+    func scheduleRefresh(immediately: Bool = false, forceLayout: Bool = false,
+                         resumeBegan: TimeInterval? = nil) {
         guard isManaging else { return }
+        if forceLayout { refreshForceLayout = true }
+        if let resumeBegan, resumeRefreshBegan == nil { resumeRefreshBegan = resumeBegan }
         if refreshAlreadyCovers(immediately: immediately) { return }
         refreshTask?.cancel()
         refreshGeneration &+= 1
@@ -50,7 +53,15 @@ extension StagehandModel {
                 guard !Task.isCancelled, self.isRunning, !self.isSuspended else { return }
                 guard !self.refreshMustWait else { continue }
                 guard self.confirmHomeDesktop() else { return }
-                self.applyRefresh(current, observedFocusedWindowID: .some(observedFocus))
+                let forceLayout = self.refreshForceLayout
+                self.refreshForceLayout = false
+                self.applyRefresh(current, forceLayout: forceLayout, observedFocusedWindowID: .some(observedFocus))
+                if let resumeBegan = self.resumeRefreshBegan {
+                    self.resumeRefreshBegan = nil
+                    self.diagnostics.record("desktop_resume_refreshed", details: [
+                        "milliseconds": String(Int((ProcessInfo.processInfo.systemUptime - resumeBegan) * 1_000))
+                    ])
+                }
                 guard self.refreshRescanRequested, !Task.isCancelled else { return }
                 self.refreshRescanRequested = false
                 attempts = 0

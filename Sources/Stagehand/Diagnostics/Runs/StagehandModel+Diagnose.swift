@@ -164,10 +164,9 @@ extension StagehandModel {
             try? await Task.sleep(for: .milliseconds(25))
         }
         let discovered = windows.filter { $0.bundleIdentifier == probeID }
-        let probeVisible = onScreenWindowsFrontToBack().contains { window in
-            guard let pid = probe?.processIdentifier, window.ownerPID == pid,
-                  let level = window.layer else { return false }
-            return level == 0 || (standaloneDialog && level == Int(CGWindowLevelForKey(.modalPanelWindow)))
+        let probeVisible = WindowServerWindows.onScreenFrontToBack().contains { window in
+            guard let pid = probe?.processIdentifier, window.ownerPID == pid else { return false }
+            return window.level == 0 || (standaloneDialog && window.level == Int(CGWindowLevelForKey(.modalPanelWindow)))
         }
         let joined = isRunning && !isSuspended && state.activeSpaceIndex == emptySpaceIndex &&
             probeVisible && !discovered.isEmpty && discovered.allSatisfy { state.currentSpace.windowIDs.contains($0.id) }

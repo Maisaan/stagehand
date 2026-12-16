@@ -37,7 +37,26 @@ extension WindowSystem {
                 }
             }
         }
-        guard !appReads.isEmpty else { return frames }
+        return await mergeFramesOffMain(frames, appReads: appReads)
+    }
+
+    public func observedFramesOffMain(_ windowIDs: [String]) async -> [String: CGRect] {
+        var frames: [String: CGRect] = [:]
+        var appReads: [(windowID: String, element: AXUIElement)] = []
+        for windowID in windowIDs {
+            if nativeWindows.contains(windowID: windowID) {
+                frames[windowID] = nativeWindows.observedFrame(windowID: windowID)
+            } else if let tracked = windows[windowID] {
+                appReads.append((windowID, tracked.element))
+            }
+        }
+        return await mergeFramesOffMain(frames, appReads: appReads)
+    }
+
+    private func mergeFramesOffMain(_ initial: [String: CGRect],
+                                    appReads: [(windowID: String, element: AXUIElement)]) async -> [String: CGRect] {
+        guard !appReads.isEmpty else { return initial }
+        var frames = initial
         let request = FrameReadRequest(accessibility: accessibility, elements: appReads.map(\.element))
         let readFrames = await WindowQueues.result(on: WindowQueues.frameRead) { () -> [CGRect?] in
             let results = OSAllocatedUnfairLock(initialState: [CGRect?](repeating: nil,

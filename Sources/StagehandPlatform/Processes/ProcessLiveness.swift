@@ -16,12 +16,8 @@ public enum ProcessLiveness {
     }
 
     nonisolated static func hasOnScreenWindow(pid: pid_t) -> Bool? {
-        guard pid > 0, let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]], !list.isEmpty else { return nil }
-        for window in list {
-            guard let owner = window[kCGWindowOwnerPID as String] as? pid_t else { return nil }
-            if owner == pid { return true }
-        }
-        return false
+        guard pid > 0 else { return nil }
+        let windows = WindowServerWindows.onScreenFrontToBack()
+        return windows.isEmpty ? nil : windows.contains { $0.ownerPID == pid }
     }
 }

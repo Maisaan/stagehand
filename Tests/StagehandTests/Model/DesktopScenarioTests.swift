@@ -60,11 +60,14 @@ extension ModelScenarioTests {
             #expect(harness.model.isSuspended)
 
             harness.desktop.id = 1
+            let offMainScansBefore = harness.windows.offMainScans
             harness.model.nativeDesktopChanged()
             await harness.settle()
             #expect(!harness.model.isSuspended)
             #expect(harness.model.desktopCheckAttempts == 0)
             #expect(harness.events("desktop_resumed").count == 1)
+            #expect(harness.events("desktop_resume_refreshed").count == 1)
+            #expect(harness.windows.offMainScans > offMainScansBefore)
         }
 
         @Test func focusOnAnotherDisplayStaysHomeAndASwitchThereSuspends() async {

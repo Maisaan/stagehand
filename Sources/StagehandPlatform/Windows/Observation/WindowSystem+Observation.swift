@@ -23,7 +23,7 @@ extension WindowSystem {
         scheduleApplicationRegistration(element: element, pid: pid)
         for id in Array(windows.keys) where windows[id]?.record.pid == pid {
             guard let element = windows[id]?.element else { continue }
-            windows[id]?.observationComplete = observeWindow(element, observer: observer)
+            observeWindowOffMain(windowID: id, element: element, observer: observer, pid: pid)
         }
     }
 
@@ -73,12 +73,9 @@ extension WindowSystem {
             return
         }
         if name == kAXFocusedWindowChangedNotification { reportCurrentFocus() }
-        if onFrameChange != nil,
-           name == kAXMovedNotification || name == kAXResizedNotification,
-           wantsFrameChange?() ?? true,
-           let id = identifiedWindowID(changedWindow),
-           let frame = accessibility.readFrame(changedWindow) {
-            MainThreadActivity.during("frame change consumer") { onFrameChange?(id, frame) }
+        if name == kAXMovedNotification || name == kAXResizedNotification,
+           let id = windowWantingFrameChanges?(), identifiedWindowID(changedWindow) == id {
+            readFrameChangeOffMain(windowID: id, element: changedWindow)
         }
         if name == kAXWindowCreatedNotification {
             windowCreatedAt[AccessibilityClient.pid(of: changedWindow)] = .now
@@ -164,6 +161,7 @@ extension WindowSystem {
         }
         for id in Array(windows.keys) where windows[id]?.record.pid == pid {
             windows[id]?.observationComplete = false
+            windows[id]?.observationInFlight = false
             if windows[id]?.sheet != nil {
                 windows[id]?.sheet = nil
                 onSheetChange?(id)
@@ -200,22 +198,44 @@ extension WindowSystem {
         kAXTitleChangedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification
     ]
 
-    func observeWindow(_ element: AXUIElement, observer: AXObserver) -> Bool {
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        var complete = true
-        let pid = AccessibilityClient.pid(of: element)
-        for name in Self.windowNotifications {
-            let status = MainThreadActivity.during("observe \(name) pid=\(pid)") {
-                responsiveness.call(pid: pid, .read) { AXObserverAddNotification(observer, element, name as CFString, context) }
+    func observeWindowOffMain(windowID id: String, element: AXUIElement, observer: AXObserver, pid: pid_t) {
+        guard windows[id]?.observationInFlight != true else { return }
+        windows[id]?.observationInFlight = true
+        let request = ObservationRequest(observer: observer, element: element,
+                                         context: Unmanaged.passUnretained(self).toOpaque())
+        let responsiveness = self.responsiveness
+        observationQueue(pid: pid).async { [weak self] in
+            var complete = true
+            for name in Self.windowNotifications {
+                let status = responsiveness.call(pid: pid, .read) {
+                    AXObserverAddNotification(request.observer, request.element, name as CFString, request.context)
+                }
+                if status != .success, status != .notificationAlreadyRegistered { complete = false }
             }
-            if status != .success, status != .notificationAlreadyRegistered { complete = false }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.completeWindowObservation(windowID: id, element: request.element,
+                                                    observer: request.observer, pid: pid, complete: complete)
+                }
+            }
         }
-        return complete
     }
 
-    func unobserveWindow(_ element: AXUIElement, observer: AXObserver) {
-        for name in Self.windowNotifications {
-            AXObserverRemoveNotification(observer, element, name as CFString)
+    func completeWindowObservation(windowID id: String, element: AXUIElement,
+                                   observer: AXObserver, pid: pid_t, complete: Bool) {
+        guard let tracked = windows[id], CFEqual(tracked.element, element) else { return }
+        windows[id]?.observationInFlight = false
+        guard started, observers[pid] === observer else { return }
+        windows[id]?.observationComplete = complete
+    }
+
+    func unobserveWindowOffMain(_ element: AXUIElement, observer: AXObserver, pid: pid_t) {
+        let request = ObservationRequest(observer: observer, element: element,
+                                         context: Unmanaged.passUnretained(self).toOpaque())
+        observationQueue(pid: pid).async {
+            for name in Self.windowNotifications {
+                AXObserverRemoveNotification(request.observer, request.element, name as CFString)
+            }
         }
     }
 

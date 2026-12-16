@@ -52,3 +52,40 @@ import Testing
     #expect(received.count == ApplicationObservation.notifications.count)
     #expect(observation.pending.isEmpty)
 }
+
+@MainActor
+@Test func windowObservationCompletionIgnoresStaleObserverOrElement() throws {
+    let system = WindowSystem()
+    let pid = getpid()
+    let element = AXUIElementCreateApplication(pid)
+    let otherElement = AXUIElementCreateSystemWide()
+    var firstObserver: AXObserver?
+    var secondObserver: AXObserver?
+    let callback: AXObserverCallback = { _, _, _, _ in }
+    #expect(AXObserverCreate(pid, callback, &firstObserver) == .success)
+    #expect(AXObserverCreate(pid, callback, &secondObserver) == .success)
+    let activeObserver = try #require(firstObserver)
+    let staleObserver = try #require(secondObserver)
+
+    let record = WindowRecord(id: "1:1", appName: "App", title: "W", bundleIdentifier: "test.app",
+                              pid: pid, frame: CGRect(x: 0, y: 0, width: 200, height: 200), isResizable: true)
+    system.started = true
+    system.observers[pid] = activeObserver
+    system.windows["1:1"] = WindowSystem.TrackedWindow(element: element, windowNumber: 1, record: record)
+    system.windows["1:1"]?.observationInFlight = true
+
+    system.completeWindowObservation(windowID: "1:1", element: otherElement, observer: activeObserver, pid: pid, complete: true)
+    #expect(system.windows["1:1"]?.observationComplete == false)
+    #expect(system.windows["1:1"]?.observationInFlight == true)
+
+    system.completeWindowObservation(windowID: "1:1", element: element, observer: staleObserver, pid: pid, complete: true)
+    #expect(system.windows["1:1"]?.observationComplete == false)
+    #expect(system.windows["1:1"]?.observationInFlight == false)
+
+    system.windows["1:1"]?.observationInFlight = true
+    system.completeWindowObservation(windowID: "1:1", element: element, observer: activeObserver, pid: pid, complete: true)
+    #expect(system.windows["1:1"]?.observationComplete == true)
+    #expect(system.windows["1:1"]?.observationInFlight == false)
+    system.observers.removeAll()
+    system.started = false
+}

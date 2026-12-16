@@ -20,7 +20,7 @@ final class FakeWindowSystem: WindowManaging {
     var onSheetChange: ((String) -> Void)?
     var onFocusedWindowChange: ((String) -> Void)?
     var wantsObservedFocus: (() -> Bool)?
-    var wantsFrameChange: (() -> Bool)?
+    var windowWantingFrameChanges: (() -> String?)?
     var wantsInventory: (() -> Bool)?
     var onTitleChange: ((String, String) -> Void)?
     var onApplicationTerminated: ((pid_t) -> Void)?
@@ -191,6 +191,29 @@ final class FakeWindowSystem: WindowManaging {
         }
         if holdsFrameReadsOffMain {
             await withCheckedContinuation { heldFrameReads.append($0) }
+        }
+        return frames
+    }
+
+    var holdsObservedFrameReadsOffMain = false
+    private var heldObservedFrameReads: [CheckedContinuation<Void, Never>] = []
+    var heldObservedFrameReadCount: Int { heldObservedFrameReads.count }
+    private(set) var observedFrameReadsOffMain: [[String]] = []
+
+    func releaseHeldObservedFrameReads() {
+        let held = heldObservedFrameReads
+        heldObservedFrameReads.removeAll()
+        for read in held { read.resume() }
+    }
+
+    func observedFramesOffMain(_ windowIDs: [String]) async -> [String: CGRect] {
+        observedFrameReadsOffMain.append(windowIDs)
+        var frames: [String: CGRect] = [:]
+        for windowID in windowIDs {
+            if let frame = observedFrame(windowID: windowID) { frames[windowID] = frame }
+        }
+        if holdsObservedFrameReadsOffMain {
+            await withCheckedContinuation { heldObservedFrameReads.append($0) }
         }
         return frames
     }

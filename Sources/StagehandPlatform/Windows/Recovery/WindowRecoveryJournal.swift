@@ -61,6 +61,7 @@ final class WindowRecoveryJournal {
 
     private(set) var records: [String: WindowRecoveryRecord] = [:]
     private(set) var failure: JournalError?
+    private var holdsRemovalWrites = false
     private let url: URL?
 
     convenience init() {
@@ -133,29 +134,34 @@ final class WindowRecoveryJournal {
     }
 
     func remove(windowID: String) throws {
-        guard records[windowID] != nil else { return }
+        try remove(windowIDs: [windowID])
+    }
+
+    func remove(windowIDs: Set<String>) throws {
+        let present = windowIDs.filter { records[$0] != nil }
+        guard !present.isEmpty else { return }
         var updated = records
-        updated.removeValue(forKey: windowID)
-        try write(updated)
+        for id in present { updated.removeValue(forKey: id) }
+        if !holdsRemovalWrites { try write(updated) }
         records = updated
+    }
+
+    func writingRemovalsOnce(_ body: () -> Void) {
+        let onDisk = records
+        holdsRemovalWrites = true
+        body()
+        holdsRemovalWrites = false
+        guard records != onDisk else { return }
+        do { try write(records) } catch { records.merge(onDisk) { current, _ in current } }
     }
 
     private func write(_ records: [String: WindowRecoveryRecord]) throws {
         guard let url else { throw JournalError.noStorage }
         let directory = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
         let data = try JSONEncoder().encode(Array(records.values))
-        let staging = directory.appendingPathComponent(".window-recovery.\(ProcessInfo.processInfo.processIdentifier).tmp")
-        guard FileManager.default.createFile(atPath: staging.path, contents: data,
-                                             attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        if FileManager.default.fileExists(atPath: url.path) {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: staging)
-        } else {
-            try FileManager.default.moveItem(at: staging, to: url)
-        }
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try PrivateFile.replace(url, with: data, temporarySuffix: "journal")
     }
 
     private static func pruneQuarantine(in directory: URL) {

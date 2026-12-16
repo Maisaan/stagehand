@@ -55,14 +55,9 @@ struct CompanionPanelPlacer: Sendable {
     }
 
     private static func windowLevel(pid: pid_t, frame: CGRect) -> Int? {
-        guard let info = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return nil }
-        for window in info where (window[kCGWindowOwnerPID as String] as? Int32) == pid {
-            guard let boundsInfo = window[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsInfo),
-                  FrameTolerance.withinOnePoint(bounds, frame) else { continue }
-            return window[kCGWindowLayer as String] as? Int
-        }
-        return nil
+        WindowServerWindows.all().first {
+            $0.ownerPID == pid && FrameTolerance.withinOnePoint($0.frame, frame)
+        }?.level
     }
 
     static func companionPanelOrigin(size: CGSize, over anchor: CGRect, within bounds: CGRect) -> CGPoint {
