@@ -10,7 +10,7 @@ extension WindowSystem {
         let id = NSApp?.isActive == true
             ? nativeWindows.focusedWindowID
             : resolveFocus(readFocus(systemElement: systemElement, frontmostPID: Self.activeFrontmostPID(),
-                                     in: identitySnapshot()))
+                                     in: identityMatcher()))
         lastObservedFocusedWindowID = id
         return id
     }
@@ -26,11 +26,11 @@ extension WindowSystem {
             return id
         }
         let request = FocusReadRequest(system: self, systemElement: systemElement,
-                                       frontmostPID: Self.activeFrontmostPID(), snapshot: identitySnapshot())
+                                       frontmostPID: Self.activeFrontmostPID(), identity: identityMatcher())
         let read = await withCheckedContinuation { (continuation: CheckedContinuation<FocusRead, Never>) in
             Self.focusObservationQueue.async {
                 continuation.resume(returning: request.system.readFocus(
-                    systemElement: request.systemElement, frontmostPID: request.frontmostPID, in: request.snapshot))
+                    systemElement: request.systemElement, frontmostPID: request.frontmostPID, in: request.identity))
             }
         }
         let id = resolveFocus(read)
@@ -80,7 +80,7 @@ extension WindowSystem {
 
     /// The AX part of focusedWindowID(). It waits on the focused app, so it may run off the main thread.
     nonisolated private func readFocus(systemElement: AXUIElement, frontmostPID: pid_t?,
-                                       in snapshot: IdentitySnapshot) -> FocusRead {
+                                       in identity: WindowIdentityMatcher) -> FocusRead {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let result = accessibility.copyAttribute(systemElement, kAXFocusedApplicationAttribute)
         let focusedApp: AXUIElement
@@ -108,12 +108,12 @@ extension WindowSystem {
         if AXUIElementGetPid(focusedApp, &focusedPID) == .success, focusedPID == ownPID { return .own }
         guard let focusedWindow = accessibility.elementAttribute(focusedApp, kAXFocusedWindowAttribute) else { return .none }
         let isSheet = accessibility.attribute(focusedWindow, kAXRoleAttribute) as? String == kAXSheetRole
-        let id = trackedWindowID(matching: focusedWindow, isSheet: isSheet, in: snapshot)
+        let id = identity.windowID(of: focusedWindow, isSheet: isSheet)
         guard isSheet, let id else { return .external(id, sheet: nil) }
         // A synchronous focus check only needs the owner. Leave an existing
         // sheet intact, and resolve a new one on the same queue as AXSheetCreated.
         if Thread.isMainThread { return .focusedSheet(id, focusedWindow) }
-        return .external(id, sheet: readSheet(focusedWindow, ownerID: id, in: snapshot))
+        return .external(id, sheet: readSheet(focusedWindow, ownerID: id, in: identity.snapshot))
     }
 
     /// Reports focus changes macOS made, such as a click or Command-Tab. The newly
@@ -132,10 +132,10 @@ extension WindowSystem {
         }
         focusReportInFlight = true
         let request = FocusReadRequest(system: self, systemElement: systemElement,
-                                       frontmostPID: Self.activeFrontmostPID(), snapshot: identitySnapshot())
+                                       frontmostPID: Self.activeFrontmostPID(), identity: identityMatcher())
         Self.focusObservationQueue.async {
             let read = request.system.readFocus(systemElement: request.systemElement,
-                                                frontmostPID: request.frontmostPID, in: request.snapshot)
+                                                frontmostPID: request.frontmostPID, in: request.identity)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { request.system.deliverFocusReport(read) }
             }
@@ -146,7 +146,7 @@ extension WindowSystem {
         let system: WindowSystem
         let systemElement: AXUIElement
         let frontmostPID: pid_t?
-        let snapshot: IdentitySnapshot
+        let identity: WindowIdentityMatcher
     }
 
     private func deliverFocusReport(_ read: FocusRead) {

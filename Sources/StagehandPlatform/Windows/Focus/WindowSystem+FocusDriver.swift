@@ -15,7 +15,7 @@ extension WindowSystem {
             let targetPID: pid_t
             let appElement: AXUIElement
             let systemElement: AXUIElement
-            let identities: IdentitySnapshot
+            let identities: WindowIdentityMatcher
         }
 
         private struct Step: Sendable {
@@ -45,7 +45,7 @@ extension WindowSystem {
             context = Context(system: system, target: tracked.element, targetID: tracked.record.id,
                               targetPID: tracked.record.pid,
                               appElement: AXUIElementCreateApplication(tracked.record.pid),
-                              systemElement: system.systemElement, identities: system.identitySnapshot())
+                              systemElement: system.systemElement, identities: system.identityMatcher())
             self.app = app
             self.recordsDiagnostics = recordsDiagnostics
         }
@@ -61,8 +61,8 @@ extension WindowSystem {
                 // Focus already inside the target's sheet or dialog needs only activation.
                 if let focused = context.system.accessibility.elementAttribute(context.appElement, kAXFocusedWindowAttribute) {
                     let isSheet = context.system.accessibility.attribute(focused, kAXRoleAttribute) as? String == kAXSheetRole
-                    let owned = context.system.trackedWindowID(matching: focused, in: context.identities) == context.targetID
-                        && (isSheet || context.system.directTrackedWindowID(matching: focused, in: context.identities) == nil)
+                    let owned = context.identities.windowID(of: focused) == context.targetID
+                        && (isSheet || context.identities.directWindowID(of: focused) == nil)
                     if owned { return (true, nil) }
                 }
                 var writable: DarwinBoolean = false
@@ -269,8 +269,8 @@ extension WindowSystem {
                         let window = system.accessibility.copyAttribute(focusedApp, kAXFocusedWindowAttribute)
                         result.windowStatus = window.error.rawValue
                         if let focusedWindow = window.value, CFGetTypeID(focusedWindow) == AXUIElementGetTypeID() {
-                            result.matches = system.trackedWindowID(
-                                matching: unsafeDowncast(focusedWindow, to: AXUIElement.self), in: context.identities
+                            result.matches = context.identities.windowID(
+                                of: unsafeDowncast(focusedWindow, to: AXUIElement.self)
                             ) == context.targetID
                         }
                     }
@@ -283,8 +283,8 @@ extension WindowSystem {
                     let direct = system.accessibility.copyAttribute(context.appElement, kAXFocusedWindowAttribute)
                     result.directStatus = direct.error.rawValue
                     result.directMatches = direct.value.map {
-                        CFGetTypeID($0) == AXUIElementGetTypeID() && system.trackedWindowID(
-                            matching: unsafeDowncast($0, to: AXUIElement.self), in: context.identities
+                        CFGetTypeID($0) == AXUIElementGetTypeID() && context.identities.windowID(
+                            of: unsafeDowncast($0, to: AXUIElement.self)
                         ) == context.targetID
                     } ?? false
                 }

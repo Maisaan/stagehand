@@ -107,7 +107,7 @@ extension WindowSystem {
     }
 
     nonisolated func readSheet(_ element: AXUIElement, ownerID: String,
-                                       in snapshot: IdentitySnapshot) -> SheetRead {
+                                       in snapshot: WindowIdentitySnapshot) -> SheetRead {
         guard let owner = snapshot.windows.first(where: { $0.id == ownerID }),
               let sheetFrame = accessibility.readFrame(element), sheetFrame.width > 1, sheetFrame.height > 1,
               let ownerFrame = accessibility.readFrame(owner.element) else {
@@ -187,10 +187,10 @@ extension WindowSystem {
     /// since the app is busy animating the sheet in.
     func sheetCreated(_ element: AXUIElement) {
         let pid = AccessibilityClient.pid(of: element)
-        let request = SheetLookup(system: self, element: element, snapshot: identitySnapshot())
+        let request = SheetLookup(system: self, element: element, identity: identityMatcher())
         observationQueue(pid: pid).async {
-            let ownerID = request.system.trackedWindowID(matching: request.element, isSheet: true, in: request.snapshot)
-            let read = ownerID.map { request.system.readSheet(request.element, ownerID: $0, in: request.snapshot) }
+            let ownerID = request.identity.windowID(of: request.element, isSheet: true)
+            let read = ownerID.map { request.system.readSheet(request.element, ownerID: $0, in: request.identity.snapshot) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let ownerID, let read else { return }
@@ -203,7 +203,7 @@ extension WindowSystem {
     private struct SheetLookup: @unchecked Sendable {
         let system: WindowSystem
         let element: AXUIElement
-        let snapshot: IdentitySnapshot
+        let identity: WindowIdentityMatcher
     }
 
     /// Records a sheet from either discovery path. A new sheet is subscribed to its
@@ -282,9 +282,9 @@ extension WindowSystem {
             return
         }
         windows[id]?.sheet?.readInFlight = true
-        let request = SheetLookup(system: self, element: sheet.element, snapshot: identitySnapshot())
+        let request = SheetLookup(system: self, element: sheet.element, identity: identityMatcher())
         observationQueue(pid: tracked.record.pid).async {
-            let read = request.system.readSheet(request.element, ownerID: id, in: request.snapshot)
+            let read = request.system.readSheet(request.element, ownerID: id, in: request.identity.snapshot)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let system = request.system

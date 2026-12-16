@@ -39,7 +39,7 @@ extension WindowSystem {
     fileprivate struct ScanReadRequest: @unchecked Sendable {
         let system: WindowSystem
         let pids: [pid_t]
-        let identities: IdentitySnapshot
+        let identities: WindowIdentityMatcher
     }
 
     /// Accessibility data for one app, gathered without touching tracked state.
@@ -87,7 +87,7 @@ extension WindowSystem {
         }
         return ScanPlan(apps: apps, livePIDs: livePIDs, visibleWindows: visibleWindows,
                         reads: ScanReadRequest(system: self, pids: apps.map(\.resolvedProcessIdentifier),
-                                               identities: identitySnapshot()))
+                                               identities: identityMatcher()))
     }
 
     /// Apps are read in parallel: each slow app waits out the messaging timeout, and read
@@ -103,7 +103,7 @@ extension WindowSystem {
         return reads.withLock { $0 }
     }
 
-    nonisolated private func readApplication(pid: pid_t, identities: IdentitySnapshot) -> ApplicationRead {
+    nonisolated private func readApplication(pid: pid_t, identities: WindowIdentityMatcher) -> ApplicationRead {
         // Read like a busy app's list, so its windows keep their places; the probe asks it instead.
         guard !responsiveness.isNotAnswering(pid) else { return ApplicationRead(windowsStatus: .cannotComplete, candidates: nil) }
         let appElement = AXUIElementCreateApplication(pid)
@@ -125,7 +125,7 @@ extension WindowSystem {
                     other != index &&
                     basics[other].metadata.subrole == kAXStandardWindowSubrole &&
                     accessibility.sameWindow(basics[other].element, owner)
-                } || directTrackedWindowID(matching: owner, in: identities) != nil
+                } || identities.directWindowID(of: owner) != nil
             } ?? false
         }
         let candidates = basics.indices.map { index -> ApplicationRead.Candidate in
@@ -135,7 +135,7 @@ extension WindowSystem {
             let hostsTrackedChild = !isChild &&
                 basics.indices.contains { other in
                     childFlags[other] && owners[other].map { accessibility.sameWindow(candidate.element, $0) } == true
-                } && directTrackedWindowID(matching: candidate.element, in: identities) != nil
+                } && identities.directWindowID(of: candidate.element) != nil
             var ownerPID: pid_t = 0
             let hasOwnerPID = owner.map { AXUIElementGetPid($0, &ownerPID) == .success } ?? false
             let metadata = candidate.metadata
@@ -368,11 +368,11 @@ extension WindowSystem {
             }
             for candidate in candidates where candidate.isChild && candidate.metadata.minimized != true {
                 guard let owner = candidate.owner, let ownerPID = candidate.ownerPID,
-                      let parentID = Self.trackedWindowID(pid: ownerPID, number: candidate.ownerNumber,
-                                                          element: owner, in: identities),
+                      let parentID = identities.windowID(pid: ownerPID, number: candidate.ownerNumber,
+                                                          element: owner),
                       windows[parentID]?.isAdmitted == true else { continue }
-                if let previousID = Self.trackedWindowID(pid: appPID, number: candidate.windowNumber,
-                                                         element: candidate.element, in: identities),
+                if let previousID = identities.windowID(pid: appPID, number: candidate.windowNumber,
+                                                         element: candidate.element),
                    previousID != parentID {
                     dropTrackedWindow(id: previousID)
                 }
