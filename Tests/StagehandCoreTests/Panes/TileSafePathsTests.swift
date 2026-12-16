@@ -182,8 +182,8 @@ import StagehandTestSupport
 
 @Test func stackSafeOperationsKeepTheInvariants() throws {
     let pool = (0..<6).map { "w\($0)" }
-    var generator = SystemRandomNumberGenerator()
-    for _ in 0..<200 {
+    for seed in UInt64(0)..<200 {
+        var generator = SeededGenerator(seed: seed)
         var state = WorkspaceState.stacked([["w0", "w1"], ["w2"], ["w3", "w4", "w5"]], focus: "w4")
         let saved = state
         for _ in 0..<30 {
@@ -203,18 +203,18 @@ import StagehandTestSupport
             }
             for space in state.spaces {
                 let flat = space.tiles.flatMap(\.windowIDs)
-                #expect(space.windowIDs == flat)
-                #expect(Set(flat).count == flat.count)
+                #expect(space.windowIDs == flat, "seed \(seed)")
+                #expect(Set(flat).count == flat.count, "seed \(seed)")
                 #expect(space.tiles.allSatisfy { !$0.windowIDs.isEmpty && $0.windowIDs.contains($0.activeWindowID)
-                    && $0.windowIDs == $0.panes.windowIDs })
+                    && $0.windowIDs == $0.panes.windowIDs }, "seed \(seed)")
                 if let focused = space.focusedWindowID, let tile = space.tileIndex(of: focused) {
-                    #expect(space.tiles[tile].activeWindowID == focused)
+                    #expect(space.tiles[tile].activeWindowID == focused, "seed \(seed)")
                 } else {
-                    #expect(flat.isEmpty)
+                    #expect(flat.isEmpty, "seed \(seed)")
                 }
             }
             let decoded = try JSONDecoder().decode(WorkspaceState.self, from: JSONEncoder().encode(state))
-            #expect(decoded == state)
+            #expect(decoded == state, "seed \(seed)")
         }
     }
 }

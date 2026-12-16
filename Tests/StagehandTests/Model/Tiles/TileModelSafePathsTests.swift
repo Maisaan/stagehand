@@ -35,8 +35,8 @@ import StagehandTestSupport
 // MARK: - Drops
 
 @Test func aDropAmongLoneWindowsLandsWhereItAlwaysDid() {
-    var generator = SystemRandomNumberGenerator()
-    for _ in 0..<500 {
+    for seed in UInt64(0)..<500 {
+        var generator = SeededGenerator(seed: seed)
         let ids = (0..<Int.random(in: 1...6, using: &generator)).map { "w\($0)" }
         let space = SpaceState(windowIDs: ids, focusedWindowID: ids.first)
         let placements = (ids + ["gone"]).map { id in
@@ -48,7 +48,8 @@ import StagehandTestSupport
         let dragged = ids.randomElement(using: &generator)!
         let midX = CGFloat(Int.random(in: -500...2_500, using: &generator)) + 0.5
         let old = placements.filter { $0.windowID != dragged && $0.frame.midX < midX }.count
-        #expect(dropTileIndex(windowID: dragged, droppedMidX: midX, placements: placements, space: space) == old)
+        #expect(dropTileIndex(windowID: dragged, droppedMidX: midX, placements: placements, space: space) == old,
+                "seed \(seed)")
     }
 }
 
