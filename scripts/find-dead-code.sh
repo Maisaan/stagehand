@@ -16,7 +16,7 @@ swift build --build-tests --scratch-path "$scratch" \
 scan() {
     periphery scan --skip-build --index-store-path "$scratch/out" \
         --retain-codable-properties --retain-assign-only-properties --quiet "$@" \
-        | sed -E "s#^$PWD/##"
+        | checkout_prefix="$PWD/" awk 'index($0, ENVIRON["checkout_prefix"]) == 1 { $0 = substr($0, length(ENVIRON["checkout_prefix"]) + 1) } { print }'
 }
 echo "== unused, tests counted as users"
 scan
