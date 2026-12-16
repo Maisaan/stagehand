@@ -184,7 +184,6 @@ private struct DesktopCardView: View {
 
     var body: some View {
         let content = model.content
-        let shape = RoundedRectangle(cornerRadius: 15)
         HStack(spacing: DesktopCardContent.tileSpacing) {
             spaceTile(number: content.spaceNumber)
             Image(systemName: "display")
@@ -202,8 +201,7 @@ private struct DesktopCardView: View {
         .padding(.leading, DesktopCardContent.padding)
         .padding(.trailing, DesktopCardContent.trailingPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(white: 0.075).opacity(0.97), in: shape)
-        .overlay { shape.stroke(.white.opacity(0.12), lineWidth: 1) }
+        .stagehandGlass(cornerRadius: StagehandStyle.Corner.panel)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Space \(content.spaceNumber), Empty space")
@@ -217,12 +215,12 @@ private struct DesktopCardView: View {
                 .font(.system(size: 7.5, weight: .semibold))
                 .tracking(0.6)
                 .foregroundStyle(ink.opacity(0.6))
-            Text("\(number, format: .number.precision(.integerLength(2)))")
-                .font(.system(size: 20, weight: .bold, design: .monospaced))
+            Text("\(number)")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundStyle(ink)
         }
         .frame(width: DesktopCardContent.spaceTileSide, height: DesktopCardContent.spaceTileSide)
-        .background(Color(nsColor: color), in: RoundedRectangle(cornerRadius: 10))
+        .stagehandGlass(cornerRadius: StagehandStyle.Corner.card, tint: Color(nsColor: color))
         .accessibilityHidden(true)
     }
 }
