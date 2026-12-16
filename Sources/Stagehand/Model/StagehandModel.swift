@@ -338,11 +338,9 @@ final class StagehandModel: ObservableObject {
         self.shortcutBindings = shortcutBindings
         input = injectedInput ?? InputController(shortcutBindings: shortcutBindings,
                                                  shortcutLoadIssues: shortcutLoad.issues)
-        diagnosticLoggingEnabled = preferences.bool(forKey: PreferenceKey.diagnosticLoggingEnabled)
-        self.diagnostics = diagnostics ?? DiagnosticLogger(
-            logURL: diagnosticLogURL,
-            enabled: preferences.bool(forKey: PreferenceKey.diagnosticLoggingEnabled)
-        )
+        let loggingEnabled = preferences.bool(forKey: PreferenceKey.diagnosticLoggingEnabled)
+        diagnosticLoggingEnabled = loggingEnabled
+        self.diagnostics = diagnostics ?? DiagnosticLogger(logURL: diagnosticLogURL, enabled: loggingEnabled)
         fileExplorerRequiresNotchHover = preferences.bool(forKey: PreferenceKey.fileExplorerRequiresNotchHover)
         fileExplorerHotCornerEnabled = preferences.object(forKey: PreferenceKey.fileExplorerHotCornerEnabled) as? Bool ?? true
         gesturesEnabled = preferences.object(forKey: PreferenceKey.gesturesEnabled) as? Bool ?? false
