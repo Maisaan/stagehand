@@ -19,7 +19,7 @@ extension FocusInputGate {
             }
             return false
         }
-        guard event.getIntegerValueField(.eventSourceUserData) != Self.eventMarker else { return false }
+        guard event.getIntegerValueField(.eventSourceUserData) != EventMarker.replayedKeyEvent else { return false }
         let received = ProcessInfo.processInfo.systemUptime
         let secureInput = secureInputEnabled()
         let (consumed, effects) = core.withLockUnchecked { state -> (Bool, RoutingEffects) in

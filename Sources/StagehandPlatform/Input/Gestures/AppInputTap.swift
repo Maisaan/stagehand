@@ -38,7 +38,7 @@ private let inputTapCallback: CGEventTapCallBack = { _, type, event, context in
     }
     let now = ProcessInfo.processInfo.systemUptime
     if type == .leftMouseDragged {
-        if event.getIntegerValueField(.eventSourceUserData) != syntheticPointerTag {
+        if event.getIntegerValueField(.eventSourceUserData) != EventMarker.syntheticPointer {
             gestureCallbackState.withLock {
                 $0.lastRealPointerDrag = now
                 $0.syntheticAnchorValid = false

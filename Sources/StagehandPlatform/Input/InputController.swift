@@ -64,7 +64,7 @@ public final class InputController {
             let received = ProcessInfo.processInfo.systemUptime
             var identifier = EventHotKeyID()
             let result = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &identifier)
-            guard result == noErr, identifier.signature == 0x53544748 else { return OSStatus(eventNotHandledErr) }
+            guard result == noErr, identifier.signature == EventMarker.hotKeySignature else { return OSStatus(eventNotHandledErr) }
             let controller = Unmanaged<InputController>.fromOpaque(context).takeUnretainedValue()
             // Carbon delivers this handler on the application event loop.
             MainActor.assumeIsolated {
@@ -116,7 +116,7 @@ public final class InputController {
         for binding in shortcutBindings.filter(\.isEnabled) {
             let id = hotKeyActions.nextID()
             var ref: EventHotKeyRef?
-            let result = RegisterEventHotKey(binding.key, binding.modifiers, EventHotKeyID(signature: 0x53544748, id: id), GetApplicationEventTarget(), 0, &ref)
+            let result = RegisterEventHotKey(binding.key, binding.modifiers, EventHotKeyID(signature: EventMarker.hotKeySignature, id: id), GetApplicationEventTarget(), 0, &ref)
             if result == noErr, let ref {
                 hotKeys.append(ref)
                 hotKeyActions.assign(binding.action, to: id)
@@ -195,7 +195,7 @@ public final class InputController {
     }
 
     /// The source user data on pointer events Stagehand posts.
-    nonisolated public static var syntheticPointerTag: Int64 { StagehandPlatform.syntheticPointerTag }
+    nonisolated public static var syntheticPointerTag: Int64 { EventMarker.syntheticPointer }
 
 
     /// Safe from any thread, for the keyboard tap's routing decision. Gesture state is

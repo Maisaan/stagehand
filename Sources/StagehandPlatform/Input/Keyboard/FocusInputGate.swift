@@ -26,8 +26,6 @@ public final class FocusInputGate {
     /// transfer synchronously, leaving activation to queued work.
     public var onBeforeKeyboardEvent: (() -> Void)?
 
-    /// Stamped into `eventSourceUserData` on replayed events so the tap passes them through ("STGHAND").
-    nonisolated static let eventMarker: Int64 = 0x53544748414E44
     /// Total events held across all transfers before the owning transfer is abandoned.
     nonisolated static let maximumBufferedEvents = 128
     /// Transfers without typing beyond this count are dropped oldest first when another begins.

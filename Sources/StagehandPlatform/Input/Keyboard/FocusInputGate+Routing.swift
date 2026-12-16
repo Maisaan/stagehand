@@ -5,7 +5,7 @@ extension FocusInputGate {
     /// Test seam: routes like the tap thread but delivers on the spot, without tap
     /// availability or Secure Input; tests of those drive `receiveFromTap`.
     func processKeyboardEvent(type: CGEventType, event: CGEvent) -> Bool {
-        guard event.getIntegerValueField(.eventSourceUserData) != Self.eventMarker else { return false }
+        guard event.getIntegerValueField(.eventSourceUserData) != EventMarker.replayedKeyEvent else { return false }
         let received = ProcessInfo.processInfo.systemUptime
         let (consumed, effects) = core.withLockUnchecked { state in
             Self.route(type: type, event: event, received: received, state: &state, allowProvisional: false)
@@ -104,7 +104,7 @@ extension FocusInputGate {
     }
 
     func post(_ event: CGEvent, processIdentifier: Int32) {
-        event.setIntegerValueField(.eventSourceUserData, value: Self.eventMarker)
+        event.setIntegerValueField(.eventSourceUserData, value: EventMarker.replayedKeyEvent)
         postEvent(event, processIdentifier)
     }
 }

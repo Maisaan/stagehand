@@ -36,11 +36,9 @@ public struct SyntheticPointerStats: Equatable, Sendable {
 let syntheticPointerHoldoff: TimeInterval = 0.05
 /// Height over width of a MacBook trackpad, about 10 by 16 cm.
 let trackpadAspect = 0.62
-/// Marks pointer events Stagehand posts, so the input tap does not count them as real.
-let syntheticPointerTag: Int64 = 0x5354_4844 // "STHD"
 nonisolated(unsafe) private let syntheticPointerSource: CGEventSource? = {
     let source = CGEventSource(stateID: .hidSystemState)
-    source?.userData = syntheticPointerTag
+    source?.userData = EventMarker.syntheticPointer
     return source
 }()
 
