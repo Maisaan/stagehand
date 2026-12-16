@@ -6,7 +6,7 @@ extension SettingsView {
             SettingsSection(nil) {
                 SettingsCard {
                     SettingsRow("Launch at login") {
-                        Toggle("Launch at login", isOn: Binding(
+                        SwitchToggle("Launch at login", isOn: Binding(
                             get: { model.launchAtLoginEnabled },
                             set: { enabled in
                                 do {
@@ -16,8 +16,6 @@ extension SettingsView {
                                 }
                             }
                         ))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
                     }
 
                     Divider()
@@ -31,7 +29,7 @@ extension SettingsView {
                             )
                         }
                     } trailing: {
-                        Toggle("Stagehand", isOn: Binding(
+                        SwitchToggle("Stagehand", isOn: Binding(
                             get: { model.isRunning },
                             set: { enabled in
                                 if enabled {
@@ -42,8 +40,6 @@ extension SettingsView {
                                 }
                             }
                         ))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
                     }
 
                     Divider()
@@ -79,15 +75,11 @@ extension SettingsView {
             SettingsSection("File explorer") {
                 SettingsCard {
                     SettingsRow("Bottom-left hot corner") {
-                        Toggle("Bottom-left hot corner", isOn: $model.fileExplorerHotCornerEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Bottom-left hot corner", isOn: $model.fileExplorerHotCornerEnabled)
                     }
                     Divider()
                     SettingsRow("Require notch hover") {
-                        Toggle("Require notch hover", isOn: $model.fileExplorerRequiresNotchHover)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Require notch hover", isOn: $model.fileExplorerRequiresNotchHover)
                     }
                 }
             } footer: {
@@ -118,22 +110,16 @@ extension SettingsView {
                             }
                         }
                     } trailing: {
-                        Toggle("Gesture navigation", isOn: $model.gesturesEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Gesture navigation", isOn: $model.gesturesEnabled)
                     }
                     Divider()
                     SettingsRow("Arrow shortcut swipes") {
-                        Toggle("Arrow shortcut swipes", isOn: $model.shortcutSwipesEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Arrow shortcut swipes", isOn: $model.shortcutSwipesEnabled)
                             .help("A three-finger swipe triggers an enabled arrow shortcut. The direction is set below.")
                     }
                     Divider()
                     SettingsRow("Reverse shortcut swipe direction") {
-                        Toggle("Reverse shortcut swipe direction", isOn: $model.reverseShortcutSwipeDirection)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Reverse shortcut swipe direction", isOn: $model.reverseShortcutSwipeDirection)
                             .disabled(!model.shortcutSwipesEnabled)
                             .help("When on, swiping left acts like the right arrow, and swiping up acts like the down arrow. Turn off to match the arrow direction.")
                     }
@@ -165,9 +151,7 @@ extension SettingsView {
             SettingsSection("Diagnostics") {
                 SettingsCard {
                     SettingsRow("Diagnostic logging") {
-                        Toggle("Diagnostic logging", isOn: $model.diagnosticLoggingEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Diagnostic logging", isOn: $model.diagnosticLoggingEnabled)
                     }
                     Divider()
                     HStack(spacing: 0) {

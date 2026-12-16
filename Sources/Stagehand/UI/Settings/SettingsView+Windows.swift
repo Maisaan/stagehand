@@ -64,9 +64,7 @@ extension SettingsView {
             SettingsSection("Spaces") {
                 SettingsCard {
                     SettingsRow("Linked ribbons") {
-                        Toggle("Linked ribbons", isOn: $model.linkedRibbons)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
+                        SwitchToggle("Linked ribbons", isOn: $model.linkedRibbons)
                             .help("Moving left or right in one space moves every space's ribbon the same number of tiles, on every display. Each stops at its own end, and the others still move when this space is at its end. Clicking a window moves only its space.")
                     }
 

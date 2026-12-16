@@ -27,28 +27,22 @@ struct QuickControlsView: View {
 
             SettingsCard {
                 QuickRow("Stagehand") {
-                    Toggle("Stagehand", isOn: Binding(
+                    SwitchToggle("Stagehand", isOn: Binding(
                         get: { model.isRunning },
                         set: { enabled in toggleStagehand(enabled) }
                     ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
                 }
 
                 QuickDivider()
 
                 QuickRow("Gesture navigation") {
-                    Toggle("Gesture navigation", isOn: $model.gesturesEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
+                    SwitchToggle("Gesture navigation", isOn: $model.gesturesEnabled)
                 }
 
                 QuickDivider()
 
                 QuickRow("Diagnostic logging") {
-                    Toggle("Diagnostic logging", isOn: $model.diagnosticLoggingEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
+                    SwitchToggle("Diagnostic logging", isOn: $model.diagnosticLoggingEnabled)
                 }
 
                 QuickDivider()
