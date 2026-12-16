@@ -2,23 +2,16 @@ import AppKit
 import SwiftUI
 import StagehandPlatform
 
-/// The shortcut ribbon in the bottom-right corner of the focused display. It ignores the
-/// pointer and never becomes key, so it cannot take focus or input from the real app.
-/// The toggle shortcut shows it for `visibleDuration`; pressing it again while it
-/// shows hides it early. The pointer over it holds it open: the panel cannot see the
-/// pointer, so a mouse monitor runs while it is visible.
 @MainActor
 final class ShortcutHintsRibbon {
     static let edgeInset: CGFloat = 12
     static let visibleDuration: Duration = .seconds(4)
-    /// How long the ribbon stays after the pointer leaves it, once its time is up.
     static let pointerExitDelay: Duration = .milliseconds(450)
     private(set) var panel: OverlayPanel?
     private var hostingView: NSHostingView<ShortcutHintsView>?
     private let model = ShortcutHintsModel()
     private let configuration = InterfaceAnimationConfiguration.default
     private let reduceMotion: () -> Bool
-    /// Measured once per change of content, not on every transition.
     private var contentSize: CGSize?
     private var generation: UInt64 = 0
     private var isExiting = false
@@ -26,7 +19,6 @@ final class ShortcutHintsRibbon {
     private let pointerLocation: () -> CGPoint
     private var mouseMonitors: [Any] = []
     private(set) var pointerInside = false
-    /// The timer ran out while the pointer was inside; dismiss when it leaves.
     private var dismissWhenPointerLeaves = false
     var screen: () -> NSScreen? = { NSScreen.screens.first }
 
@@ -45,16 +37,13 @@ final class ShortcutHintsRibbon {
         if isShowing { show() }
     }
 
-    /// Visible and not already fading out.
     var isShowing: Bool { panel?.isVisible == true && !isExiting }
 
-    /// Shows the ribbon, or keeps it up, for another `visibleDuration`.
     func show(for duration: Duration = visibleDuration) {
         present()
         scheduleDismiss(after: duration)
     }
 
-    /// The shortcut hides the ribbon even under the pointer.
     func toggle() {
         if isShowing {
             scheduleDismiss(after: .zero, evenUnderPointer: true)
@@ -71,7 +60,6 @@ final class ShortcutHintsRibbon {
         isExiting = false
         panel?.orderOut(nil)
         panel?.close()
-        // Recreated on the next presentation, on whichever Desktop that happens.
         panel = nil
         hostingView = nil
     }
@@ -79,8 +67,6 @@ final class ShortcutHintsRibbon {
     private func makePanel() -> OverlayPanel {
         let panel = OverlayPanel(level: .statusBar)
         let hosting = NSHostingView(rootView: ShortcutHintsView(model: model))
-        // fittingSize measures the intrinsic size. The container lays the hosting view out
-        // by frame, so this size does not resize the panel.
         hosting.sizingOptions = [.intrinsicContentSize]
         panel.contentView = HUDContainerView(hostingView: hosting, anchoredToBottom: true)
         self.panel = panel
@@ -106,7 +92,6 @@ final class ShortcutHintsRibbon {
         let frame = CGRect(x: (visible.maxX - Self.edgeInset - width - padding).rounded(),
                            y: visible.minY + Self.edgeInset - padding,
                            width: width + padding * 2, height: size.height + padding * 2)
-        // Successive transitions keep the same frame; skip the synchronous layout then.
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
             container.needsLayout = true
@@ -153,7 +138,6 @@ final class ShortcutHintsRibbon {
         dismissWhenPointerLeaves = false
     }
 
-    /// The drawn ribbon, without the transparent padding around it.
     private var contentFrame: CGRect? {
         panel.map { $0.frame.insetBy(dx: HUDContainerView.padding, dy: HUDContainerView.padding) }
     }

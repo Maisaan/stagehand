@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 import StagehandCore
 
-/// One display's Spaces in Mission Control order, as WindowServer lists them.
 public struct DisplaySpaces: Equatable, Sendable {
     public struct Space: Equatable, Sendable {
         public var id: UInt64
@@ -14,7 +13,6 @@ public struct DisplaySpaces: Equatable, Sendable {
         }
     }
 
-    /// The display's UUID, or "Main" when displays share Spaces.
     public var identifier: String
     public var currentSpaceID: UInt64?
     public var spaces: [Space]
@@ -25,7 +23,6 @@ public struct DisplaySpaces: Equatable, Sendable {
         self.spaces = spaces
     }
 
-    /// CGSSpaceGetType's value for an ordinary Desktop.
     private static let desktopType = 0
 
     static func parse(_ displays: [[String: Any]]) -> [DisplaySpaces] {

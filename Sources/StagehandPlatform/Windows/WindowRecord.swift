@@ -7,7 +7,6 @@ public struct WindowRecord: Identifiable, Equatable, Sendable {
     public let title: String
     public let bundleIdentifier: String
     public let pid: Int32
-    /// Accessibility coordinates: origin at the top left of the primary display.
     public let frame: CGRect
     public let isResizable: Bool
 
@@ -17,10 +16,8 @@ public struct WindowRecord: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Positive evidence that a managed window can no longer take part in the ribbon.
 public enum WindowUnavailability: String, Sendable {
     case minimized
     case closed
-    /// Its app stopped answering Accessibility; the window is still there.
     case notResponding = "not_responding"
 }

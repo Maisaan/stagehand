@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A space color picker whose live border follows the color panel while the
-/// UserDefaults write and model republish wait until the drag settles.
 struct SpaceColorPicker: View {
     static let saveDelay: Duration = .milliseconds(250)
 
@@ -29,9 +27,6 @@ struct SpaceColorPicker: View {
 
     private func colorChanged(_ newColor: NSColor) {
         draft = newColor
-        // NSColorPanel sends a change for every pointer move. Show it on the border
-        // at once, and persist once the changes stop; the final value is the same
-        // one setFocusBorderColor would have stored on every step.
         if spaceIndex == model.state.activeSpaceIndex,
            let normalized = StagehandModel.normalizedColor(newColor, alpha: BorderView.defaultColor.alphaComponent) {
             model.overlays.setBorderColor(normalized)

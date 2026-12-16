@@ -20,7 +20,6 @@ enum StagehandStyle {
 }
 
 extension NSColor {
-    /// Whether black text reads better than white on this colour.
     var isLight: Bool {
         guard let rgb = usingColorSpace(.sRGB) else { return true }
         return 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent > 0.5
@@ -28,7 +27,5 @@ extension NSColor {
 }
 
 extension EnvironmentValues {
-    /// The corner macOS draws the hosting window's frame with, so content drawn to the
-    /// window's edge follows the same outline as the frame and the focus border.
     @Entry var windowCornerRadius: CGFloat = WindowCornerRadius.fallback
 }

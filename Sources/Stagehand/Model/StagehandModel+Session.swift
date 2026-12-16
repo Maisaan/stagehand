@@ -3,12 +3,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
-    /// The Mac is about to sleep. A ribbon animation or a focus confirmation in
-    /// flight would otherwise resume against stale frames after wake, or stall
-    /// until its deadline. Drop the in-flight work and roll the layout back to
-    /// the last completed transition; the wake notification already triggers a
-    /// refresh, and the cleared applied frames make that refresh lay out again
-    /// instead of reading half-moved windows as a user drag.
     func systemWillSleep() {
         desktopScope.invalidate()
         guard isRunning else { return }
@@ -24,9 +18,7 @@ extension StagehandModel {
         workspaceRestoration.rollBack(state: &state, windowIDs: windows.map(\.id),
                                       trackedWindowIDs: windowSystem.trackedWindowIDs)
         pointerInteraction = nil
-        lastAppliedFrames.removeAll()
-        knownFrames.removeAll()
-        otherDisplayFrames.removeAll()
+        frameMemory.forgetAll()
         preferencesNeedLayout = true
         onStateChange?()
     }
@@ -88,8 +80,6 @@ extension StagehandModel {
 
     private func startPreconditions() -> (arrangement: DisplayArrangement, waitingPIDs: Set<pid_t>)? {
         _ = windowSystem.recoverInterruptedSession()
-        // Windows of an app that stopped answering stay journaled and come back when it
-        // answers; only other causes, such as another Stagehand or another Desktop, block.
         let pendingPIDs = Dictionary(grouping: windowSystem.pendingRecoveryWindowIDs) {
             windowSystem.recoveryPID(windowID: $0) ?? 0
         }
@@ -146,19 +136,14 @@ extension StagehandModel {
     }
 
     private func adoptScannedWindows() {
-        // Pausing returned every window to its frame from before Stagehand, so a
-        // known window keeps the height chosen while Stagehand ran; only a window
-        // seen for the first time takes its current height.
         preferredHeights = Dictionary(windows.map { ($0.id, preferredHeights[$0.id] ?? $0.frame.height) },
                                       uniquingKeysWith: { first, _ in first })
         workspaceRestoration.reconcile(state: &state, windowIDs: windows.map(\.id),
                                        trackedWindowIDs: windowSystem.trackedWindowIDs,
                                        initialWidthFractions: initialWidthFractions(for: windows),
                                        displayOfWindow: displayOfNewWindows(windows))
-        // Windows restored while paused keep their saved places on resume.
         minimizedWindowIDs.subtract(windows.map(\.id))
         if let focused = windowSystem.focusedWindowID() {
-            // One display keeps focus to the active space; several follow the window to its display.
             let space = managedDisplay(holdingWindow: focused)
                 .flatMap { state.spaceIndex(followingFocusTo: focused, onDisplay: $0) } ?? state.activeSpaceIndex
             state.focus(windowID: focused, inSpace: space)
@@ -168,7 +153,6 @@ extension StagehandModel {
 
     private func beginManaging(automaticRecovery: Bool) {
         isRunning = true
-        // Running again: no earlier session end applies, and nothing is left to watch for.
         preferences.removeObject(forKey: Self.lastSessionEndKey)
         startAfterRecovery = false
         disarmRecoveryWatch()
@@ -183,7 +167,6 @@ extension StagehandModel {
         updateInputStatus()
         diagnostics.record("started", details: workspaceDetails())
         enqueue(.refresh)
-        // An app that answered after the check above sent its event while paused.
         for pid in setAsidePIDs where !windowSystem.isApplicationNotAnswering(pid: pid) {
             rejoinApplication(pid: pid)
         }
@@ -216,8 +199,6 @@ extension StagehandModel {
             automatic ? "automatic_pause" : "paused",
             details: context
         )
-        // Away from this Desktop, no window can be read or moved: restore once and let the
-        // journal and the recovery watch put them back on return.
         let windowsReachable = !isSuspended
         setAsidePIDs.removeAll()
         updateSetAsideNotice()
@@ -238,9 +219,7 @@ extension StagehandModel {
             ])
             armRecoveryWatch()
         }
-        lastAppliedFrames.removeAll()
-        knownFrames.removeAll()
-        otherDisplayFrames.removeAll()
+        frameMemory.forgetAll()
         recoveryInProgress = false
         if automatic {
             resumeAfterAutomaticPause(reason: reason)
@@ -308,8 +287,6 @@ extension StagehandModel {
         }
     }
 
-    /// A failed save is recorded so a layout that does not come back after a
-    /// relaunch can be traced; the session itself continues.
     func saveLayout() {
         guard let layoutStore else { return }
         do {

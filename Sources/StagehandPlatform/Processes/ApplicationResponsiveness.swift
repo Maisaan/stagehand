@@ -2,11 +2,6 @@ import ApplicationServices
 import Foundation
 import os
 
-/// Remembers which apps stopped answering Accessibility, so the main thread stops
-/// paying the messaging timeout on every call to them. An app is marked after
-/// repeated timeouts over `silenceToMark`, longer than a busy app's activation. A
-/// beach-balling app answers between spins (Terminal, 2026-11-18), so a single answer
-/// neither clears its timeouts nor unmarks it; answers must last a while.
 public final class ApplicationResponsiveness: @unchecked Sendable {
     public enum Change: String, Sendable {
         case notAnswering = "application_not_answering"
@@ -20,12 +15,9 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         var silenceToMark: Duration = .milliseconds(1_500)
         var answersToUnmark = 3
         var spanToUnmark: Duration = .seconds(1)
-        /// Answers that clear timeouts before an app is marked. Longer than one
-        /// answering stretch of an app that freezes and answers in turn.
         var answersToForgive = 2
         var spanToForgive: Duration = .milliseconds(500)
         var probeInterval: Duration = .milliseconds(300)
-        /// A `.cannotComplete` returned sooner did not wait for the app.
         var timedOutAfter: Duration = .milliseconds(80)
     }
 
@@ -39,7 +31,6 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         var probing = false
     }
 
-    /// Called off the main thread, outside the lock.
     public var onChange: (@Sendable (pid_t, Change, Duration) -> Void)?
 
     private let thresholds: Thresholds
@@ -75,10 +66,6 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         states.withLock { $0[pid]?.marked == true }
     }
 
-    /// Makes an Accessibility call to `pid` and learns from how it ended. To a marked
-    /// app, main-thread calls and all writes are not sent: they would wait the full
-    /// timeout, and a write would queue in the app and land whenever it wakes.
-    /// Background reads still go out and act as probes.
     @discardableResult
     public func call(pid: pid_t, _ access: Access, _ body: () -> AXError) -> AXError {
         guard pid > 0 else { return body() }
@@ -102,9 +89,6 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         return result
     }
 
-    /// Inside a layout, an app that timed out on main gets no more main-thread calls until the
-    /// main thread next yields: one layout waited out up to 16 timeouts in a row (2026-11-21).
-    /// Retries that wait between attempts, such as restoring the focus target, still reach it.
     public func beginLayout() {
         layoutScope.withLock { $0.depth += 1 }
     }
@@ -171,7 +155,6 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         if startProbe, probesInBackground { probe(pid: pid) }
     }
 
-    /// Answers that needed the app: anything but a timeout or a refusal made locally.
     static func answered(_ result: AXError) -> Bool {
         switch result {
         case .success, .noValue, .attributeUnsupported, .actionUnsupported,
@@ -180,7 +163,6 @@ public final class ApplicationResponsiveness: @unchecked Sendable {
         }
     }
 
-    /// A queue of its own: each probe of a hung app blocks its thread for the timeout.
     private let probeQueue = DispatchQueue(label: "app.stagehand.responsiveness-probe", qos: .utility)
 
     private func probe(pid: pid_t) {

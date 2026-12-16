@@ -60,7 +60,6 @@ struct FileExplorerView: View {
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
-            // Keep the physical camera clear. Both wings have equal widths.
             Color.clear.frame(width: notchWidth)
             HStack(spacing: 5) {
                 Button {

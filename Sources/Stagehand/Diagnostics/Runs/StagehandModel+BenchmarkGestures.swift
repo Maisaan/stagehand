@@ -3,28 +3,20 @@ import QuartzCore
 import StagehandCore
 import StagehandPlatform
 
-/// `--gestures`: swipes replayed through the model's gesture handler on fixed displacement
-/// schedules, so the production follow and settle run. The trackpad driver, the recognizer
-/// and delivery to main are not exercised: this is model-path coverage.
 extension StagehandModel {
     struct GestureScenario {
         let name: String
         let expected: BenchmarkRecord.Gesture.Outcome
-        /// Displacement toward the destination, in trackpad widths, at each stimulus time (ms from the start).
         let schedule: [(milliseconds: Double, displacement: Double)]
 
-        /// A trackpad reports about every 8 ms.
         static let stimulusInterval = 8.0
 
-        /// A real swipe's follow lasted p50 55 ms: fast enough to commit as a flick.
         static let flick = GestureScenario(name: "flick", expected: .commit, schedule: sampled(until: 56) {
             0.02 + 0.05 * $0 / 56
         })
-        /// Too slow to flick; commits on distance.
         static let slowDrag = GestureScenario(name: "slowDrag", expected: .commit, schedule: sampled(until: 600) {
             0.01 + 0.11 * $0 / 600
         })
-        /// Out and back to where it started, released moving back: the preview is restored.
         static let reversal = GestureScenario(name: "reversal", expected: .restore, schedule: sampled(until: 400) {
             $0 <= 200 ? 0.02 + 0.06 * $0 / 200 : 0.08 * (400 - $0) / 200
         })
@@ -35,7 +27,6 @@ extension StagehandModel {
             stride(from: 0, through: end, by: stimulusInterval).map { ($0, displacement($0)) }
         }
 
-        /// The handler's events, signed for the direction: a negative displacement goes to the next window.
         func events(towardNext: Bool, action: NavigationAction?) -> [(milliseconds: Double, event: GestureNavigationEvent)] {
             let sign = towardNext ? -1.0 : 1.0
             return schedule.enumerated().map { index, step in
@@ -54,7 +45,6 @@ extension StagehandModel {
     }
 
     static let gestureRepetitions = 4
-    /// Room between scheduling a gesture and its first stimulus.
     private static let gestureLeadTime: TimeInterval = 0.005
 
     func measureGesturePhase(repetitions: Int = gestureRepetitions, busy: Bool, monitor: MainThreadLatencyMonitor,
@@ -96,8 +86,6 @@ extension StagehandModel {
         return phase
     }
 
-    /// Delivers each stimulus at its planned time, as the trackpad path would (`InputArrival`
-    /// from the planned time, so input-to-main is the replay's own lag), then times the release.
     private func replayGesture(_ scenario: GestureScenario, towardNext: Bool, action: NavigationAction,
                                recorder: BenchmarkSwitchRecorder) async -> BenchmarkRecord.Gesture {
         var gesture = BenchmarkRecord.Gesture(scenario: scenario.name, expected: scenario.expected)

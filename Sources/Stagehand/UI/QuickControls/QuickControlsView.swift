@@ -136,7 +136,6 @@ struct QuickControlsView: View {
     }
 }
 
-
 private struct QuickRow<Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: Trailing

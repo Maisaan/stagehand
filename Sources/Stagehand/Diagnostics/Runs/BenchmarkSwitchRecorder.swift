@@ -1,7 +1,5 @@
 import Foundation
 import QuartzCore
-import StagehandCore
-import StagehandPlatform
 
 @MainActor
 final class BenchmarkSwitchRecorder {
@@ -19,7 +17,6 @@ final class BenchmarkSwitchRecorder {
         expectedChangeID = nil
     }
 
-    /// The change the switch queued; nil when it queued none.
     func expectChange(_ id: Int?) {
         expectedChangeID = id
     }

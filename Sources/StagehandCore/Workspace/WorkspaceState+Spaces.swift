@@ -1,8 +1,6 @@
 import Foundation
 
 extension WorkspaceState {
-    /// Remove an empty numbered space so later spaces move down together. A
-    /// display's only space stays, so the display keeps its number.
     @discardableResult
     public mutating func closeEmptySpace(at index: Int) -> Bool {
         guard spaces.indices.contains(index), spaces[index].windowIDs.isEmpty,
@@ -12,9 +10,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Opens an empty numbered space at `index`; it and later spaces move up one.
-    /// Fails when the last space is occupied, active or a display's only space,
-    /// since it would be dropped.
     @discardableResult
     public mutating func openSpace(at index: Int) -> Bool {
         let last = Self.spaceCount - 1
@@ -31,9 +26,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Adds a window that is not yet a member of the space as its own tile at
-    /// tile index `position`, keeping the space's focus, as a relaunched window
-    /// returning to its place in the ribbon.
     @discardableResult
     public mutating func insert(windowID: String, inSpace index: Int, at position: Int, width: Double) -> Bool {
         guard spaces.indices.contains(index), !windowID.isEmpty,
@@ -43,18 +35,12 @@ extension WorkspaceState {
         return true
     }
 
-    /// Adds a window that is not yet a member of the space into the tile holding
-    /// its nearest saved tile-mate, as a relaunched window returning to its tile.
-    /// `savedTile` holds this window's ID in its own pane. Keeps the space's focus
-    /// and the tile's width. False when none of its mates is in the space.
     @discardableResult
     public mutating func rejoin(windowID: String, savedTile: Tile, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), !windowID.isEmpty else { return false }
         return spaces[index].rejoin(windowID: windowID, savedTile: savedTile)
     }
 
-    /// Keep a saved membership snapshot aligned after the corresponding live space closes.
-    /// A display left without a space takes the lowest empty unanchored one.
     public mutating func discardSpace(at index: Int) {
         guard spaces.indices.contains(index) else { return }
         spaces.remove(at: index)
@@ -81,9 +67,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Moves a member, as a tile of its own, directly after the space's focused
-    /// tile, then focuses it there, as macOS does when the user reopens a window.
-    /// A window in a multi-pane tile leaves it.
     @discardableResult
     public mutating func placeAfterFocused(windowID: String, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), spaces[index].contains(windowID: windowID) else { return false }
@@ -97,16 +80,11 @@ extension WorkspaceState {
         return true
     }
 
-    /// Moves the window's whole tile to tile index `index` in the current
-    /// space, preserving focus and per-space widths.
     @discardableResult
     public mutating func reorderWindow(windowID: String, to index: Int) -> Bool {
         reorderWindow(windowID: windowID, to: index, inSpace: activeSpaceIndex)
     }
 
-    /// Moves the window's whole tile to tile index `index` without making the
-    /// space active. While every tile holds one window, a tile index is a
-    /// window index.
     @discardableResult
     public mutating func reorderWindow(windowID: String, to index: Int, inSpace spaceIndex: Int) -> Bool {
         guard spaces.indices.contains(spaceIndex),
@@ -119,7 +97,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Removing the final membership would orphan a live window, so it is a no-op.
     @discardableResult
     public mutating func removeFromCurrentSpace(windowID: String) -> Bool {
         remove(windowID: windowID, fromSpace: activeSpaceIndex)
@@ -161,9 +138,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Moves a window out of `source`, its tile collapsing, into `destination` as
-    /// a tile of its own at tile index `position`, and focuses it there. A window
-    /// already in `destination` leaves its tile there for the new one.
     @discardableResult
     public mutating func moveWindow(_ windowID: String, fromSpace source: Int, toSpace destination: Int,
                                     atTile position: Int) -> Bool {

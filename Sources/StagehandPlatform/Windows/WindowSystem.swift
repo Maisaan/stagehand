@@ -1,7 +1,6 @@
 import AppKit
 @preconcurrency import ApplicationServices
 
-/// Controls external windows through Accessibility and registered Stagehand windows through AppKit.
 @MainActor
 public final class WindowSystem {
     public var onChange: (() -> Void)?
@@ -9,7 +8,6 @@ public final class WindowSystem {
     public var onFrameChange: ((String, CGRect) -> Void)?
     public var onSheetChange: ((String) -> Void)?
     public var onFocusedWindowChange: ((String) -> Void)?
-    /// A tracked window's title changed. No rescan is scheduled for it.
     public var onTitleChange: ((String, String) -> Void)?
     public var onApplicationTerminated: ((pid_t) -> Void)?
     public var onWindowDestroyed: ((String) -> Void)?
@@ -21,22 +19,16 @@ public final class WindowSystem {
     public var onApplicationResponsivenessChange: ((pid_t, ApplicationResponsiveness.Change, Duration) -> Void)?
     public var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
     public var focusDiagnosticsEnabled = false
-    /// Restricts management to these apps, excluding Stagehand's own windows. The
-    /// acceptance runner uses it so disposable windows are the only ones moved.
     public var managedBundleIdentifiers: Set<String>?
     public internal(set) var lastFocusReport: WindowFocusReport?
     public internal(set) var lastObservedFocusedWindowID: String?
 
-    /// Includes known windows omitted from a scan while busy, minimized, or on another Desktop.
     public var trackedWindowIDs: Set<String> {
         Set(windows.keys).union(nativeWindows.trackedWindowIDs)
     }
 
-    /// Parking requests since the last take: how many skipped their reads, and why the
-    /// others read.
     var parkingStatistics = ParkingStatistics()
     var displayGeneration = 0
-
 
     var windows: [String: TrackedWindow] = [:]
     var ownedWindows: [OwnedWindow] = []
@@ -48,28 +40,14 @@ public final class WindowSystem {
                                                          responsiveness: responsiveness)
     var focusReportInFlight = false
     var focusReportPending = false
-    /// Answers whether an observed focus change would be used now. Reads nobody
-    /// would use, such as during Stagehand's own navigation, are skipped.
     public var wantsObservedFocus: (() -> Bool)?
-    /// Answers whether moved or resized windows' frames would be used now. Checked
-    /// before identifying the window and reading its frame, which are AX round
-    /// trips to an app that may be busy; ribbon motion's own writes echo back here.
     public var wantsFrameChange: (() -> Bool)?
-    /// Answers whether the inventory poll may run now. The window list is a
-    /// WindowServer round trip; during a switch the main thread's own window
-    /// ordering waits behind it, so the poll skips switches and gestures.
     public var wantsInventory: (() -> Bool)?
     var applicationObservations: [pid_t: ApplicationObservation] = [:]
     var observationRetries: [pid_t: Task<Void, Never>] = [:]
-    /// One serial queue per app for its notification registrations. A launching app
-    /// answers each with cannotComplete only at the messaging timeout; four of those
-    /// on the main thread blocked it for ~400 ms on every attempt.
     var observationQueues: [pid_t: DispatchQueue] = [:]
     let launchDiscovery = ApplicationLaunchDiscovery()
     var applicationInventoryTask: Task<Void, Never>?
-    /// Set while the login session is inactive or the displays are asleep. The
-    /// inventory poll keeps its cadence but skips the CGWindowList read, which
-    /// cannot change while nothing is being drawn.
     var inventoryPaused = false
     var lastApplicationInventory: ApplicationInventory?
     var workspaceTokens: [NSObjectProtocol] = []
@@ -114,7 +92,6 @@ public final class WindowSystem {
         nativeWindows.onSheetChange = { [weak self] id in self?.ifStarted?.onSheetChange?(id) }
     }
 
-    /// Register Stagehand's settings explicitly. HUD and empty-space windows stay unmanaged.
     @discardableResult
     public func registerOwnWindow(window: NSWindow) -> String {
         nativeWindows.register(window: window)
@@ -136,8 +113,6 @@ public final class WindowSystem {
         return records
     }
 
-    /// The process is gone, so its windows cannot be restored and their journal
-    /// records would only accumulate until the next launch's recovery pass.
     func applicationTerminated(pid: pid_t) {
         trackedStateGeneration &+= 1
         motionWriter.forget(pid: pid)
@@ -154,14 +129,9 @@ public final class WindowSystem {
         for record in recovery.journal.records.values where record.pid == pid {
             recovery.discard(windowID: record.windowID)
         }
-        // Also without tracked windows: an app that closed them while quitting
-        // still ended, and its places in the ribbon are kept for its relaunch.
         onApplicationTerminated?(pid)
     }
 
-    /// `windowsReachable` false: the user is away from this Desktop (another Space, the
-    /// lock screen), where no window can be read or moved. Restoring is tried once and
-    /// left to the journal, without the retries' main-thread waits.
     public func stop(windowsReachable: Bool) {
         started = false
         applicationInventoryTask?.cancel()
@@ -175,8 +145,6 @@ public final class WindowSystem {
         windowCreatedAt.removeAll()
         restoreAll(retrying: windowsReachable)
         enhancedUserInterface.restoreAll()
-        // A subsequent Start can happen on a different native Desktop. Keep
-        // stable identities, but admit only its visible windows again.
         for id in Array(windows.keys) {
             windows[id]?.isAdmitted = false
             windows[id]?.observationComplete = false
@@ -193,8 +161,6 @@ public final class WindowSystem {
         applicationObservations.removeAll()
     }
 
-    /// The observer callbacks hold an unretained pointer to this object. Every
-    /// run-loop source and notification must be gone before it is freed.
     deinit {
         MainActor.assumeIsolated {
             for pid in Array(observers.keys) { removeObserver(pid: pid) }
@@ -208,16 +174,10 @@ public final class WindowSystem {
         }
     }
 
-    /// Advances whenever tracked windows change outside a scan. An off-main scan
-    /// whose reads predate the change must not apply them, or it could restore a
-    /// window that was just closed or minimized.
     var trackedStateGeneration = 0
-    /// When each app last reported a new window, for the visibility watch.
     var windowCreatedAt: [pid_t: ContinuousClock.Instant] = [:]
     var awaitedWindows: [AwaitedWindow] = []
     var visibilityWatch: Task<Void, Never>?
-    /// Windows each app lists without the metadata a scan needs, as last reported.
-    /// Finder lists one such window permanently; report it once, not every scan.
     var reportedMissingMetadata: [pid_t: Set<String>] = [:]
     var titleReadsInFlight: Set<String> = []
     var titleRereadsPending: Set<String> = []

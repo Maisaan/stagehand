@@ -1,6 +1,5 @@
 import AppKit
 
-/// Only explicitly registered windows participate. Stagehand's overlays never enter this registry.
 @MainActor
 final class NativeWindowRegistry: NSObject {
     var onChange: (() -> Void)?
@@ -40,8 +39,6 @@ final class NativeWindowRegistry: NSObject {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    /// A registration whose window was deallocated can never match again, so it
-    /// would otherwise sit in the table for the life of the process.
     private func pruneReleasedWindows() {
         for (id, entry) in windows where entry.window == nil {
             windows.removeValue(forKey: id)
@@ -93,7 +90,6 @@ final class NativeWindowRegistry: NSObject {
         return windows.values.first { !$0.closed && $0.window.map(Self.isKeyOrHostsKeySheet) == true }?.id
     }
 
-    /// A sheet takes key from its window, but the window is still the one in use.
     private static func isKeyOrHostsKeySheet(_ window: NSWindow) -> Bool {
         var current: NSWindow? = window
         while let candidate = current {
@@ -114,8 +110,6 @@ final class NativeWindowRegistry: NSObject {
         return identifier
     }
 
-    /// Parking hides a native window without moving it, so a hidden window
-    /// has no on-screen frame even though `frame` still reports its position.
     func observedFrame(windowID: String) -> CGRect? {
         guard windows[windowID]?.window?.isVisible == true else { return nil }
         return frame(windowID: windowID)
@@ -136,12 +130,8 @@ final class NativeWindowRegistry: NSObject {
               frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite,
               frame.width > 0, frame.height > 0, !window.styleMask.contains(.fullScreen) else { return false }
         captureOriginalFrame(windowID: windowID)
-        // AppKit resizes any window it is told to; Accessibility refuses a size for a
-        // window without a resize control. Refuse it here too, so layout sees a fixed size.
         var accepted = frame
         if !window.styleMask.contains(.resizable) { accepted.size = accessibilityFrame(window.frame).size }
-        // Converting between AppKit and AX coordinates is the same vertical reflection in both directions.
-        // Update parked windows while hidden so they never reveal the previous ribbon frame.
         window.setFrame(accessibilityFrame(accepted), display: true, animate: false)
         guard restore(windowID: windowID) else { return false }
         let actual = accessibilityFrame(window.frame)
@@ -164,7 +154,6 @@ final class NativeWindowRegistry: NSObject {
     @discardableResult
     func park(windowID: String) -> Bool {
         guard let entry = windows[windowID], !entry.closed, let window = entry.window else { return false }
-        // Trust what is on screen, not the flag: something may have shown it again.
         if entry.parked && !window.isVisible { return true }
         captureOriginalFrame(windowID: windowID)
         window.orderOut(nil)
@@ -211,7 +200,6 @@ final class NativeWindowRegistry: NSObject {
         return false
     }
 
-    /// Where the window's visible sheet sits when the window is at `frame`.
     func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo? {
         guard let entry = windows[windowID], !entry.closed, let window = entry.window,
               let sheet = window.attachedSheet, sheet.isVisible else { return nil }

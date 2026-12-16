@@ -1,9 +1,6 @@
 import AppKit
 
 extension FocusInputGate {
-    /// Secure Input or a disabled tap lets new keys bypass the gate while held keys would
-    /// replay later, reordering typing and splitting key down/up pairs. Drop the held input
-    /// instead and warn, and forget held keys so a bypassed key-up cannot route a later press.
     func startAvailabilityWatch() {
         guard availabilityWatch == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)

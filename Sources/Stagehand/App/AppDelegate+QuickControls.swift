@@ -1,7 +1,5 @@
 import AppKit
 import SwiftUI
-import StagehandCore
-import StagehandPlatform
 
 extension AppDelegate {
     func toggleQuickControls(relativeTo button: NSStatusBarButton) {

@@ -2,13 +2,10 @@ import CoreGraphics
 import SwiftUI
 import StagehandCore
 
-/// The alpha shape of a window's edge light: a tight rim on the edge and a wide glow that
-/// fades into the window. One small tile per corner radius stretches to any window size.
 @MainActor
 enum EdgeLightMask {
     struct Tile {
         let image: CGImage
-        /// The part of the tile that stretches, in unit coordinates.
         let center: CGRect
     }
 
@@ -22,8 +19,6 @@ enum EdgeLightMask {
     static func tile(cornerRadius: CGFloat) -> Tile? {
         if let tile = tiles[cornerRadius] { return tile }
         let depth = FocusOutlineGeometry.edgeLightDepth
-        // A continuous corner runs about 1.53 radii along each edge, and the glow blurs
-        // `depth` beyond that before an edge looks the same all the way along.
         let corner = (cornerRadius * 1.6 + depth).rounded(.up)
         let side = 2 * corner + 1
         let pixels = Int(side * scale)
@@ -35,9 +30,6 @@ enum EdgeLightMask {
         let bounds = CGRect(x: 0, y: 0, width: side, height: side)
         context.addPath(continuousPath(bounds, cornerRadius: cornerRadius))
         context.clip()
-        // Core Graphics draws a shadow only together with the shape that casts it, so the
-        // shape is drawn off the tile and its shadow is offset back onto it. Shadow
-        // offsets and blurs are in pixels, whatever the context's scale.
         let away = side * 2
         func castInward(blur: CGFloat, inset: CGFloat, strength: CGFloat) {
             let surround = CGMutablePath()

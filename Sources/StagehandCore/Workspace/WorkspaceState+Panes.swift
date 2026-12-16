@@ -8,10 +8,6 @@ public enum TileArrangement: Equatable, Sendable {
 }
 
 extension WorkspaceState {
-    /// Adds a window as a pane spanning the `edge` of the tile at `tileIndex`,
-    /// taking it out of its own tile. Joining at a side adds the window's width
-    /// to the tile's, up to the whole display; joining at the top or bottom
-    /// keeps the tile's width. A focused window keeps focus.
     @discardableResult
     public mutating func join(windowID: String, intoTileAt tileIndex: Int, edge: TileEdge,
                               inSpace index: Int) -> Bool {
@@ -32,9 +28,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Takes a window out of its multi-pane tile as a tile of its own, directly
-    /// before it (`direction` < 0) or after it, with its pane's width. A focused
-    /// window keeps focus.
     @discardableResult
     public mutating func expel(windowID: String, toward direction: Int, inSpace index: Int) -> Bool {
         guard direction != 0, spaces.indices.contains(index),
@@ -42,9 +35,6 @@ extension WorkspaceState {
         return expel(windowID: windowID, toTileAt: direction < 0 ? source : source + 1, inSpace: index)
     }
 
-    /// Takes a window out of its multi-pane tile as a tile of its own at tile
-    /// index `position`, counted with its tile still in place, with its pane's
-    /// width. A focused window keeps focus.
     @discardableResult
     public mutating func expel(windowID: String, toTileAt position: Int, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index),
@@ -57,8 +47,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Exchanges a window's pane with the pane on `direction`'s side in its
-    /// tile. The weights stay with the positions; focus stays on the window.
     @discardableResult
     public mutating func swapPane(windowID: String, direction: PaneDirection, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), let tile = spaces[index].tileIndex(of: windowID),
@@ -67,7 +55,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Swaps a window's pane with the pane under `point`, in the tile's unit square.
     @discardableResult
     public mutating func movePane(windowID: String, to point: CGPoint, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), let tile = spaces[index].tileIndex(of: windowID),
@@ -76,9 +63,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Moves focus to the neighboring pane on that side. Left and right go on
-    /// into the adjacent tile, entering at its facing edge; up and down stay in
-    /// the tile. Nothing happens at an end.
     @discardableResult
     public mutating func focusPane(direction: PaneDirection) -> Bool {
         guard let windowID = focusedWindowID, let index = currentSpace.tileIndex(of: windowID) else { return false }
@@ -96,9 +80,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// The focused window swaps with the pane on that side; at its tile's edge
-    /// it leaves as its own tile on that side; alone in its tile, it joins the
-    /// neighboring tile at the facing edge. Focus stays on it.
     @discardableResult
     public mutating func moveFocusedWindowSideways(by direction: Int) -> Bool {
         guard direction != 0, let windowID = focusedWindowID,
@@ -115,16 +96,12 @@ extension WorkspaceState {
                     inSpace: activeSpaceIndex)
     }
 
-    /// The focused window swaps with the pane above (`direction` < 0) or below.
     @discardableResult
     public mutating func moveFocusedWindowVertically(by direction: Int) -> Bool {
         guard direction != 0, let windowID = focusedWindowID else { return false }
         return swapPane(windowID: windowID, direction: direction > 0 ? .down : .up, inSpace: activeSpaceIndex)
     }
 
-    /// Gives `windowID`'s side of the split that separates it from `neighborID`
-    /// `fraction` of the two sides' combined share, in the current space. The
-    /// rest of the tile keeps its sizes.
     @discardableResult
     public mutating func setSplitShares(windowID: String, neighborID: String, fraction: Double) -> Bool {
         guard fraction.isFinite, fraction > 0, fraction < 1, windowID != neighborID,
@@ -135,12 +112,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// Lays out the current space's tile holding `windowID` as `layout`. `single`
-    /// breaks it into one tile per window, in place. Other layouts take the
-    /// windows they lack from the following tiles, then the preceding ones,
-    /// nearest first, and expel windows beyond the layout's panes as tiles of
-    /// their own just after it. Every window keeps its reading-order rank in the
-    /// space, and the focused window keeps focus.
     @discardableResult
     public mutating func arrange(tileOf windowID: String, layout: PaneLayout) -> TileArrangement {
         guard let tileIndex = currentSpace.tileIndex(of: windowID) else { return .unchanged }
@@ -196,7 +167,6 @@ extension WorkspaceState {
         return .arranged
     }
 
-    /// Sets the width of the window's tile in the current space.
     @discardableResult
     public mutating func setWidthFraction(_ width: Double, for windowID: String) -> Bool {
         guard let tile = currentSpace.tileIndex(of: windowID) else { return false }

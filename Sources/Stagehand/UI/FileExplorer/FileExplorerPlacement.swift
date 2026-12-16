@@ -13,8 +13,6 @@ struct FileExplorerCorner {
     }
 }
 
-/// AppKit coordinates. On a display without a camera housing, use the same
-/// top-center location just below the menu bar.
 struct FileExplorerPlacement {
     static let initialSize = CGSize(width: 408, height: 271)
     static let shoulder: CGFloat = 10
@@ -39,7 +37,6 @@ struct FileExplorerPlacement {
     private var singleRowHeight: CGFloat { headerHeight + Self.listTop + Self.rowHeight + Self.listBottom }
 
     func restoredFrame() -> CGRect {
-        // The old floating explorer's height becomes the scrolling limit.
         let saved = defaults.string(forKey: key).map(NSRectFromString)
         return frame(for: saved.flatMap { $0.isEmpty ? nil : $0.size } ?? Self.initialSize)
     }
@@ -55,7 +52,6 @@ struct FileExplorerPlacement {
     }
 
     func fittedFrame(limit: CGRect, itemCount: Int) -> CGRect {
-        // Keep one row for the empty state or a folder access message.
         let extraRows = CGFloat(max(0, itemCount - 1))
         let height = min(limit.height, singleRowHeight + extraRows * (Self.rowHeight + Self.rowSpacing))
         return CGRect(x: limit.minX, y: limit.maxY - height, width: limit.width, height: height)

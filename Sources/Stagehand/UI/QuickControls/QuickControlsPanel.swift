@@ -24,7 +24,6 @@ final class QuickControlsPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        // Same dark design as Settings: white dividers and strokes need a dark material.
         appearance = NSAppearance(named: .darkAqua)
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
@@ -69,8 +68,6 @@ final class QuickControlsPanel: NSPanel {
     func dismiss() {
         guard isVisible else { return }
         orderOut(nil)
-        // An ordered-out panel still re-renders its hosting view on every model
-        // change. Detach the view while hidden; its SwiftUI state is kept.
         dormantContent.detach(from: self)
         onDismiss?()
     }

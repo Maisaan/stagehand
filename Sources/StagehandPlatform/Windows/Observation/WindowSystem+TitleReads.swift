@@ -2,9 +2,6 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 extension WindowSystem {
-    /// A terminal retitles several times a second while a command runs; read on the main
-    /// thread, each title waited on the app (up to 175 ms under load, 2026-11-21). One read
-    /// per window is in flight at a time, and changes during it are read once after it.
     func readTitleOffMain(windowID id: String, element: AXUIElement) {
         guard titleReadsInFlight.insert(id).inserted else {
             titleRereadsPending.insert(id)

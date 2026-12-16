@@ -25,7 +25,6 @@ extension StagehandModel {
         guard isManaging else { return }
         guard confirmHomeDesktop() else { return }
         if change == .preferences, changes.contains(where: { $0.change == .preferences }) { return }
-        // Capture typing before the asynchronous AX activation starts.
         let token = change.policy.beginInputTransfer {
             focusGate.isAvailable ? focusGate.beginTransfer() : nil
         }
@@ -54,7 +53,6 @@ extension StagehandModel {
         changes.startIfIdle { [weak self] generation in await self?.processChanges(generation: generation) }
     }
 
-    /// Consecutive navigation steps without typing share one motion from the first start.
     struct NavigationBatch {
         var motionStart: [String: CGRect]?
     }
@@ -69,23 +67,11 @@ extension StagehandModel {
         scheduleRefresh()
     }
 
-    /// Applies one change. Returns false when processing must end (pause or stale).
     private func process(_ pendingChange: PendingChange, batch: inout NavigationBatch,
                          generation: Int) async -> Bool {
         let change = pendingChange.change
         let token = pendingChange.token
-        activeChange = ActiveChange(id: pendingChange.id, operation: change.diagnosticName,
-                                    trace: pendingChange.trace)
-        stampTrace(pendingChange.id) { $0.started = ChangeTrace.now }
-        // change_completed reports only this change's calls and parking requests.
-        _ = MainThreadActivity.takeAppCallCount()
-        _ = windowSystem.takeParkingStatistics()
-        diagnostics.record("change_started", details: [
-            "changeID": String(pendingChange.id),
-            "operation": change.diagnosticName,
-            "pendingChanges": String(changes.count),
-            "transferToken": token.map(String.init) ?? "none"
-        ])
+        beginChange(pendingChange)
         if change == .contestedWindowsFollowPointer {
             guard moveContestedWindowsToPointer() else {
                 endActiveChange(.noEffect, reason: "no_holder_change")
@@ -108,36 +94,71 @@ extension StagehandModel {
         resetGestureTracking()
         let stateBeforeChange = state
         let application = applyToState(change, crossingDisplays: pendingChange.crossesDisplays)
-        // Steps merged into this one are already in state and wait for its layout.
         let completesMergedSteps = batch.motionStart != nil
         guard application == .applied || completesMergedSteps else {
-            if let token { focusGate.cancelTransfer(token: token) }
-            workspaceRestoration.endTransition()
-            if application == .refused {
-                endActiveChange(.refused, reason: "tile_refused_before_change")
-            } else {
-                endActiveChange(.noEffect, reason: "state_unchanged")
-            }
+            endUnappliedChange(application, token: token)
             return true
         }
         if change.isWindowNavigation, let next = changes.first, next.change.isWindowNavigation,
            let token, focusGate.cancelTransferIfEmpty(token: token) {
-            // Keep every navigation step in state, but avoid flashing intermediate
-            // windows when no typing belongs to them. Never merge input tokens.
             batch = NavigationBatch(motionStart: motionStart)
             endActiveChange(.merged, reason: "navigation_batched", successorID: next.id)
             return true
         }
         batch = NavigationBatch()
         guard prepareLayoutState(for: change) else {
-            workspaceRestoration.endTransition()
-            if case .observedFocus = change {
-                endActiveChange(.skipped, reason: "focus_changed_before_layout")
-            } else {
-                endActiveChange(.skipped, reason: "no_managed_window_focused")
-            }
+            endSkippedChange(change)
             return true
         }
+        let outcome = await layOutChange(pendingChange, previousState: previousState, hadPreview: hadPreview,
+                                         motionStart: motionStart)
+        guard changes.isCurrent(generation) else { return false }
+        if outcome == .completed, case .tiles(let tileChange) = change,
+           undoTileChangeThatDidNotFit(tileChange, stateBefore: stateBeforeChange) {
+            workspaceRestoration.endTransition()
+            endActiveChange(.refused, reason: "tile_did_not_fit")
+            return true
+        }
+        return finish(pendingChange, outcome: outcome)
+    }
+
+    private func beginChange(_ pendingChange: PendingChange) {
+        let change = pendingChange.change
+        activeChange = ActiveChange(id: pendingChange.id, operation: change.diagnosticName,
+                                    trace: pendingChange.trace)
+        stampTrace(pendingChange.id) { $0.started = ChangeTrace.now }
+        _ = MainThreadActivity.takeAppCallCount()
+        _ = windowSystem.takeParkingStatistics()
+        diagnostics.record("change_started", details: [
+            "changeID": String(pendingChange.id),
+            "operation": change.diagnosticName,
+            "pendingChanges": String(changes.count),
+            "transferToken": pendingChange.token.map(String.init) ?? "none"
+        ])
+    }
+
+    private func endUnappliedChange(_ application: StateApplication, token: UInt64?) {
+        if let token { focusGate.cancelTransfer(token: token) }
+        workspaceRestoration.endTransition()
+        if application == .refused {
+            endActiveChange(.refused, reason: "tile_refused_before_change")
+        } else {
+            endActiveChange(.noEffect, reason: "state_unchanged")
+        }
+    }
+
+    private func endSkippedChange(_ change: Change) {
+        workspaceRestoration.endTransition()
+        if case .observedFocus = change {
+            endActiveChange(.skipped, reason: "focus_changed_before_layout")
+        } else {
+            endActiveChange(.skipped, reason: "no_managed_window_focused")
+        }
+    }
+
+    private func layOutChange(_ pendingChange: PendingChange, previousState: WorkspaceState, hadPreview: Bool,
+                              motionStart: [String: CGRect]) async -> LayoutOutcome {
+        let change = pendingChange.change
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let canSlide = shouldSlideRibbon(
             from: previousState,
@@ -150,26 +171,16 @@ extension StagehandModel {
                          hadPreview: hadPreview, motionStartCount: motionStart.count,
                          reduceMotion: reduceMotion, canSlide: canSlide)
         windowSystem.beginLayout()
-        let outcome = await applyLayout(token: token, request: change.policy,
+        let outcome = await applyLayout(token: pendingChange.token, request: change.policy,
                                         operation: change.diagnosticName,
                                         slideFrom: canSlide ? motionStart : nil,
                                         focusAlongsideSlide: change.focusesAlongsideRibbon)
         windowSystem.endLayout()
-        // A stale worker's change was already ended by cancelChanges.
-        guard changes.isCurrent(generation) else { return false }
-        if outcome == .completed, case .tiles(let tileChange) = change,
-           undoTileChangeThatDidNotFit(tileChange, stateBefore: stateBeforeChange) {
-            // Refused without pausing; the restored tiles are laid out next.
-            workspaceRestoration.endTransition()
-            endActiveChange(.refused, reason: "tile_did_not_fit")
-            return true
-        }
-        return finish(pendingChange, outcome: outcome)
+        return outcome
     }
 
     private enum StateApplication { case applied, unchanged, refused }
 
-    /// Updates the logical workspace for a change.
     private func applyToState(_ change: Change, crossingDisplays: Bool) -> StateApplication {
         switch change {
         case .action(let action) where action == .shrinkHeight || action == .growHeight:
@@ -217,8 +228,6 @@ extension StagehandModel {
         return .applied
     }
 
-    /// Preference changes lay out around the window macOS reports focused. Returns
-    /// false when that focus moved before the layout could start.
     private func prepareLayoutState(for change: Change) -> Bool {
         guard change.policy == .preferences else { return true }
         let focusedWindowID = windowSystem.focusedWindowID()
@@ -275,16 +284,12 @@ extension StagehandModel {
         ].merging(pointerDetails()) { current, _ in current })
     }
 
-    /// Records a finished change, or pauses and restores after a failure.
-    /// Returns false when processing must end.
     private func finish(_ pendingChange: PendingChange, outcome: LayoutOutcome) -> Bool {
         let change = pendingChange.change
         let failureReason: String
         switch outcome {
         case .completed:
             if let focusedWindowID = state.focusedWindowID { focusHistory.record(windowID: focusedWindowID) }
-            // What the change cost the main thread in calls to other apps, and how many
-            // parking requests could trust a window already at the side.
             let cost = [
                 "appCallsOnMain": String(MainThreadActivity.takeAppCallCount())
             ].merging(windowSystem.takeParkingStatistics()) { current, _ in current }
@@ -308,11 +313,7 @@ extension StagehandModel {
             setAsideApplicationsLeftBehind()
             return true
         case .targetUnavailable(let windowID, let reason):
-            // The destination disappeared without a notification. Drop it like any
-            // other unavailable window; its removal layout is now pending and keeps
-            // this transition's rollback.
             endActiveChange(.failed, reason: "focus_target_unavailable")
-            // Parking in this pass may already have set the target's app aside.
             if dropUnavailableWindow(windowID, reason: reason, detectedBy: "focus")
                 || !windows.contains(where: { $0.id == windowID }) { return true }
             failureReason = "focus_target_unavailable"
@@ -320,7 +321,6 @@ extension StagehandModel {
             endActiveChange(.failed, reason: reason)
             failureReason = reason
         case .interrupted:
-            // Interruptions normally end this worker's generation first.
             failureReason = "layout_stopped_unexpectedly"
             endActiveChange(.interrupted, reason: failureReason)
         }
@@ -330,8 +330,6 @@ extension StagehandModel {
         return false
     }
 
-    /// Logs the active change's terminal event. Every queued change gets exactly
-    /// one: change_completed, or change_ended from here or from cancelChanges.
     func endActiveChange(_ outcome: ChangeEnd, reason: String, successorID: Int? = nil,
                          details: [String: String] = [:]) {
         guard let ended = activeChange else { return }
@@ -340,7 +338,6 @@ extension StagehandModel {
                           trace: ended.trace, successorID: successorID, details: details)
     }
 
-    /// Drops pending changes and invalidates the worker, ending each change's trace.
     func cancelChanges(reason: String) {
         let dropped = changes.cancel()
         endActiveChange(.interrupted, reason: reason)
@@ -364,14 +361,12 @@ extension StagehandModel {
         diagnostics.record("change_ended", details: context)
     }
 
-    /// Stamps the change still being processed; a worker that outlived its change stamps nothing.
     func stampTrace(_ changeID: Int?, _ stamp: (inout ChangeTrace) -> Void) {
         guard let changeID, var active = activeChange, active.id == changeID else { return }
         stamp(&active.trace)
         activeChange = active
     }
 
-    /// Hands the ended trace to the sink and returns its fields for the terminal event.
     private func closeTrace(_ trace: ChangeTrace, changeID: Int, operation: String,
                             outcome: String) -> [String: String] {
         var trace = trace

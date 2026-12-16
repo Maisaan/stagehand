@@ -3,7 +3,6 @@ import StagehandPlatform
 
 @MainActor
 enum FocusDiagnostics {
-    /// Explicit diagnostic commands only; never types into a window.
     static func run(bundleIdentifier: String, parkBeforeFocus: Bool = false) async {
         let system = WindowSystem()
         system.focusDiagnosticsEnabled = true

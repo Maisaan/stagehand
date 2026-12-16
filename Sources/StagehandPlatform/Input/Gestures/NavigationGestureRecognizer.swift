@@ -1,35 +1,21 @@
 import Foundation
 import StagehandCore
 
-/// One drag per contact sequence. Wait for all fingers to lift before accepting another.
 struct NavigationGestureRecognizer: Sendable {
-    /// Contacts must land inside this normalized band; edge touches are usually a palm.
     static let landingCoordinateBounds = 0.015...0.985
-    /// Normalized range accepted once a sequence has an origin.
     static let trackedCoordinateBounds = 0.0...1.0
-    /// Maximum per-finger deviation from the mean movement before fingers are treated as incoherent.
     static let coherenceTolerance = 0.035
-    /// Mean movement needed before an axis is chosen.
     static let axisLockDistance = 0.012
-    /// One axis must dominate the other by this ratio to lock.
     static let axisLockRatio = 1.35
-    /// A diagonal beyond this distance without a dominant axis is cancelled.
     static let ambiguousDiagonalDistance = 0.12
-    /// Release velocity uses samples newer than this window, keeping one older sample.
     static let velocitySampleWindow: TimeInterval = 0.08
     static let maximumVelocitySamples = 12
-    /// Velocity is zero when the last sample is older than this at release.
     static let velocityStaleInterval: TimeInterval = 0.1
-    /// A flick commits with this displacement and velocity in the same direction.
     static let flickDisplacement = 0.02
     static let flickVelocity = 0.45
-    /// A slow drag commits at this displacement.
     static let commitDisplacement = 0.075
 
-    /// Fingers a swipe takes when no held click is carrying a drag-and-drop.
     let configuredFingerCount: Int
-    /// Fingers this contact sequence takes: the configured count, or
-    /// `heldDropFingerCount` beside a held click carrying a drag-and-drop.
     private(set) var fingerCount: Int
     private var origin: [GestureContact] = []
     private var lastContacts: [GestureContact] = []
@@ -46,15 +32,8 @@ struct NavigationGestureRecognizer: Sendable {
         self.fingerCount = configuredFingerCount
     }
 
-    /// Fingers swiping beside a held click that carries a drag-and-drop. With the held
-    /// finger, a three-finger swipe made four contacts, which macOS took for its own
-    /// four-finger gesture and stopped moving the pointer until the drop (2026-10-26).
-    /// Two beside the held finger make three, and all of the three-finger gestures in
-    /// macOS must already be off for Stagehand's own swipe.
     static let heldDropFingerCount = 2
 
-    /// Use `count` fingers for this sequence. Takes effect only before a swipe has an
-    /// origin and while it is not cancelled; a swipe under way keeps its count until lift.
     mutating func useFingerCount(_ count: Int) {
         guard count != fingerCount, !hasContactSequence, !finished else { return }
         self = Self(fingerCount: configuredFingerCount)
@@ -76,9 +55,6 @@ struct NavigationGestureRecognizer: Sendable {
         lastTime = timestamp
         guard !finished else { return nil }
         if contacts.count > fingerCount {
-            // Landing fingers are noisy and may briefly include a thumb or palm edge.
-            // Do not disable the intended gesture before its selected contacts establish
-            // an origin. An added contact after recognition starts still cancels it.
             return origin.isEmpty ? nil : cancel(reason: "extra-contact")
         }
         let coordinateBounds = origin.isEmpty ? Self.landingCoordinateBounds : Self.trackedCoordinateBounds
@@ -97,8 +73,6 @@ struct NavigationGestureRecognizer: Sendable {
             hasContactSequence = true
             return nil
         }
-        // Intent comes from coherent movement, not a deadline after fingers land.
-        // Slow starts and resting before moving must remain eligible until lift.
         guard zip(ordered, origin).allSatisfy({ $0.0.id == $0.1.id }) else {
             return cancel(reason: "replacement-contact")
         }
@@ -108,9 +82,6 @@ struct NavigationGestureRecognizer: Sendable {
         }
         let dx = xTotal / Double(fingerCount)
         let dy = yTotal / Double(fingerCount)
-        // Require coherent intent before choosing an axis. After the pan is established,
-        // follow its centroid like a native pan recognizer. Finger spacing naturally changes
-        // during a long swipe and must not cancel an already-visible interaction.
         if axis == nil,
            !zip(ordered, origin).allSatisfy({
                abs(($0.0.x - $0.1.x) - dx) < Self.coherenceTolerance
@@ -131,12 +102,8 @@ struct NavigationGestureRecognizer: Sendable {
 
     private mutating func lift(to contacts: [GestureContact], timestamp: TimeInterval) -> GestureNavigationEvent? {
         guard !origin.isEmpty else { return nil }
-        // A normal staggered lift ends immediately. A replacement finger cancels.
         guard contacts.allSatisfy({ contact in origin.contains(where: { $0.id == contact.id }) }) else { return cancel(reason: "replacement-on-lift") }
         if let axis, let previousDisplacement = samples.last?.displacement {
-            // The lift callback still contains movement from fingers touching the pad.
-            // Measure it against those same fingers in the preceding frame, not a new
-            // subset centroid, which would jump when fingers have travelled differently.
             let deltas = contacts.compactMap { contact -> (x: Double, y: Double)? in
                 guard let previous = lastContacts.first(where: { $0.id == contact.id }) else { return nil }
                 return (contact.x - previous.x, contact.y - previous.y)
@@ -158,7 +125,6 @@ struct NavigationGestureRecognizer: Sendable {
         if x >= y * Self.axisLockRatio { lockedAxis = .horizontal }
         else if y >= x * Self.axisLockRatio { lockedAxis = .vertical }
         else {
-            // A long diagonal is ambiguous. Do not unexpectedly choose an axis.
             return max(x, y) >= Self.ambiguousDiagonalDistance ? cancel(reason: "ambiguous-diagonal") : nil
         }
         axis = lockedAxis
@@ -166,14 +132,12 @@ struct NavigationGestureRecognizer: Sendable {
         let previousDisplacement = zip(lastContacts, origin).reduce(0.0) { sum, pair in
             sum + (lockedAxis == .horizontal ? pair.0.x - pair.1.x : pair.0.y - pair.1.y)
         } / Double(fingerCount)
-        // Resting before the swipe must not dilute its release velocity.
         samples = [(previousTimestamp, previousDisplacement)]
         record(displacement: displacement, timestamp: timestamp)
         return .began(axis: lockedAxis, displacement: displacement, mode: .plain)
     }
 
     private mutating func record(displacement: Double, timestamp: TimeInterval) {
-        // Keep the recent sample window and one preceding sample for a stable release velocity.
         samples.append((timestamp, displacement))
         while samples.count > 2
             && (samples[1].time < timestamp - Self.velocitySampleWindow || samples.count > Self.maximumVelocitySamples) {

@@ -1,6 +1,5 @@
 import Foundation
 
-/// Queued keyboard events per input transfer, kept apart from the event tap's state.
 struct InputTransferBuffer<Event> {
     private var nextToken: UInt64 = 0
     private var transfers: [(token: UInt64, began: TimeInterval, events: [Event])] = []
@@ -36,8 +35,6 @@ struct InputTransferBuffer<Event> {
         return count
     }
 
-    /// Drops the oldest transfers that hold no events until at most `limit` remain.
-    /// Transfers with events are never dropped here; they own typing.
     mutating func removeOldestEmptyTransfers(keepingAtMost limit: Int) -> [UInt64] {
         var dropped: [UInt64] = []
         while transfers.count > limit,

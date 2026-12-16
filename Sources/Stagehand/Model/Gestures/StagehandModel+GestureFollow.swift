@@ -1,25 +1,21 @@
 import Foundation
 import StagehandPlatform
 
-/// A gesture's live follow, measured apart from the settle that ends it.
 extension StagehandModel {
     struct GestureFollowStart {
         let gestureID: Int
         let input: InputArrival?
     }
 
-    /// The settle about to start, so a follow it replaces can name it.
     struct SettleStart {
         let operation: String
         let changeID: Int?
-        /// Writes counted before the settle reset them: the follow's, if it is replacing one.
         let writesBefore: MotionWriteSummary
     }
 
     func measureGestureFollows() {
         ribbonMotion.onFollowStarted = { [weak self] in
             guard let self else { return }
-            // Follow writes are counted on their own; settle resets again as it starts.
             _ = self.windowSystem.motionWriteSummary(reset: true)
             self.gestureFollow = GestureFollowStart(gestureID: self.lastGestureID, input: InputArrival.beingDelivered)
         }
@@ -47,12 +43,9 @@ extension StagehandModel {
     }
 }
 
-/// One live follow as it ended: logged as `gesture_follow_ended` and given to the benchmark, logged or not.
 struct GestureFollowEnded {
     enum Handoff: Equatable {
-        /// A change started and cut the follow: the swipe's own when it navigated.
         case change(id: Int)
-        /// An animation replaced it: `gesture.preview.restore` for a swipe that went back.
         case settle(operation: String, changeID: Int?)
         case cancelled
     }
@@ -60,7 +53,6 @@ struct GestureFollowEnded {
     let gestureID: Int?
     let summary: RibbonFollowSummary
     let touchesLanded: TimeInterval?
-    /// The follow's own writes: statistics restart when it starts.
     let writes: MotionWriteSummary
     let handoff: Handoff
 

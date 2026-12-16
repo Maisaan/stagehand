@@ -2,17 +2,7 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// Saves the ribbon layout so a relaunched Stagehand can return windows to their
-/// spaces, order, widths, and heights. Window IDs combine a process ID and a WindowServer
-/// window number, so a saved window is restored only while the same process,
-/// identified by its launch date, is still running.
 struct WorkspaceLayoutStore {
-    /// Bump when the file's meaning changes. A file from another version is set
-    /// aside rather than guessed at.
-    /// 2: spaces hold tiles (stacks of windows sharing a width) instead of a
-    /// flat window list with per-window widths.
-    /// 3: a tile's windows are a split tree of panes; spaces carry a display
-    /// anchor and the workspace the space shown on each other display.
     static let currentVersion = 3
 
     private struct SavedLayout: Codable {
@@ -29,13 +19,11 @@ struct WorkspaceLayoutStore {
             self.preferredHeights = preferredHeights
         }
 
-        /// Files written before the version field existed are version 1.
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
             state = try container.decode(WorkspaceState.self, forKey: .state)
             processLaunchDates = try container.decode([String: Date].self, forKey: .processLaunchDates)
-            // Files written before heights were saved restore widths only.
             preferredHeights = try container.decodeIfPresent([String: Double].self, forKey: .preferredHeights) ?? [:]
         }
     }
@@ -55,8 +43,6 @@ struct WorkspaceLayoutStore {
         self.launchDate = launchDate
     }
 
-    /// Saves memberships of windows whose process can be identified later.
-    /// Throws on an encoding or file error; the caller records it.
     func save(_ state: WorkspaceState, windows: [WindowRecord],
               preferredHeights: [String: CGFloat] = [:]) throws {
         var launchDates: [String: Date] = [:]
@@ -82,10 +68,6 @@ struct WorkspaceLayoutStore {
         case unavailable(reason: String)
     }
 
-    /// The saved layout, limited to windows whose process is still running.
-    /// A file that cannot be decoded, or was written by another version, is moved
-    /// to workspace-layout.unreadable-<timestamp>.json so the next save does not
-    /// destroy the only copy.
     func load(windows: [WindowRecord]) -> LoadResult {
         guard let data = try? Data(contentsOf: url) else { return .unavailable(reason: "no_saved_layout") }
         guard let saved = try? JSONDecoder().decode(SavedLayout.self, from: data) else {
@@ -112,7 +94,6 @@ struct WorkspaceLayoutStore {
             .mapValues { CGFloat($0) })
     }
 
-    /// Where an unreadable file written at `date` is moved.
     func unreadableURL(at date: Date = Date()) -> URL {
         let name = url.deletingPathExtension().lastPathComponent
         return url.deletingLastPathComponent()

@@ -2,11 +2,8 @@ import Carbon
 
 extension ShortcutBinding {
     static let supportedModifiers = UInt32(controlKey | optionKey | shiftKey | cmdKey | alphaLock)
-    /// A chord needs one of these. Shift and Caps Lock alone would capture ordinary typing.
     static let requiredModifiers = UInt32(controlKey | optionKey | cmdKey)
-    /// Virtual key codes above this are not keyboard keys.
     static let maximumVirtualKeyCode: UInt32 = 0x7F
-    /// Chords macOS owns. Consuming them would hide quitting, closing, switching, and Spotlight.
     static let systemChords: [(key: UInt32, modifiers: UInt32, label: String)] = [
         (UInt32(kVK_ANSI_Q), UInt32(cmdKey), "⌘ Q"),
         (UInt32(kVK_ANSI_W), UInt32(cmdKey), "⌘ W"),
@@ -18,7 +15,6 @@ extension ShortcutBinding {
         (UInt32(kVK_Escape), UInt32(optionKey | cmdKey), "⌥ ⌘ Esc"),
     ]
 
-    /// The user-facing reason a chord cannot be a Stagehand shortcut, or nil when it can.
     public static func validationIssue(key: UInt32, modifiers: UInt32, keyLabel: String) -> String? {
         guard key <= maximumVirtualKeyCode else { return "That key isn't supported." }
         guard modifiers & ~supportedModifiers == 0 else { return "That modifier isn't supported." }
@@ -33,8 +29,6 @@ extension ShortcutBinding {
         return nil
     }
 
-    /// Caps Lock is optional when matching, so two chords that differ only by Caps Lock
-    /// would both fire for the same press.
     public static func conflict(in bindings: [Self], key: UInt32, modifiers: UInt32, excluding id: String) -> Self? {
         let chord = Self.chord(key: key, modifiers: modifiers)
         return bindings.first { $0.id != id && $0.isEnabled && $0.chordIgnoringCapsLock == chord }

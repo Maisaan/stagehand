@@ -2,14 +2,9 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// A change to the active space's tiles, made by the tile shortcuts.
 enum TileChange: Equatable {
-    /// The focused window swaps with the pane on that side (negative: left); at
-    /// its tile's edge it leaves as its own tile; alone, it joins the neighbor.
     case moveWindowSideways(direction: Int)
-    /// The focused window swaps with the pane above (negative) or below.
     case moveWindowVertically(direction: Int)
-    /// Focus moves to the pane on that side within the tile.
     case focusPane(PaneDirection)
     case arrange(PaneLayout)
 
@@ -22,7 +17,6 @@ enum TileChange: Equatable {
         }
     }
 
-    /// Where an up or down step goes when the tile has no pane on that side.
     var actionPastTileEdge: NavigationAction? {
         switch self {
         case .focusPane(.up): .previousSpace
@@ -32,7 +26,6 @@ enum TileChange: Equatable {
         }
     }
 
-    /// The tile change a tile shortcut or arrow shortcut swipe asks for.
     init?(_ action: NavigationAction) {
         switch action {
         case .moveWindowLeftInTile: self = .moveWindowSideways(direction: -1)
@@ -47,13 +40,8 @@ enum TileChange: Equatable {
     }
 }
 
-/// Why a tile change was not made. A refusal leaves the layout as it was and
-/// Stagehand running; it is never a pause.
 enum TileRefusal: Equatable {
-    /// The tile's panes cannot all fit in the available frame at the least
-    /// sizes their apps accept, on either axis.
     case tileDoesNotFit(windowIDs: [String], required: CGSize, available: CGSize)
-    /// The space has fewer windows than the layout has panes.
     case notEnoughWindows(needed: Int, available: Int)
 }
 
@@ -74,8 +62,6 @@ extension StagehandModel {
         return destination.apply(pastEdge)
     }
 
-    /// Queues a tile change behind earlier changes. Whether it fits is decided
-    /// when it starts; a refusal goes to `onTileChangeRefused`.
     func changeTiles(_ change: TileChange, gestureID: Int? = nil) {
         guard isManaging else { return }
         if gestureAxis != nil {
@@ -85,9 +71,6 @@ extension StagehandModel {
         enqueue(.tiles(change), gestureID: gestureID)
     }
 
-    /// Makes a tile change if every tile it changes fits at its panes' known
-    /// minimum sizes, and otherwise returns the refusal with the workspace
-    /// unchanged. The change queue calls this as the change starts.
     func applyTileChange(_ change: TileChange) -> TileChangeOutcome {
         var candidate = state
         switch change {
@@ -116,17 +99,6 @@ extension StagehandModel {
         return .applied
     }
 
-    // MARK: - Refusal without pausing
-    //
-    // Every other failed layout rolls back and pauses (finish(_:outcome:)). A tile
-    // that does not fit is the user's request meeting app limits, not a failure of
-    // Stagehand, so it is refused and Stagehand keeps running. It is decided before
-    // the change wherever the minimum sizes are already known; a minimum first
-    // learned by the change's own layout undoes the change after it.
-
-    /// The first multi-pane tile in the active space whose layout changed between
-    /// the two states and that cannot fit the available frame, in width or
-    /// height, at its panes' known minimum sizes.
     func tileRefusal(from previous: WorkspaceState, to next: WorkspaceState) -> TileRefusal? {
         guard let availableFrame, previous.spaces.indices.contains(next.activeSpaceIndex) else { return nil }
         let before = previous.spaces[next.activeSpaceIndex]
@@ -141,18 +113,12 @@ extension StagehandModel {
         return nil
     }
 
-    /// A tile that only lost panes cannot need more room than it had, so leaving
-    /// a tile that no longer fits is never refused.
     private func layoutChanged(_ tile: Tile, since before: SpaceState) -> Bool {
         guard let previous = before.tiles.first(where: { $0.id == tile.id }) else { return true }
         let members = Set(tile.windowIDs)
         return previous.panes.restricted(to: { members.contains($0) }) != tile.panes
     }
 
-    /// After a tile change's layout completed: if that layout learned minimum
-    /// sizes that leave a changed tile too big, return to the tiles from before
-    /// the change and lay them out again. Windows that left meanwhile stay gone.
-    /// Returns whether the change was undone.
     func undoTileChangeThatDidNotFit(_ change: TileChange, stateBefore: WorkspaceState) -> Bool {
         guard let refusal = tileRefusal(from: stateBefore, to: state) else { return false }
         var restored = stateBefore
@@ -184,8 +150,6 @@ extension StagehandModel {
         onTileChangeRefused?(refusal)
     }
 
-    /// The short message for a refusal. It names no app or window: it shows on
-    /// screen while the user is looking at those windows.
     static func message(for refusal: TileRefusal) -> String {
         switch refusal {
         case .tileDoesNotFit:
@@ -195,8 +159,6 @@ extension StagehandModel {
         }
     }
 
-    /// The default `onTileChangeRefused`: a brief note in the app bar, which never
-    /// takes focus. Stagehand keeps running and the layout stays as it was.
     func showTileRefusal(_ refusal: TileRefusal) {
         overlays.showNotice(Self.message(for: refusal))
     }

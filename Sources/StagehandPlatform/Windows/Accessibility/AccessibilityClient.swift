@@ -5,7 +5,6 @@ struct AccessibilityClient: Sendable {
     let responsiveness: ApplicationResponsiveness
     let enhancedUserInterface: EnhancedUserInterfaceSuspension
 
-    /// For main-thread activity labels.
     static func pid(of element: AXUIElement) -> pid_t {
         var pid: pid_t = 0
         _ = AXUIElementGetPid(element, &pid)
@@ -29,9 +28,6 @@ struct AccessibilityClient: Sendable {
         AccessibilityValues.element(attribute(element, name))
     }
 
-    /// Reads several attributes in one Accessibility round trip. Returns nil only when
-    /// the app rejects batched requests; a busy app's timeout is returned per attribute
-    /// so callers never multiply the wait with individual reads.
     func copyAttributes(_ element: AXUIElement, _ names: [String]) -> [(value: CFTypeRef?, error: AXError)]? {
         var raw: CFArray?
         var status = AXError.cannotComplete
@@ -55,7 +51,6 @@ struct AccessibilityClient: Sendable {
     }
 
     func readFrame(_ element: AXUIElement) -> CGRect? {
-        // One request returns a position and size from the same app run-loop turn.
         if let values = copyAttributes(element, [kAXPositionAttribute, kAXSizeAttribute]) {
             guard let position = AccessibilityValues.point(values[0].value),
                   let size = AccessibilityValues.size(values[1].value) else { return nil }
@@ -67,9 +62,6 @@ struct AccessibilityClient: Sendable {
         if FrameTolerance.withinOnePoint(firstPosition, secondPosition) {
             return CGRect(origin: secondPosition, size: size)
         }
-        // Position and size are separate AX attributes. If motion crossed the
-        // first read, pair the newer position with a newer size instead of
-        // publishing a frame that never existed.
         guard let secondSize = readSize(element) else { return nil }
         return CGRect(origin: secondPosition, size: secondSize)
     }
@@ -124,8 +116,6 @@ struct AccessibilityClient: Sendable {
         )
     }
 
-    /// `candidates` are the element's AXWindow and AXParent values. A standard window
-    /// reports itself and its application there, which need no further AX reads.
     func explicitOwner(of element: AXUIElement, candidates: [AXUIElement?],
                        application: AXUIElement?) -> AXUIElement? {
         for candidate in candidates {

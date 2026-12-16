@@ -6,7 +6,6 @@ import SwiftUI
 enum OnboardingWindow {
     static let contentSize = NSSize(width: 520, height: 600)
 
-    /// With `onClose`, the window is meant to be shown as a sheet and offers its own Close.
     static func make(model: StagehandModel, onComplete: @escaping () -> Void,
                      onClose: (() -> Void)? = nil) -> NSWindow {
         let window = OnboardingPanelWindow(
@@ -30,8 +29,6 @@ enum OnboardingWindow {
     }
 }
 
-/// A sheet has no close button, and closing it directly would leave its parent
-/// waiting on a sheet that is gone. Esc and ⌘W end the sheet instead.
 private final class OnboardingPanelWindow: NSWindow {
     override func cancelOperation(_ sender: Any?) {
         guard let sheetParent else { return super.cancelOperation(sender) }

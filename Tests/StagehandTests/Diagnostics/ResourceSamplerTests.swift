@@ -21,10 +21,10 @@ import Testing
     #expect((usage?.footprintBytes ?? 0) > 0)
     #expect((usage?.threads ?? 0) > 0)
     let thread = mach_thread_self()
-    let before = MainThreadWatchdog.cpuMicroseconds(thread)
+    let before = MainThreadSampling.cpuMicroseconds(thread)
     var x = 0.0
     for i in 0..<2_000_000 { x += sqrt(Double(i)) }
     #expect(x > 0)
-    let after = MainThreadWatchdog.cpuMicroseconds(thread)
+    let after = MainThreadSampling.cpuMicroseconds(thread)
     #expect(before != nil && after != nil && after! > before!)
 }

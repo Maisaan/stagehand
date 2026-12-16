@@ -1,7 +1,6 @@
 import AppKit
 import CoreGraphics
 
-/// A display mode's sizes, apart from its CoreGraphics object, so the choice can be tested.
 public struct DisplayModeOption: Equatable, Sendable {
     public var width: Int
     public var height: Int
@@ -30,8 +29,6 @@ public struct DisplayModeOption: Equatable, Sendable {
     private var isHiDPI: Bool { pixelWidth > width }
     private var aspectRatio: Double { Double(width) / Double(height) }
 
-    /// The scaled mode nearest in size to `current` with a different point size, the same
-    /// pixel density and shape, preferring the current refresh rate, then the larger size.
     public static func alternative(to current: DisplayModeOption, among modes: [DisplayModeOption]) -> DisplayModeOption? {
         modes.filter {
             $0.usableForDesktop && $0.isHiDPI == current.isHiDPI
@@ -44,8 +41,6 @@ public struct DisplayModeOption: Equatable, Sendable {
     }
 }
 
-/// Changes one display's mode for this process only: macOS puts the user's mode back
-/// by itself when Stagehand exits or crashes.
 @MainActor
 public final class DisplayModeSwitch {
     public let display: CGDirectDisplayID
@@ -60,7 +55,6 @@ public final class DisplayModeSwitch {
         original = DisplayModeOption(mode: mode)
     }
 
-    /// The built-in display while it is drawable; nil with the lid closed.
     public static func activeBuiltInDisplay() -> CGDirectDisplayID? {
         DisplayList.active().first { CGDisplayIsBuiltin($0) != 0 }
     }
@@ -79,7 +73,6 @@ public final class DisplayModeSwitch {
         return configure(mode)
     }
 
-    /// Puts the original mode back after any `apply`, even a failed one.
     @discardableResult
     public func restore() -> CGError {
         guard mayBeChanged else { return .success }

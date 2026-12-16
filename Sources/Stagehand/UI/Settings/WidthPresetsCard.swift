@@ -1,9 +1,6 @@
 import SwiftUI
 import StagehandCore
 
-/// Edits the width presets as whole percentages, for example "50, 75, 100".
-/// The value commits on Return or when the field loses focus. Text that holds
-/// no usable percentage is discarded and the saved presets are shown again.
 struct WidthPresetsCard: View {
     @ObservedObject var model: StagehandModel
     @State private var text: String
@@ -73,8 +70,6 @@ struct WidthPresetsCard: View {
         text = Self.format(presets)
     }
 
-    /// Percentages separated by commas, spaces, or semicolons. Values outside the
-    /// supported range are clamped by `normalizedWidthPresets`; other text is ignored.
     nonisolated static func parse(_ text: String) -> [Double] {
         text.split { $0 == "," || $0 == ";" || $0.isWhitespace }
             .compactMap { Double($0.trimmingCharacters(in: CharacterSet(charactersIn: "%"))) }

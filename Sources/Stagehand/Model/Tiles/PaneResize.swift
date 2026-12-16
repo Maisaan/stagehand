@@ -3,18 +3,10 @@ import StagehandCore
 import StagehandPlatform
 
 enum PaneResize: Equatable {
-    /// The resized window's side of the split it shares with the neighbor takes
-    /// this part of their combined extent.
     case shares(neighborID: String, share: Double)
-    /// The tile's new width, in points.
     case tileWidth(CGFloat)
 }
 
-/// On each axis, the dragged edge is the leading one only when it alone moved.
-/// An edge shared with a neighbor trades extent between the two sides of the
-/// split that separates them, and the neighbor's side keeps its known minimum.
-/// The tile's left or right edge sets its width; its top or bottom edge changes
-/// nothing, as a multi-pane tile always fills the height.
 func paneResize(tile: Tile, windowID: String, previous: CGRect, observed: CGRect,
                 frame: (String) -> CGRect?, minimumSize: (Tile) -> CGSize) -> [PaneResize] {
     guard tile.windowIDs.contains(windowID), usable(previous), usable(observed) else { return [] }
@@ -57,7 +49,6 @@ private func span(_ rect: CGRect, along axis: SplitAxis) -> ClosedRange<CGFloat>
     axis == .horizontal ? rect.minX...rect.maxX : rect.minY...rect.maxY
 }
 
-/// How far the windows reach together along `axis`; nil if any frame is unknown.
 private func extent(of windowIDs: [String], along axis: SplitAxis, frame: (String) -> CGRect?) -> CGFloat? {
     var lower = CGFloat.infinity
     var upper = -CGFloat.infinity

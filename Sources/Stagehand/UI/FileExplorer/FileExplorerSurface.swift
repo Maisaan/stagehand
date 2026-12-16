@@ -2,8 +2,6 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Clipping the content keeps icons and text at their native size as the
-/// silhouette expands from the camera.
 @MainActor
 final class FileExplorerSurface: NSView {
     private let placement: FileExplorerPlacement
@@ -54,8 +52,6 @@ final class FileExplorerSurface: NSView {
         let resized = silhouette.frame != bounds
         silhouette.frame = bounds
         silhouette.path = path(expanded: true)
-        // The directory can finish loading mid-expansion. Keep the original
-        // animation clock but redraw both endpoints in the new coordinates.
         if resized, let opening = silhouette.animation(forKey: "opening")?.copy() as? CABasicAnimation {
             opening.fromValue = path(expanded: false)
             opening.toValue = silhouette.path
@@ -108,8 +104,6 @@ final class FileExplorerSurface: NSView {
         CATransaction.commit()
     }
 
-    // Resize about the fixed top center, including while the pointer is moving.
-    // The narrow insets leave each file's entire row available for dragging out.
     private var inner: CGRect { bounds.insetBy(dx: shoulder + 4, dy: 0) }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -138,7 +132,6 @@ final class FileExplorerSurface: NSView {
         let width = resize.size.width + 2 * resize.side * (point.x - resize.start.x)
         let height = resize.bottom ? resize.size.height + resize.start.y - point.y : limit.height
         limit = placement.frame(for: CGSize(width: width, height: height))
-        // Show the proposed cap under the pointer even with a short listing.
         showFrame(resize.bottom ? limit : fittedFrame)
     }
 

@@ -9,7 +9,6 @@ extension StagehandModel {
         let destinationPID: Int32?
     }
 
-    // Posting to a process is asynchronous, not an OS delivery acknowledgement.
     private static let heldInputDeliveryAllowance: Duration = .milliseconds(12)
 
     func runSlideTransition(_ context: LayoutContext, _ layout: LayoutPass, visibleIDs: Set<String>,
@@ -67,8 +66,6 @@ extension StagehandModel {
             if let token, let destinationPID { self.commitHeldInput(token: token, to: destinationPID, changeID: changeID) }
         }
         let revealBorder = { self.revealSlideBorder(in: slideFinished ? targets : starts) }
-        // Motion-first navigation activates the destination only as the slide
-        // ends. Raise it now so it slides in on top instead of popping forward.
         if !context.focusAlongsideSlide, let focusedID = state.focusedWindowID {
             windowSystem.raiseWithoutActivating(windowID: focusedID)
         }
@@ -86,7 +83,6 @@ extension StagehandModel {
         return SlideRun(outcome: outcome, focusOutcome: focusOutcome, destinationPID: destinationPID)
     }
 
-    // Pass 0 left every sliding window at its accepted frame, and each placeholder at its start.
     private func slideStartFrames(_ sliding: [WindowPlacement], _ layout: LayoutPass) -> [String: CGRect] {
         let placeholderStarts = focusedDisplayPlaceholderFrames
         return Dictionary(sliding.compactMap { placement in
@@ -124,8 +120,6 @@ extension StagehandModel {
         stampTrace(changeID) { $0.heldInput = release }
     }
 
-    // The border follows the frames the slide was given: the start before
-    // the motion, the target once it has settled.
     private func revealSlideBorder(in frames: [String: CGRect]) {
         if let focused = state.focusedWindowID,
            let frame = frames[focused] ?? windowSystem.frame(windowID: focused) {
@@ -135,8 +129,6 @@ extension StagehandModel {
         }
     }
 
-    // An app can resize its window while activating. Correct it now that
-    // the motion has ended: read once, and again only after a write.
     private func correctFocusedFrameAfterSlide(_ focusedID: String,
                                                placements: [WindowPlacement]) async -> LayoutOutcome? {
         var frame = await windowSystem.framesOffMain([focusedID])[focusedID]

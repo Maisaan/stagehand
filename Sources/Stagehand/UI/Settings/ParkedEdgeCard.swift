@@ -1,11 +1,6 @@
 import AppKit
-import StagehandCore
-import StagehandPlatform
 import SwiftUI
 
-/// Apps whose windows may keep a wider strip on screen when parked. For an app that
-/// clamps its windows onscreen, the default 64-point limit fails the layout and
-/// pauses Stagehand; a listed app parks as far as it allows instead.
 struct ParkedEdgeCard: View {
     @ObservedObject var model: StagehandModel
     @State private var widthText: String
@@ -116,9 +111,6 @@ struct ParkedEdgeCard: View {
         let name: String
     }
 
-    /// Ordinary running apps other than Stagehand, by name, without the listed ones.
-    /// Running apps are offered rather than managed windows so the list is usable
-    /// right after an automatic pause, when no window is managed.
     static func runningApplicationChoices(excluding listed: [String]) -> [ApplicationChoice] {
         let own = Bundle.main.bundleIdentifier
         var seen = Set(listed)

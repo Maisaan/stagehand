@@ -1,8 +1,6 @@
 import Darwin
 
 enum KernelProcessInfo {
-    /// The kernel process table's record for `pid`, with the size sysctl wrote,
-    /// or nil when the read failed.
     static func record(pid: pid_t) -> (info: kinfo_proc, size: Int)? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride

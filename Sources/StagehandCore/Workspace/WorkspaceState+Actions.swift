@@ -40,7 +40,6 @@ extension WorkspaceState {
             guard let windowID = focusedWindowID else { return false }
             let presets = SpaceState.normalizedWidthPresets(widthPresets)
             let current = currentSpace.tileWidthFraction(containing: windowID)
-            // Half a percent of slack so a width set by a drag lands on the nearest step.
             let target = action == .nextWidthPreset
                 ? presets.first { $0 > current + 0.005 } ?? presets[0]
                 : presets.last { $0 < current - 0.005 } ?? presets[presets.count - 1]
@@ -74,8 +73,6 @@ extension WorkspaceState {
         return true
     }
 
-    /// From the focused display's last occupied space, the next empty space on
-    /// that display, so a step down past the last space shows the desktop.
     private func emptySpaceBelowLastOccupied() -> Int? {
         guard !currentSpace.windowIDs.isEmpty else { return nil }
         return spaces.indices.first {

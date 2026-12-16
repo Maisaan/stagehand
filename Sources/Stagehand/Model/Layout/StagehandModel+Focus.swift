@@ -6,11 +6,8 @@ extension StagehandModel {
     func focusManagedWindow(_ record: WindowRecord, token: UInt64?,
                                     request: LayoutRequestPolicy, operation: String,
                                     changeID: Int? = nil) async -> LayoutOutcome {
-        // Diagnostics use the focus already observed; a new read would wait on the
-        // outgoing app, on the main thread, before the attempt even starts.
         let observedFocusBefore = diagnostics.isEnabled ? windowSystem.lastObservedFocusedWindowID : nil
         stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
-        // A no-op confirmation leaves lastFocusReport pointing at an older switch.
         var focusReport: WindowFocusReport?
         let confirmation = await request.confirmFocus(
             windowID: record.id,
@@ -32,23 +29,8 @@ extension StagehandModel {
             diagnostics.observe(focused ? "navigation_focus_succeeded" : "navigation_focus_rejected")
         }
         if request == .navigation, diagnostics.isEnabled {
-            // A confirmed focus already observed the target. Avoid another
-            // synchronous AX read while the newly active app may still be busy.
-            let observedFocusAfter = focused ? record.id : windowSystem.lastObservedFocusedWindowID
-            var details = [
-                "focusConfirmed": String(focused),
-                "membershipCount": String(state.spaces.membershipCount(of: record.id)),
-                "observedFocusedWindowIDAfter": observedFocusAfter ?? "none",
-                "observedFocusedWindowIDBefore": observedFocusBefore ?? "none",
-                "operation": operation,
-                "parkedAfter": String(windowSystem.isParked(windowID: record.id)),
-                "systemFocusedAfter": String(observedFocusAfter == record.id),
-                "systemFocusedBefore": String(observedFocusBefore == record.id),
-                "windowID": record.id
-            ]
-            if let focusReport { details["focusReport"] = focusReport.summary }
-            if let changeID { details["changeID"] = String(changeID) }
-            diagnostics.record("navigation_focus_confirmed", details: details)
+            recordNavigationFocus(record, focused: focused, observedFocusBefore: observedFocusBefore,
+                                  operation: operation, focusReport: focusReport, changeID: changeID)
         }
         if request == .preferences, !focused { return .completed }
         lastFocusTokenExpired = token.map { expiredTokens.remove($0) != nil } ?? false
@@ -58,25 +40,48 @@ extension StagehandModel {
             return .interrupted
         }
         guard focused else {
-            if let token { focusGate.cancelTransfer(token: token) }
-            if case .unavailable(let reason) = confirmation {
-                return .targetUnavailable(windowID: record.id, reason: reason)
-            }
-            warning = "Stagehand couldn't focus \(record.appName). It paused and restored your windows. Check for an open dialog or changed permissions."
-            var details = [
-                "bundleIdentifier": record.bundleIdentifier,
-                "focusConfirmed": String(focused),
-                "pid": String(record.pid),
-                "transferExpired": String(lastFocusTokenExpired),
-                "windowID": record.id
-            ]
-            if let focusReport { details["focusReport"] = focusReport.summary }
-            return failLayout("focus_confirmation_failed", details: details)
+            return failFocus(record, confirmation: confirmation, token: token, focusReport: focusReport)
         }
         return .completed
     }
 
-    /// Gives the keyboard to the invisible holder on an empty space.
+    private func recordNavigationFocus(_ record: WindowRecord, focused: Bool, observedFocusBefore: String?,
+                                       operation: String, focusReport: WindowFocusReport?, changeID: Int?) {
+        let observedFocusAfter = focused ? record.id : windowSystem.lastObservedFocusedWindowID
+        var details = [
+            "focusConfirmed": String(focused),
+            "membershipCount": String(state.spaces.membershipCount(of: record.id)),
+            "observedFocusedWindowIDAfter": observedFocusAfter ?? "none",
+            "observedFocusedWindowIDBefore": observedFocusBefore ?? "none",
+            "operation": operation,
+            "parkedAfter": String(windowSystem.isParked(windowID: record.id)),
+            "systemFocusedAfter": String(observedFocusAfter == record.id),
+            "systemFocusedBefore": String(observedFocusBefore == record.id),
+            "windowID": record.id
+        ]
+        if let focusReport { details["focusReport"] = focusReport.summary }
+        if let changeID { details["changeID"] = String(changeID) }
+        diagnostics.record("navigation_focus_confirmed", details: details)
+    }
+
+    private func failFocus(_ record: WindowRecord, confirmation: FocusConfirmation, token: UInt64?,
+                           focusReport: WindowFocusReport?) -> LayoutOutcome {
+        if let token { focusGate.cancelTransfer(token: token) }
+        if case .unavailable(let reason) = confirmation {
+            return .targetUnavailable(windowID: record.id, reason: reason)
+        }
+        warning = "Stagehand couldn't focus \(record.appName). It paused and restored your windows. Check for an open dialog or changed permissions."
+        var details = [
+            "bundleIdentifier": record.bundleIdentifier,
+            "focusConfirmed": String(false),
+            "pid": String(record.pid),
+            "transferExpired": String(lastFocusTokenExpired),
+            "windowID": record.id
+        ]
+        if let focusReport { details["focusReport"] = focusReport.summary }
+        return failLayout("focus_confirmation_failed", details: details)
+    }
+
     func takeKeyboardForEmptySpace(on availableFrame: CGRect, token: UInt64?,
                                         changeID: Int?) async -> LayoutOutcome {
         guard confirmHomeDesktop() else { return .interrupted }

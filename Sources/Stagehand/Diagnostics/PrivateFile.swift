@@ -1,8 +1,6 @@
 import Foundation
 
 enum PrivateFile {
-    /// Writes to a private temporary file in the same directory, then renames it
-    /// over the log so readers never see a half-written file.
     static func replace(_ url: URL, with data: Data, temporarySuffix: String) throws {
         let temporary = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).\(temporarySuffix)-\(getpid())")

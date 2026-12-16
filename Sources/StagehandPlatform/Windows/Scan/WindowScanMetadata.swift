@@ -8,10 +8,7 @@ struct WindowScanMetadata {
     let modal: Bool
     let fullscreen: (value: CFTypeRef?, error: AXError)
     let title: String?
-    /// AXWindow and AXParent, the places an attached sheet or dialog names its owner.
     let ownerCandidates: [AXUIElement?]
-    /// Which of subrole, frame, and minimized the app did not supply, with the
-    /// Accessibility error for each; nil when all three are present.
     let missing: String?
 
     private static func missingDescription(subrole: (value: CFTypeRef?, error: AXError),
@@ -26,8 +23,6 @@ struct WindowScanMetadata {
         return missing.isEmpty ? nil : missing.joined(separator: " ")
     }
 
-    /// Everything a scan needs from one window, in a single round trip when the app
-    /// supports batched requests.
     static func read(_ element: AXUIElement, accessibility: AccessibilityClient) -> WindowScanMetadata {
         let names = [kAXPositionAttribute, kAXSizeAttribute, kAXSubroleAttribute, kAXMinimizedAttribute,
                      kAXModalAttribute, "AXFullScreen", kAXTitleAttribute, kAXWindowAttribute, kAXParentAttribute]

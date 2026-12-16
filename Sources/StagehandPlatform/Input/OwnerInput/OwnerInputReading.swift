@@ -63,8 +63,6 @@ public enum OwnerInputReading: Equatable, Sendable {
     }
 }
 
-/// CGEvents carry the process ID of the process that created them, so anything not
-/// created by `syntheticSourcePIDs` counts, whatever its source state.
 struct OwnerInputRecorder: Sendable {
     let syntheticSourcePIDs: Set<Int64>
     let startedAt: TimeInterval
@@ -85,7 +83,6 @@ struct OwnerInputRecorder: Sendable {
         if blindSpot == nil { blindSpot = reason }
     }
 
-    /// Input that was seen proves a touch even when some could have been missed.
     var reading: OwnerInputReading {
         if tally.total == 0, let blindSpot { return .unknown(reason: blindSpot) }
         return .observed(tally)

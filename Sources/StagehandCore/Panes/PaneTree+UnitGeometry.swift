@@ -2,8 +2,6 @@ import CoreGraphics
 import Foundation
 
 extension PaneTree {
-    /// Each pane's rectangle in the unit square, from the weights alone, in
-    /// reading order. y grows downward.
     func unitFrames() -> [(windowID: String, frame: CGRect)] {
         var frames: [(windowID: String, frame: CGRect)] = []
         appendFrames(in: CGRect(x: 0, y: 0, width: 1, height: 1), to: &frames)
@@ -34,7 +32,6 @@ extension PaneTree {
         unitFrames().first { $0.windowID == windowID }?.frame
     }
 
-    /// The width the panes of `windowIDs` span together in the unit square.
     func horizontalSpan(of windowIDs: Set<String>) -> CGFloat {
         let frames = unitFrames().filter { windowIDs.contains($0.windowID) }.map(\.frame)
         guard let minX = frames.map(\.minX).min(), let maxX = frames.map(\.maxX).max() else { return 0 }
@@ -64,9 +61,6 @@ extension PaneTree {
         min(a.upperBound, b.upperBound) - max(a.lowerBound, b.lowerBound)
     }
 
-    /// The pane on `direction`'s side of `windowID`'s pane: its facing edge
-    /// touches that pane's edge and it overlaps that pane across the move. Ties go
-    /// to the greatest overlap, then to the topmost or leftmost pane.
     public func neighbor(of windowID: String, toward direction: PaneDirection) -> String? {
         let frames = unitFrames()
         guard let origin = frames.first(where: { $0.windowID == windowID })?.frame else { return nil }
@@ -90,9 +84,6 @@ extension PaneTree {
         return best.windowID
     }
 
-    /// The pane focus enters when it comes into the tile moving `direction`:
-    /// `active` if it touches the entered edge, else the edge pane overlapping
-    /// `verticalRange` (in the unit square) the most, then the topmost.
     func entryPane(movingToward direction: PaneDirection, verticalRange: ClosedRange<CGFloat>,
                    active: String) -> String? {
         let edge: [(windowID: String, frame: CGRect)] = unitFrames().filter {
@@ -112,7 +103,6 @@ extension PaneTree {
         return best.windowID
     }
 
-    /// The pane whose unit rectangle holds `point`.
     func pane(at point: CGPoint) -> String? {
         unitFrames().first { frame in
             (frame.frame.minX...frame.frame.maxX).contains(point.x)

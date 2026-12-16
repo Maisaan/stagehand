@@ -2,11 +2,9 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// Where a window shown on two displays is not: its pane on the display that does not hold it.
 struct ContestedPlaceholder: Equatable {
     let windowID: String
     let display: DisplayID
-    /// Accessibility coordinates, as window frames are.
     var frame: CGRect
     let color: NSColor
     let bundleIdentifier: String
@@ -16,16 +14,12 @@ struct ContestedPlaceholder: Equatable {
 
 @MainActor
 protocol ContestedPlaceholderPresenting: AnyObject {
-    /// A click on a placeholder: a request to focus its window on that display.
     var onClick: ((String, DisplayID) -> Void)? { get set }
-    /// Shows exactly these placeholders, reusing the panels already shown.
     func show(_ placeholders: [ContestedPlaceholder])
     func move(_ frames: [String: CGRect], on display: DisplayID)
     func hide()
 }
 
-/// One borderless, non-activating panel per placeholder. Stagehand never registers
-/// these windows, so they are never managed, and they never become key.
 @MainActor
 final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
     private struct Key: Hashable {
@@ -49,8 +43,6 @@ final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
                                             icon: AppIconCache.icon(for: placeholder.bundleIdentifier))
             panel.readCorner(windowNumber: placeholder.windowNumber, isDialog: placeholder.isDialog)
             setFrame(placeholder.frame, of: panel)
-            // Behind every window: with a negative Tile gap a pane overlaps its neighbours, and
-            // a placeholder in front would cover the focused window and take its clicks.
             if !panel.isVisible { MainThreadActivity.during("placeholder orderBack") { panel.orderBack(nil) } }
         }
     }
@@ -76,7 +68,7 @@ final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
 
     private func setFrame(_ frame: CGRect, of panel: PlaceholderPanel) {
         guard let primary = NSScreen.screens.first else { return }
-        let converted = CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+        let converted = AccessibilityCoordinates.flipped(frame, primaryTop: primary.frame.maxY)
         panel.placeholderView.setCornerRadius(panel.corner.displayedRadius(for: frame))
         guard panel.frame != converted else { return }
         MainThreadActivity.during("placeholder setFrame") { panel.setFrame(converted, display: true) }

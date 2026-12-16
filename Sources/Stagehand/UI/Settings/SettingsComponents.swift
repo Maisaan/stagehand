@@ -50,7 +50,6 @@ extension SettingsSection where Footer == EmptyView {
     }
 }
 
-/// A rounded group of rows, shared by Settings and Quick Controls.
 struct SettingsCard<Content: View>: View {
     @ViewBuilder let content: Content
 

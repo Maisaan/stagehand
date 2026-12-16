@@ -73,8 +73,6 @@ struct SettingsView: View {
         .stagehandSurface(cornerRadius: windowCornerRadius)
         .ignoresSafeArea(.container, edges: .top)
         .tint(.blue)
-        // Settings stays alive while hidden and other controls can change the gap.
-        // Sync at the root so the Windows page never shows, then re-commits, a stale value.
         .onChange(of: model.gap) { _, value in
             gapInput = GapInput.clamped(value)
         }

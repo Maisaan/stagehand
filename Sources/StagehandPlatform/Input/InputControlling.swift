@@ -1,6 +1,5 @@
 import StagehandCore
 
-/// Keyboard shortcuts and trackpad gestures, as used by the model.
 @MainActor
 public protocol InputControlling: AnyObject {
     var onAction: ((NavigationAction) -> Void)? { get set }
@@ -20,4 +19,3 @@ public protocol InputControlling: AnyObject {
 }
 
 extension InputController: InputControlling {}
-

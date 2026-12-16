@@ -1,11 +1,7 @@
 import AppKit
 import StagehandCore
-import StagehandPlatform
 
 extension StagehandModel {
-    /// Learns from a size a layout asked for and the size the window took, on
-    /// each axis. A window larger than asked has a minimum; a window that took
-    /// less than its learned minimum shows that minimum was wrong.
     func noteLayoutSize(windowID: String, requested: CGSize, actual: CGSize) {
         learnedMinimumWidths[windowID] = Self.learnedMinimum(learnedMinimumWidths[windowID],
                                                              requested: requested.width, actual: actual.width)
@@ -28,8 +24,6 @@ extension StagehandModel {
         return nil
     }
 
-    /// Members never write their own widths to a multi-pane tile, so one
-    /// member's width never overwrites another's.
     func widenTilesToLearnedMinimums(holding windowIDs: [String], availableWidth: CGFloat) {
         guard availableWidth.isFinite, availableWidth > 0 else { return }
         var widened = Set<String>()

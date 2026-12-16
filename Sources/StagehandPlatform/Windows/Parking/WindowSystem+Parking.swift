@@ -6,9 +6,6 @@ extension WindowSystem {
         parkingStatistics.take()
     }
 
-    /// A move, resize, or (de)minimize notification: the window may no longer be where
-    /// parking last verified it. Matched by element identity, which needs no call to the
-    /// app; failing that, every window of its app is checked again.
     func invalidateParkCheck(for element: AXUIElement) {
         if let id = windows.first(where: { CFEqual($0.value.element, element) })?.key {
             windows[id]?.parkCheck = nil
@@ -18,7 +15,6 @@ extension WindowSystem {
         for id in Array(windows.keys) where windows[id]?.record.pid == pid { windows[id]?.parkCheck = nil }
     }
 
-    /// Whether parking read this window after the latest screen-parameters change.
     public func parkingReadSinceDisplayChange(windowID: String) -> Bool {
         windows[windowID]?.parkReadDisplayGeneration == displayGeneration
     }
@@ -28,9 +24,6 @@ extension WindowSystem {
         return windows[windowID]?.parking.isParked == true
     }
 
-    /// Parks just this window, preserving other windows belonging to the same app.
-    /// A thin side remnant avoids macOS's fully-offscreen clamp without changing Y.
-    /// Without `bounds`, it parks inside the visible frame of the display it overlaps most.
     @discardableResult
     public func park(windowID: String, bounds requestedBounds: CGRect? = nil, preferredSide: WindowParkingSide? = nil,
                      remnantWidth: CGFloat = WindowTuning.parkedRemnantWidth) -> Bool {
@@ -48,8 +41,6 @@ extension WindowSystem {
         parkingStatistics.readReasons[reason, default: 0] += 1
         windows[windowID]?.parkReadDisplayGeneration = displayGeneration
         motionWriter.settle(pid: tracked.record.pid)
-        // AX can move a parked window back onscreen after our last frame read.
-        // Check its physical position on every parking request.
         guard accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
         guard let currentFrame = accessibility.readFrame(tracked.element) else { return false }
         guard captureOriginalFrame(windowID: windowID) else { return false }
@@ -82,7 +73,6 @@ extension WindowSystem {
             ? ParkCheck(at: now, side: preferredSide, remnantWidth: remnantWidth,
                         displayGeneration: displayGeneration, bounds: requestedBounds) : nil
         if focusDiagnosticsEnabled {
-            // A parked window was verified by the write's readback; read back only a refusal.
             let actual = success ? "verified" : String(describing: self.accessibility.readFrame(tracked.element))
             let minimized = success ? "false" : String(describing: self.accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool)
             windowSystemLogger.notice("Parking pid=\(tracked.record.pid, privacy: .public) success=\(success, privacy: .public) remnantWidth=\(remnantWidth, privacy: .public) actual=\(actual, privacy: .public) minimized=\(minimized, privacy: .public) restorePending=\(parking.restoreFrame != nil, privacy: .public)")
@@ -90,13 +80,11 @@ extension WindowSystem {
         return success
     }
 
-    /// Unparks without requesting app activation. Focus is a separate operation.
     @discardableResult
     public func restore(windowID: String) -> Bool {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.restore(windowID: windowID) }
         guard let tracked = windows[windowID] else { return false }
         guard tracked.parking.restoreFrame != nil else { return true }
-        // A user-minimized window remains theirs; Stagehand never reverses that action.
         guard accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
         var parking = tracked.parking
         let success = parking.restore(setFrame: { requested in

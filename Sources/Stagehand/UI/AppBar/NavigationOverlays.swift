@@ -30,10 +30,8 @@ final class NavigationOverlays {
     }
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
-    /// The pointer over one of these reveals the bar on that display.
     private var hoverFrames: [(frame: CGRect, corner: FileExplorerCorner, display: NavigationDisplay)] = []
     private var contentFrame: CGRect?
-    /// The display the bar was last presented on, and the workspace it last published.
     private var presentedDisplay: NavigationDisplay?
     private var navigationState: (state: WorkspaceState, windows: [WindowRecord])?
     private var pointerKeepsHUDVisible = false
@@ -70,8 +68,6 @@ final class NavigationOverlays {
         if let hud { return hud }
         let panel = OverlayPanel(level: .statusBar)
         panel.contentView = HUDContainerView(model: hudModel)
-        // While the panel takes the pointer, its moves reach the local monitor only if the
-        // panel accepts them; see the container's tracking area.
         panel.acceptsMouseMovedEvents = true
         hud = panel
         return panel
@@ -148,8 +144,6 @@ final class NavigationOverlays {
     }
 
     private func showFiles(on screen: NSScreen) {
-        // The app bar and the explorer share the notch. Retire the bar before
-        // expanding, including any pending exit from the earlier hover.
         dismissTask?.cancel()
         hudIsExiting = false
         pointerKeepsHUDVisible = false
@@ -172,13 +166,11 @@ final class NavigationOverlays {
         shortcutHints.toggle()
     }
 
-    /// Keep hover content current without opening the bar during background reconciliation.
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord]) {
         navigationState = (state, windows)
         if let presented = presentedDisplay {
             presentedDisplay = navigationDisplays?().first { $0.number == presented.number } ?? focusedNavigationDisplay
         }
-        // Publishing to the app bar's model re-renders its SwiftUI content synchronously.
         MainThreadActivity.during("hudModel update") { publishNavigation() }
         if canRevealNavigation != nil {
             installMouseMonitors()
@@ -186,8 +178,6 @@ final class NavigationOverlays {
         }
     }
 
-    /// The bar shows the space of the display it is on: the focused space, or the space
-    /// another display shows while the pointer is over that display's bar.
     private func publishNavigation() {
         guard let navigationState else { return }
         let state = navigationState.state
@@ -211,7 +201,6 @@ final class NavigationOverlays {
         navigationDisplays?().first(where: \.isFocused)
     }
 
-    /// Set while the bar shows a display other than the focused one.
     private var presentedOtherSpaceIndex: Int? {
         presentedDisplay.flatMap { $0.isFocused ? nil : $0.spaceIndex }
     }
@@ -222,8 +211,6 @@ final class NavigationOverlays {
 
     private func installMouseMonitors() {
         guard globalMouseMonitor == nil, localMouseMonitor == nil else { return }
-        // No move follows a release until the pointer moves, so a press released over the
-        // bar's padding would leave the padding catching the next click.
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseUp,
                                              .otherMouseUp, .flagsChanged]
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
@@ -253,27 +240,19 @@ final class NavigationOverlays {
                       height: screen.frame.maxY - geometry.contentFrame.maxY + 5)
     }
 
-    /// A panel that accepts mouse events catches every click in its frame, including the
-    /// transparent padding that holds the bar's shadow: on 2026-10-27 a click a few points
-    /// beside the bar never reached the app under it. Only the bar itself takes the pointer,
-    /// and not while it shows a warning or another app's drag-and-drop passes over it.
     private func hudIgnoresPointer(at point: CGPoint) -> Bool {
         contentFrame?.contains(point) != true || hudModel.warning != nil || pointerCarriesDrop?() == true
     }
 
     func pointerMoved(_ event: NSEvent.EventType = .mouseMoved, modifiers: NSEvent.ModifierFlags = []) {
-        // Pressing the keys while already in the corner also opens the explorer.
         if event == .flagsChanged {
             if fileExplorerHotCornerEnabled { updateFileCorner(at: pointerLocation(), modifiers: modifiers) }
             return
         }
         onPointerMoved?()
         let point = pointerLocation()
-        // A mouse-up after dropping a file in the corner must not open the explorer.
         if event == .mouseMoved { updateFileCorner(at: point, modifiers: modifiers) }
         guard fileExplorer?.isVisible != true else { return }
-        // A press keeps the panel as it was, so a press on the bar keeps its release,
-        // and a drag that started elsewhere is not taken over.
         if let hud, hud.ignoresMouseEvents != hudIgnoresPointer(at: point), !pointerPressed() {
             hud.ignoresMouseEvents.toggle()
         }
@@ -330,8 +309,6 @@ final class NavigationOverlays {
             container.contentRect = geometry.contentInPanel
             container.needsLayout = true
         }
-        // The enter transform reads the bar's final bounds. A visible bar whose
-        // contents alone changed can use AppKit's next layout and display pass.
         if panelChanged || notchChanged || ((!wasVisible || wasExiting) && container.needsLayout) {
             MainThreadActivity.during("hudWindow layout") { container.layoutSubtreeIfNeeded() }
             MainThreadActivity.during("hudWindow display") { hud.displayIfNeeded() }
@@ -403,17 +380,12 @@ final class NavigationOverlays {
             borderPanels.forEach { $0.close() }
             hud?.close()
         }
-        // Recreate on the next presentation so an explicit Start on a different native
-        // Desktop binds the panels there without making them visible on every Desktop.
         focusBorder.release()
         hud = nil
         fileExplorer = nil
         desktopCards.release()
     }
 
-    /// Hides the overlays but keeps their panels for a resume, which always returns to
-    /// the Desktop they were created on. A new HUD panel lays out and draws its content
-    /// synchronously on first presentation, a 60-260 ms main-thread stall after unlock.
     func suspend() {
         fileExplorer?.dismiss(animated: false)
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
@@ -444,8 +416,6 @@ final class NavigationOverlays {
         presentHUD(dismissAfter: .seconds(5))
     }
 
-    /// The warning's place in the bar, for a short note that needs no action. Like a
-    /// warning, it ignores the pointer and the panel never becomes key.
     func showNotice(_ message: String) {
         presentOnFocusedDisplay()
         hudModel.warning = message

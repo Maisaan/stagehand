@@ -16,8 +16,6 @@ extension StagehandModel {
         }
     }
 
-    /// One poll. A revocation while running pauses; a grant after a revocation
-    /// restores windows the pause could not move back.
     func checkAccessibility() {
         let trusted = windowSystem.isAccessibilityTrusted
         guard trusted != accessibilityGranted else { return }
@@ -37,9 +35,6 @@ extension StagehandModel {
     func accessibilityRevoked() {
         let wasRunning = isRunning
         diagnostics.record("accessibility_revoked", details: workspaceDetails())
-        // Pausing restores frames; without the permission the AX writes fail,
-        // the recovery journal keeps the original frames, and the next grant
-        // replays them.
         if isRunning { stop(reason: "accessibility_revoked", automatic: false) }
         accessibilityGranted = false
         updateInputStatus()

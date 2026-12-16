@@ -1,13 +1,10 @@
 import AppKit
 import StagehandCore
 
-/// The connected displays, left to right, and the display that holds spaces whose
-/// display is not connected: the built-in display if there is one, else the menu-bar display.
 public struct DisplayArrangement: Equatable, Sendable {
     public let displays: [Display]
     public let fallback: DisplayID?
 
-    /// `screens` in `NSScreen.screens` order, so the first is the menu-bar display.
     public init(screens: [ScreenDescription]) {
         guard let primary = screens.first else {
             displays = []
@@ -39,7 +36,6 @@ public struct DisplayArrangement: Equatable, Sendable {
         displays.first { $0.id == id }
     }
 
-    /// The display touching `id`'s left or right edge, within a point, that overlaps it vertically.
     public func neighbor(of id: DisplayID, on side: WindowParkingSide) -> Display? {
         guard let display = display(id) else { return nil }
         let edge = side == .left ? display.frame.minX : display.frame.maxX
@@ -56,13 +52,10 @@ public struct DisplayArrangement: Equatable, Sendable {
         Set([WindowParkingSide.left, .right].filter { neighbor(of: id, on: $0) != nil })
     }
 
-    /// A display with displays on both sides, so it has no free edge to park windows at.
     public var displayWithoutFreeEdge: Display? {
         displays.first { sharedEdges(of: $0.id).count == 2 }
     }
 
-    /// Every display, unless one has no free edge: then the fallback display alone, or
-    /// none when the fallback is such a display itself.
     public var managedDisplays: ManagedDisplays {
         guard let unsupported = displayWithoutFreeEdge else {
             return ManagedDisplays(ids: ids, fallback: fallback, displayWithoutFreeEdge: nil)
@@ -77,9 +70,7 @@ public struct DisplayArrangement: Equatable, Sendable {
 public struct ManagedDisplays: Equatable, Sendable {
     public let ids: [DisplayID]
     public let fallback: DisplayID?
-    /// Set when the arrangement is refused: a display with displays on both sides.
     public let displayWithoutFreeEdge: Display?
 
-    /// False only when the arrangement is refused and the fallback display has no free edge either.
     public var isManageable: Bool { !ids.isEmpty || displayWithoutFreeEdge == nil }
 }

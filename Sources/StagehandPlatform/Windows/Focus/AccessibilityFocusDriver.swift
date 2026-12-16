@@ -1,10 +1,6 @@
 import AppKit
 @preconcurrency import ApplicationServices
 
-/// Runs one focus attempt's Accessibility calls on a background queue. A busy
-/// target app answers each call only when its run loop is free; waiting on the
-/// main thread would stall ribbon motion, gestures, and the keyboard tap.
-/// AppKit activation stays on the main actor, in the original order.
 @MainActor
 final class AccessibilityFocusDriver: WindowFocusDriving {
     private struct Context: @unchecked Sendable {
@@ -74,7 +70,6 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
         guard !Task.isCancelled, !targetUnavailable else { return [] }
         let context = self.context
         let (owned, settable) = await Self.accessibility { () -> (Bool, Step?) in
-            // Focus already inside the target's sheet or dialog needs only activation.
             if let focused = context.accessibility.elementAttribute(context.appElement, kAXFocusedWindowAttribute) {
                 let isSheet = context.accessibility.attribute(focused, kAXRoleAttribute) as? String == kAXSheetRole
                 let owned = context.identities.windowID(of: focused) == context.targetID
@@ -97,8 +92,6 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
         return operations
     }
 
-    /// An owned sheet keeps its keyboard focus. During recovery the app itself
-    /// still needs to be brought forward after Stagehand took focus.
     private func activationOperations(resync: Bool) async -> [WindowFocusReport.Operation] {
         let context = self.context
         let owned = focusBelongsToOwnedWindow
@@ -177,7 +170,6 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
             frontmostHasOnScreenWindow: frontmostHasWindow,
             ownPID: ownPID
         )
-        // Either background read may have outlived the frontmost app we observed.
         let unchanged = frontPID == lastObservation.frontmostPID &&
             NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier == frontPID
         let responsive = !targetUnresponsive && !targetNotAnswering
@@ -241,8 +233,6 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
     }
 
     func observe() async -> WindowFocusReport.Observation {
-        // Focus is confirmed only after AppKit reports the target active. Until
-        // then AX reads cannot confirm it, and they wait while the app is busy.
         guard app.isActive else {
             return WindowFocusReport.Observation(
                 frontmostPID: NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier,
@@ -265,7 +255,6 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
                                             directStatus: AXError.attributeUnsupported.rawValue)
             if let focusedApp = AccessibilityValues.element(application.value) {
                 result.focusedPID = AccessibilityValues.pid(of: focusedApp)
-                // Stagehand's own windows are never the target of this driver.
                 if result.focusedPID != ownPID {
                     let window = accessibility.copyAttribute(focusedApp, kAXFocusedWindowAttribute)
                     result.windowStatus = window.error.rawValue
@@ -274,7 +263,6 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
                     }
                 }
             }
-            // The direct read can confirm focus only while the target is frontmost.
             if targetFrontmost, WindowFocusReport.Observation.readsTargetDirectly(
                 focusedApplicationPID: result.focusedPID, focusedApplicationStatus: result.applicationStatus,
                 focusedWindowStatus: result.windowStatus, targetPID: context.targetPID

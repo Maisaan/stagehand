@@ -5,7 +5,6 @@ extension SpaceState {
         tiles.insert(tile, at: min(max(position, 0), tiles.count))
     }
 
-    /// Adds a window as its own tile after the focused tile.
     mutating func insert(windowID: String, width: Double, focus: Bool) {
         guard !windowID.isEmpty, !contains(windowID: windowID) else { return }
         let insertionIndex = focusedTileIndex.map { $0 + 1 } ?? tiles.endIndex
@@ -13,9 +12,6 @@ extension SpaceState {
         if focus || focusedWindowID == nil { setFocus(windowID: windowID) }
     }
 
-    /// A focused window that leaves a multi-pane tile hands focus to the pane
-    /// that absorbs its space; a window alone in its tile hands it to the next
-    /// tile's active pane, or the previous tile's.
     mutating func remove(windowID: String) {
         guard let index = tileIndex(of: windowID) else { return }
         if tiles[index].isMultiPane {
@@ -30,13 +26,6 @@ extension SpaceState {
         }
     }
 
-    /// Puts a window that is not a member back into the tile holding its nearest
-    /// saved tile-mate (in the saved reading order, earlier ones first). When
-    /// that tile is the saved one minus this window, the saved layout returns
-    /// whole; otherwise the window goes beside that mate, on the side it had.
-    /// The tile keeps its current width, which may be a resize made while the
-    /// window was away, plus the width the window took beside its saved mates;
-    /// above or below them it adds none. False when no mate is here.
     mutating func rejoin(windowID: String, savedTile: Tile) -> Bool {
         let savedOrder = savedTile.windowIDs
         guard !contains(windowID: windowID), let position = savedOrder.firstIndex(of: windowID) else { return false }
@@ -64,9 +53,6 @@ extension SpaceState {
         return true
     }
 
-    /// Takes a window out of its tile and returns it as a tile of its own with
-    /// its pane's width. A window alone in its tile takes that tile, ID
-    /// included. Focus is the caller's to restore.
     mutating func detach(windowID: String) -> Tile? {
         guard let index = tileIndex(of: windowID) else { return nil }
         guard tiles[index].isMultiPane else { return tiles.remove(at: index) }

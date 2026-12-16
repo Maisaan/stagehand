@@ -10,8 +10,6 @@ class OverlayPanel: NSPanel {
         hasShadow = false
         ignoresMouseEvents = true
         hidesOnDeactivate = false
-        // A border belongs to the Desktop where it was presented. Joining all Spaces or
-        // fullscreen auxiliary windows makes it follow native swipe animations.
         collectionBehavior = [.transient, .fullScreenNone, .ignoresCycle]
         isReleasedWhenClosed = false
     }

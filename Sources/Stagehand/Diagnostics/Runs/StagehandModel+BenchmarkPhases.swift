@@ -15,7 +15,6 @@ struct BenchmarkRun {
 
 extension StagehandModel {
     func measureStartPhase(_ run: BenchmarkRun, record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Startup: Start through the first settled layout.
         let startRecorder = BenchmarkSwitchRecorder()
         diagnostics.eventObserver = { startRecorder.observe($0) }
         changeTraceSink = { startRecorder.observe($0) }
@@ -45,17 +44,11 @@ extension StagehandModel {
     }
 
     func arrangeBenchmarkTile() async -> String? {
-        // The focused window shares a tile with a neighbor, so every switch between
-        // tiles crosses or reveals a multi-pane tile: several windows written for one place.
         navigate(.arrangeTile(.sideBySide))
         guard await benchmarkWaitUntilIdle() else { return "arranging two probe windows did not settle." }
         guard state.currentSpace.tiles.contains(where: \.isMultiPane) else {
             return "could not arrange two probe windows side by side."
         }
-        // Three tiles at the probes' own 640-point width fit a wide screen with a
-        // negative gap (1640 of 1800 points at -140), so no switch would slide and
-        // the run would measure no motion. Tiles this wide overflow the screen for
-        // every allowed gap, so each switch between tiles scrolls.
         state = Self.widenedForTileBenchmark(state)
         enqueue(.refresh)
         guard await benchmarkWaitUntilIdle() else { return "widening the probe tiles did not settle." }
@@ -67,7 +60,6 @@ extension StagehandModel {
     }
 
     func measureSequentialPhase(_ run: BenchmarkRun, record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Sequential switches: one at a time, settled between them.
         var forward = true
         let sequential = await measureSwitchPhase(count: run.switches, busy: run.options.busy, probes: run.probes,
                                                   measuresStacking: run.options.measuresStacking, monitor: run.monitor,
@@ -83,7 +75,6 @@ extension StagehandModel {
     }
 
     func measureRapidPhase(_ run: BenchmarkRun, record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Rapid switches with reversals, as in acceptance.
         var rapidRejections = 0
         let rapidRecorder = BenchmarkSwitchRecorder()
         diagnostics.eventObserver = { event in
@@ -107,8 +98,6 @@ extension StagehandModel {
         changeTraceSink = nil
         let rapidWaits = rapidWaitSamples.map(\.milliseconds)
         let rapidStalls = Self.stalls(in: rapidWaitSamples, recorder: rapidRecorder, thresholds: run.stallKinds)
-        // A busy probe spins 150 ms on activation, longer than the 100 ms Accessibility
-        // timeout, so focus is read after the same pause the other phases leave.
         try? await Task.sleep(for: .milliseconds(run.options.busy ? 300 : 150))
         let rapidFocusMismatch = finalFocusMismatch()
         let rapidFocusMatches = rapidFocusMismatch == nil
@@ -136,7 +125,6 @@ extension StagehandModel {
     }
 
     func measurePanePhase(in tile: Tile, _ run: BenchmarkRun, record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Focus moving between the two panes of the tile: no slide, one focus each.
         focusWindow(tile.windowIDs[0])
         if await benchmarkWaitUntilIdle() {
             var paneIndex = 0
@@ -156,7 +144,6 @@ extension StagehandModel {
     }
 
     func measureSpacePhase(_ run: BenchmarkRun, record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Space switches: no slide; the outgoing space is parked as a whole.
         navigate(.moveToSpace(index: 1, follow: false))
         let spaceSetupIdle = await benchmarkWaitUntilIdle()
         if spaceSetupIdle, state.spaces[1].windowIDs.count == 1 {
@@ -178,7 +165,6 @@ extension StagehandModel {
     }
 
     func measureInterfacePhase(record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Interface load times.
         let interfaceCostBegan = BenchmarkRecord.ResourceMark.now()
         var appBar: [Double] = []
         for _ in 0..<5 {
@@ -220,7 +206,6 @@ extension StagehandModel {
     }
 
     func measureIdlePhase(record: inout BenchmarkRecord, lines: inout [String]) async {
-        // Idle: nothing driven and no latency monitor, so the cost is Stagehand's own.
         _ = await benchmarkWaitUntilIdle()
         try? await Task.sleep(for: Self.idleSettleDelay)
         let idleBegan = BenchmarkRecord.ResourceMark.now()
@@ -232,7 +217,6 @@ extension StagehandModel {
     }
 
     func measurePausePhase(record: inout BenchmarkRecord, lines: inout [String]) {
-        // The restore runs inside the call, so the call's duration is the main-thread stall.
         let pauseCostBegan = BenchmarkRecord.ResourceMark.now()
         let pauseBegan = CACurrentMediaTime()
         pause()

@@ -2,8 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// What the app bar lists: the focused space with the focused display's picker, or the
-/// space another display shows with that display's picker.
 struct NavigationHUDContent {
     let spaceIndex: Int
     let availableSpaceIndices: [Int]
@@ -21,7 +19,6 @@ struct NavigationHUDContent {
     }
 }
 
-/// One ribbon tile in the app bar: a lone window, or a multi-pane tile's windows in reading order.
 struct AppBarTile: Equatable, Identifiable {
     let id: String
     let windows: [WindowRecord]
@@ -32,11 +29,9 @@ final class NavigationHUDModel: ObservableObject {
 
     @Published var space = 1
     @Published var windows: [WindowRecord] = []
-    /// `windows` grouped by ribbon tile, so a multi-pane tile shows as one group.
     @Published var tiles: [AppBarTile] = []
     @Published var focusedID: String?
     @Published var warning: String?
-    /// The message is a note, such as a refused tile change, rather than a warning.
     @Published var warningIsNotice = false
     @Published var reduceMotion = false
     @Published var attachedToNotch = false
@@ -62,20 +57,17 @@ final class NavigationHUDModel: ObservableObject {
         return title.isEmpty || repeatsAppName ? window.appName : "\(window.appName) - \(title)"
     }
     private static let workspaceTitledEditors: Set<String> = [
-        "com.todesktop.230313mzl4w4u92", // Cursor
+        "com.todesktop.230313mzl4w4u92",
         "com.microsoft.VSCode",
         "com.microsoft.VSCodeInsiders",
         "com.exafunction.windsurf",
     ]
-    /// VS Code-family editors title windows "file — workspace"; keep only the workspace.
     static func displayTitle(for window: WindowRecord) -> String {
         guard workspaceTitledEditors.contains(window.bundleIdentifier),
               let workspace = window.title.components(separatedBy: " — ").last else { return window.title }
         return workspace
     }
 
-    /// The app bar's groups: each tile's windows in reading order, leaving out
-    /// windows without a record and tiles left empty by that.
     nonisolated static func tiles(of space: SpaceState, records: [String: WindowRecord]) -> [AppBarTile] {
         space.tiles.compactMap { tile in
             let windows = tile.windowIDs.compactMap { records[$0] }

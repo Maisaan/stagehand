@@ -2,33 +2,8 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// `--acceptance-hang`: a third probe app whose main thread blocks on demand, like the
-/// Terminal that stopped answering Accessibility on 2026-11-18. One of its windows sits
-/// at the end of the home space's ribbon and the other in space 2, so ribbon motion
-/// parks and moves them while the healthy probes are navigated.
 extension StagehandModel {
-    struct HangStageReport {
-        var lines: [String] = []
-        var failures = 0
-        var outcomes: [String] = []
-
-        var summary: String { outcomes.joined(separator: ", ") }
-
-        mutating func record(_ check: String, failures found: [String], detail: String) {
-            if found.isEmpty {
-                lines.append("\(check): ok (\(detail))")
-                outcomes.append("\(check.lowercased()) ok")
-            } else {
-                lines += found.map { "FAIL: \(check.lowercased()): \($0)" }
-                lines.append("  \(check) measured: \(detail)")
-                failures += found.count
-                outcomes.append("\(check.lowercased()) FAIL")
-            }
-        }
-    }
-
     static let hangStallLimitMilliseconds = 500
-    /// A freshly hung app costs about 1.5 s of waits before it is marked.
     static let hangEpisodeLimitMilliseconds = 2_000
     static let hangFlapCycles = 6
     static let hangFlapMilliseconds = 400
@@ -37,7 +12,7 @@ extension StagehandModel {
         let probe: NSRunningApplication
         let pid: pid_t
         let stalls = StallCollector()
-        var report = HangStageReport()
+        var report = StageReport()
         var titles: [String: String] = [:]
         var neighborID = ""
         var parkedID = ""
@@ -58,8 +33,8 @@ extension StagehandModel {
         func mark() -> (String, ContinuousClock.Instant) { (StagehandModel.acceptanceTimestamp(), .now) }
     }
 
-    func acceptanceHangStage(system: WindowSystem, probeURL: URL, reports: URL) async -> HangStageReport {
-        var setupReport = HangStageReport()
+    func acceptanceHangStage(system: WindowSystem, probeURL: URL, reports: URL) async -> StageReport {
+        var setupReport = StageReport()
         guard let probe = await Self.launchProbe(probeURL, label: "h", windows: 2, reports: reports,
                                                  extraArguments: ["--hangable"]) else {
             setupReport.record("Hang setup", failures: ["could not launch the hang probe"], detail: "none")
@@ -71,7 +46,6 @@ extension StagehandModel {
             probe.terminate()
         }
         guard await prepareHangStage(run, system: system) else { return run.report }
-        // The model's own watchdog runs only in the normal app, not in a diagnostic run.
         let stalls = run.stalls
         let watchdog = MainThreadWatchdog { waited, activity, _ in stalls.add(waited, activity: activity) }
         watchdog.setEnabled(true)
@@ -146,7 +120,6 @@ extension StagehandModel {
         await type(Self.probeText(5_000 + run.blockedTexts).uppercased())
     }
 
-    /// Moves h-1 to space 2 and h-0 to the end of space 1, then focuses space 1's first window.
     func hangArrange(neighborID: String, parkedID: String) async -> Bool {
         if !(state.spaces.dropFirst().first?.windowIDs.contains(parkedID) ?? false) {
             await hangFocus(parkedID)
@@ -169,7 +142,6 @@ extension StagehandModel {
         return state.focusedWindowID == first
     }
 
-    /// Brings h-1 from space 2 into space 1 and focuses h-0, with h-1 next to it.
     func hangPlaceSiblings(neighborID: String, parkedID: String) async -> Bool {
         if !(state.spaces.first?.windowIDs.contains(parkedID) ?? false) {
             await hangFocus(parkedID)
@@ -177,7 +149,6 @@ extension StagehandModel {
             navigate(.moveToSpace(index: 0, follow: true))
             await waitUntilIdle()
         }
-        // Moving a window into a space puts it next to that space's focused window.
         await hangFocus(parkedID)
         for _ in 0..<8 {
             let order = state.currentSpace.windowIDs
@@ -193,7 +164,6 @@ extension StagehandModel {
         return abs(a - b) == 1
     }
 
-    /// Walks the current space's ribbon to `windowID`, one switch at a time.
     func hangFocus(_ windowID: String) async {
         if let space = state.spaces.firstIndex(where: { $0.windowIDs.contains(windowID) }),
            space != state.activeSpaceIndex {
@@ -210,8 +180,6 @@ extension StagehandModel {
         }
     }
 
-    /// Next, next, previous, previous over the first three windows of space 1, typing
-    /// during every other switch and after each pair. Never lands on the hung window.
     func hangNavigateHealthy(_ healthy: [String], round: Int, typed: inout [TypedProbe]) async -> [String] {
         guard healthy.count >= 3, state.focusedWindowID == healthy.first else {
             return ["the healthy windows are not first in space 1 with the first one focused"]

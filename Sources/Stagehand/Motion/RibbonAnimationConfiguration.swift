@@ -3,7 +3,6 @@ import CoreGraphics
 struct RibbonAnimationConfiguration: Equatable {
     static let `default` = Self(duration: 0.16, curve: .easeOut)
 
-    /// The settle for a move of `fullDurationTravel` points or more.
     var duration: Double
     let curve: RibbonAnimationCurve
     let tracking: Double
@@ -36,7 +35,6 @@ struct RibbonAnimationConfiguration: Equatable {
         self.fullDurationTravel = fullDurationTravel
     }
 
-    /// Shorter moves, like a swipe released almost home, settle sooner; the square root keeps their speed close.
     func duration(forTravel travel: CGFloat) -> Double {
         guard duration > 0 else { return 0 }
         let share = fullDurationTravel > 0 ? min(1, max(0, Double(travel / fullDurationTravel))) : 1

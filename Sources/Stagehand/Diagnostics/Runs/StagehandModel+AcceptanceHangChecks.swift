@@ -10,7 +10,6 @@ extension StagehandModel {
         return failures
     }
 
-    // 1. The incident's path: a switch onto a window whose app has only just stopped answering.
     func hangCheckFirstSwitch(_ run: HangStageRun) async -> Bool {
         if let last = run.healthy.last { await hangFocus(last) }
         var predicted = state
@@ -31,7 +30,6 @@ extension StagehandModel {
         return true
     }
 
-    // 2. Navigation between healthy windows while the app stays hung.
     func hangCheckHealthyNavigation(_ run: HangStageRun) async {
         guard isRunning, let first = run.healthy.first else {
             run.report.record("Healthy navigation while hung", failures: ["not run: Stagehand is paused"], detail: "none")
@@ -48,7 +46,6 @@ extension StagehandModel {
                           detail: measured.stallSummary)
     }
 
-    // 3. Pause cannot put the hung windows back; Start must not wait for them.
     func hangCheckPauseAndStart(_ run: HangStageRun, system: WindowSystem) async {
         if !isRunning { start(); await waitUntilIdle() }
         let from = run.mark()
@@ -65,7 +62,6 @@ extension StagehandModel {
                           detail: measured.stallSummary + ", \(pendingHung.count) hung windows left pending by pause")
     }
 
-    // 4. Release: both windows rejoin without moving focus.
     func hangCheckRejoin(_ run: HangStageRun) async {
         let modelFocusBefore = state.focusedWindowID
         let systemFocusBefore = windowSystem.focusedWindowID()
@@ -106,7 +102,6 @@ extension StagehandModel {
         return first
     }
 
-    // 5. While running: the app is set aside and returns to the spaces it was in.
     func hangCheckSetAside(_ run: HangStageRun) async {
         guard let first = await arrangeHealthyAroundHungApp(run) else {
             run.report.record("Set aside and rejoin while running",
@@ -141,7 +136,6 @@ extension StagehandModel {
                           detail: measured.stallSummary)
     }
 
-    // 6. The user is in the hung app and switches to its other window: keys must land nowhere.
     func hangCheckSiblingSwitch(_ run: HangStageRun) async {
         guard isRunning, await hangPlaceSiblings(neighborID: run.neighborID, parkedID: run.parkedID) else {
             run.report.record("Switch to the hung app's other window",
@@ -167,7 +161,6 @@ extension StagehandModel {
         run.report.record("Switch to the hung app's other window", failures: failures, detail: measured.stallSummary)
     }
 
-    // 7. An app that answers and stops in turn, as Terminal did, during healthy navigation.
     func hangCheckFlapping(_ run: HangStageRun) async {
         guard let first = await arrangeHealthyAroundHungApp(run) else {
             run.report.record("Healthy navigation while flapping", failures: ["not run: Stagehand is paused"], detail: "none")
@@ -195,9 +188,6 @@ extension StagehandModel {
                           detail: measured.stallSummary)
     }
 
-    // 8. Pause restores the hung app's windows to where they were before Stagehand started.
-    // After flapping the app may still be marked: pause leaves its windows to recovery,
-    // which puts them back once it answers steadily.
     func hangCheckFramesRestored(_ run: HangStageRun, system: WindowSystem) async {
         pause()
         try? await Task.sleep(for: .milliseconds(300))
@@ -222,7 +212,6 @@ extension StagehandModel {
             let expected = titles[probe.expectedWindowID] ?? probe.expectedWindowID
             return landed == [expected] ? nil : "typing \(probe.moment ?? "") -> \(expected) landed in \(landed)"
         }
-        // Only keys typed where none belong are uppercase, so any uppercase letter, even one, is a leak.
         let reached = titles.values.filter { title in
             ((try? String(contentsOf: reports.appendingPathComponent("\(title).txt"), encoding: .utf8)) ?? "")
                 .contains { $0.isUppercase }

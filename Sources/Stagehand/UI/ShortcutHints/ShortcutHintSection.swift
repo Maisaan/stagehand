@@ -1,7 +1,6 @@
 import Combine
 import StagehandPlatform
 
-/// One line in the shortcut ribbon: modifiers, keys, and what they do.
 struct ShortcutHint: Equatable, Identifiable {
     let title: String
     let modifiers: String
@@ -9,19 +8,15 @@ struct ShortcutHint: Equatable, Identifiable {
     var id: String { title + modifiers + keys.joined() }
 }
 
-/// A titled group of shortcuts for one kind of task.
 struct ShortcutHintSection: Equatable, Identifiable {
     let title: String
     let hints: [ShortcutHint]
     var id: String { title }
 
-    /// The ribbon's sections, built from the current bindings so edited chords show as edited.
-    /// Disabled bindings are left out, and a section with nothing enabled disappears.
     static func sections(for bindings: [ShortcutBinding]) -> [Self] {
         let byID = Dictionary(bindings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func hints(_ title: String, _ ids: [String], collapsingRuns: Bool = false) -> [ShortcutHint] {
             let enabled = ids.compactMap { byID[$0] }.filter(\.isEnabled)
-            // A rebound chord may give one entry different modifiers; each gets its own line.
             var groups: [(modifiers: String, bindings: [ShortcutBinding])] = []
             for binding in enabled {
                 if let index = groups.firstIndex(where: { $0.modifiers == binding.modifierLabel }) {
@@ -72,7 +67,6 @@ struct ShortcutHintSection: Equatable, Identifiable {
 @MainActor
 final class ShortcutHintsModel: ObservableObject {
     @Published var sections: [ShortcutHintSection] = []
-    /// Shown under the shortcuts when Arrow shortcut swipes is on.
     @Published var swipeTip: String?
 
     static func swipeTip(enabled: Bool, reversed: Bool) -> String? {

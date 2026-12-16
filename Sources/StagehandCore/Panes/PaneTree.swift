@@ -1,14 +1,11 @@
 import Foundation
 
-/// A tile's layout. Inner nodes split their extent along one axis by weight;
-/// leaves are panes, each holding one window.
 public indirect enum PaneTree: Equatable, Sendable, Codable {
     case pane(windowID: String)
     case split(axis: SplitAxis, children: [PaneTree], weights: [Double])
 
     static let defaultWeight = 1.0
 
-    /// Depth first: horizontal children left to right, vertical ones top to bottom.
     public var windowIDs: [String] {
         var ids: [String] = []
         appendWindowIDs(to: &ids)

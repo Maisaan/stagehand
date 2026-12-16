@@ -67,9 +67,6 @@ extension ShortcutBinding {
                 action: .moveToSpace(index: index, follow: true)
             ))
         }
-        // Added with tiles. They stay after every older binding: on load a later
-        // duplicate is the one turned off, so a chord a user already recorded
-        // keeps working and a new default that collides with it is turned off.
         bindings += [
             .init(id: "moveWindowLeftInTile", title: "Move current window left", group: .windowOrder,
                   key: UInt32(kVK_LeftArrow), modifiers: base | command, keyLabel: "←", isEnabled: true,
@@ -105,7 +102,6 @@ extension ShortcutBinding {
                   key: UInt32(kVK_ANSI_W), modifiers: base, keyLabel: "W", isEnabled: true,
                   action: .arrangeTile(.wideOverTwo)),
         ]
-        // Added with multiple displays, after the tile bindings for the same reason.
         bindings += [
             .init(id: "moveSpaceToPreviousDisplay", title: "Move space to the display on the left",
                   group: .displayMoving, key: UInt32(kVK_LeftArrow), modifiers: base | command | shift,
@@ -114,7 +110,6 @@ extension ShortcutBinding {
                   group: .displayMoving, key: UInt32(kVK_RightArrow), modifiers: base | command | shift,
                   keyLabel: "→", isEnabled: false, action: .moveSpaceToDisplay(direction: 1)),
         ]
-        // Added when ⇧ came to mean share, after every older binding for the same reason.
         bindings += [
             .init(id: "shareWindowUpSpace", title: "Share window with the space above", group: .spaceSharing,
                   key: UInt32(kVK_UpArrow), modifiers: base | shift, keyLabel: "↑", isEnabled: true,

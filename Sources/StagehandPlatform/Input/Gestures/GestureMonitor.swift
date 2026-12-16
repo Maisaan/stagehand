@@ -5,17 +5,12 @@ import StagehandCore
 
 @MainActor
 final class GestureMonitor {
-    /// Hidden preference that keeps the private framework from being loaded at all.
     static let disablePreferenceKey = "StagehandDisableTrackpadGestures"
     private static let heldDragPointsPerPadWidthPreferenceKey = "StagehandHeldDragPointsPerPadWidth"
     private static let defaultHeldDragDisplayWidths = 1.25
 
     var onGesture: ((GestureNavigationEvent) -> Void)?
-    /// Called on main when fingers land beside a held click: check whether it carries a
-    /// drag-and-drop and answer with `setHeldClickCarriesDrop`.
     var onDropCheckRequested: (() -> Void)?
-    /// Called on main after corrupt frames turned gestures off. `start()` keeps returning
-    /// the message for the rest of the process.
     var onFailure: ((String) -> Void)?
     private(set) var isRunning = false
     private var dataFailure: String?
@@ -38,8 +33,6 @@ final class GestureMonitor {
             return "This version of macOS does not expose trackpad data Stagehand can use. Keyboard shortcuts still work."
         }
         guard installScrollTap() else { return "Gesture navigation couldn't start. Re-enable Accessibility for Stagehand, then try again." }
-        // Keep the framework loaded for process lifetime: a late framework callback must never
-        // jump into unloaded code. Only one built-in trackpad is in scope for the MVP.
         if framework == nil { framework = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW | RTLD_LOCAL) }
         guard let framework,
               let createSymbol = dlsym(framework, "MTDeviceCreateDefault"),
@@ -89,9 +82,6 @@ final class GestureMonitor {
         return nil
     }
 
-    // Pointer distance for one trackpad width when Stagehand moves the pointer for a
-    // held click. Hidden preference StagehandHeldDragPointsPerPadWidth, else 1.25
-    // widths of the main display.
     private static func heldDragPointsPerPadWidth() -> Double {
         (UserDefaults.standard.object(forKey: heldDragPointsPerPadWidthPreferenceKey) as? Double)
             ?? defaultHeldDragDisplayWidths * Double(CGDisplayBounds(CGMainDisplayID()).width)
@@ -106,8 +96,6 @@ final class GestureMonitor {
         for (event, arrival) in events {
             guard isRunning, generation == activeGeneration else { return }
             InputArrival.delivering(arrival) { onGesture?(event) }
-            // The handoff ran synchronously and began its transfer if it navigated.
-            // Only now may the keyboard tap stop treating this release as pending.
             if case .ended = event {
                 gestureCallbackState.withLock { $0.pendingEvents.completionDelivered() }
             }
@@ -125,22 +113,14 @@ final class GestureMonitor {
         generation &+= 1
         let wasRunning = isRunning
         isRunning = false
-        // Deliver cancellation synchronously before changing settings or dropping queued phases.
         if wasRunning { onGesture?(.cancelled) }
         if let device, wasRunning {
             unregister?(device, contactCallback)
             stopDevice?(device)
         }
-        // Keep one default-device reference for process lifetime. Releasing a device while
-        // its private dequeue thread exits can race the framework's own final release.
-        // Reuse this handle on restart instead of allocating/leaking one per preference edit.
         removeScrollTap()
     }
 
-    /// After sleep the framework's device handle may stop delivering frames. Forget it so
-    /// the next start creates a fresh one. The old handle is intentionally not released
-    /// (see `stop()`); one leaked reference per wake is the price of not racing the
-    /// framework's dequeue thread.
     func invalidateDevice() {
         guard !isRunning else { return }
         device = nil
@@ -154,38 +134,30 @@ final class GestureMonitor {
         }
     }
 
-    /// Safe from any thread. The keyboard tap uses it to hold typing that follows a release
-    /// whose main-queue delivery has not run yet.
     nonisolated static func hasPendingGestureCompletion() -> Bool {
         gestureCallbackState.withLock { $0.enabled && $0.pendingEvents.hasCompletion }
     }
 
-    /// Whether the held left button carries a drag-and-drop. Safe from any thread.
     nonisolated static func setHeldClickCarriesDrop(_ carries: Bool) {
         gestureCallbackState.withLock { $0.setHeldClickCarriesDrop(carries) }
     }
 
-    /// Dock gesture events withheld beside a held click since gestures last started.
     nonisolated static func withheldDockControlEventCount() -> Int {
         gestureCallbackState.withLock { $0.withheldDockControlEvents }
     }
 
-    /// What the input tap passed to apps around owned sequences since gestures last started.
     nonisolated static func appInputLeakSummary() -> String {
         gestureCallbackState.withLock { $0.appInputLeaks.summary }
     }
 
-    /// How far held-click fingers have moved since gestures last started, in trackpad widths.
     nonisolated static func heldClickTravel() -> Double {
         gestureCallbackState.withLock { $0.heldClickTravel }
     }
 
-    /// Pointer drags Stagehand posted for a held click since gestures last started.
     nonisolated static func syntheticPointerEventCount() -> Int {
         gestureCallbackState.withLock { $0.syntheticStats.posts }
     }
 
-    /// How Stagehand's pointer moves went; `reset` clears the maxima for the next press.
     nonisolated static func syntheticPointerStats(reset: Bool) -> SyntheticPointerStats {
         gestureCallbackState.withLock { state in
             let stats = state.syntheticStats

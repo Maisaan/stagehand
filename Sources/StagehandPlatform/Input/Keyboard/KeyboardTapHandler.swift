@@ -16,8 +16,6 @@ final class KeyboardTapHandler: Sendable {
     }
 }
 
-/// Hosts the keyboard tap on its own run loop, like the scroll tap in GestureMonitor. The tap
-/// sees every key event on the system, so it must never wait behind the main thread.
 extension EventTapThread {
     static func startKeyboardTap(handler: KeyboardTapHandler) -> EventTapThread? {
         let tapThread = sessionTap(named: "Stagehand keyboard tap", eventsOfInterest: keyboardEventMask,

@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// App icons by bundle identifier. Each body evaluation looked the app up with
-/// LaunchServices and loaded a fresh icon (Chrome: ~73 ms cold, measured 2026-10-26),
-/// on the main thread, for every chip the app bar redrew.
 @MainActor
 enum AppIconCache {
     private static var icons: [String: NSImage?] = [:]

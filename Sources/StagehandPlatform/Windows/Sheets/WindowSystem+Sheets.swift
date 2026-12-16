@@ -2,8 +2,6 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 extension WindowSystem {
-    /// Where the window's focused sheet sits when the window is at `frame`, plus its
-    /// WindowServer identity and whether it must stay free of overlay windows.
     public func attachedSheet(windowID: String, over frame: CGRect) -> AttachedSheetInfo? {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.attachedSheet(windowID: windowID, over: frame) }
         guard let sheet = windows[windowID]?.sheet,
@@ -15,8 +13,6 @@ extension WindowSystem {
         )
     }
 
-    /// A sheet is observed for its own end and size. Its moves follow its window, which
-    /// the placement already accounts for, so they would only repeat reads during motion.
     nonisolated static let sheetNotifications = [kAXUIElementDestroyedNotification, kAXResizedNotification]
 
     func windowID(owningSheet element: AXUIElement) -> String? {
@@ -28,8 +24,6 @@ extension WindowSystem {
         windowSystemLogger.notice("Sheet t=\(ProcessInfo.processInfo.systemUptime, privacy: .public) window=\(id, privacy: .public) \(event, privacy: .public)")
     }
 
-    /// The app announced a sheet. Its owner and frame are read on the app's queue,
-    /// since the app is busy animating the sheet in.
     func sheetCreated(_ element: AXUIElement) {
         let pid = AccessibilityClient.pid(of: element)
         let request = SheetLookup(element: element, identity: identityMatcher())
@@ -52,8 +46,6 @@ extension WindowSystem {
         var reader: SheetReader { SheetReader(accessibility: identity.accessibility) }
     }
 
-    /// Records a sheet from either discovery path. A new sheet is subscribed to its
-    /// destroyed and resized notifications, which end it and keep its size current.
     func attachSheet(_ read: SheetRead, to id: String, source: String) {
         guard started, let tracked = windows[id], tracked.isAdmitted else { return }
         if let current = tracked.sheet, CFEqual(current.element, read.element) {
@@ -89,7 +81,6 @@ extension WindowSystem {
                                           kAXResizedNotification as CFString, request.context)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    // A sheet that closed before its subscription no longer exists.
                     guard destroyed == .invalidUIElement, let self,
                           let id = self.windowID(owningSheet: request.element) else { return }
                     self.detachSheet(from: id, reason: "invalid")
@@ -113,7 +104,6 @@ extension WindowSystem {
         }
     }
 
-    /// Re-reads a resized sheet on the app's queue; resizes during a read coalesce into one more.
     func refreshSheet(of id: String) {
         guard let tracked = windows[id], let sheet = tracked.sheet else { return }
         guard !sheet.readInFlight else {

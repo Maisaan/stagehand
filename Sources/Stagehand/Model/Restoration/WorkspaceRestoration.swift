@@ -1,8 +1,5 @@
 import StagehandCore
 
-/// Owns everything needed to undo or resume a layout: memberships of windows that
-/// are temporarily unavailable, and the layout before an in-flight transition.
-/// They are kept together because compaction rewrites both.
 struct WorkspaceRestoration {
     private struct PendingMemberships {
         var state: WorkspaceState
@@ -19,8 +16,6 @@ struct WorkspaceRestoration {
 
     var isInTransition: Bool { transition != nil }
 
-    /// Records the layout to return to if the next transition fails. A transition
-    /// already in progress keeps its original starting point.
     mutating func beginTransition(from state: WorkspaceState) {
         if transition == nil { transition = Transition(state: state, pending: pending) }
     }
@@ -29,7 +24,6 @@ struct WorkspaceRestoration {
         transition = nil
     }
 
-    /// The transition's starting layout, reconciled with windows that changed since.
     func transitionStart(windowIDs: [String], trackedWindowIDs: Set<String>) -> WorkspaceState? {
         var copy = self
         var state = WorkspaceState()
@@ -37,8 +31,6 @@ struct WorkspaceRestoration {
             ? state : nil
     }
 
-    /// Restores the layout from before the current transition. Windows that closed,
-    /// became unavailable, or appeared meanwhile are reconciled against it.
     @discardableResult
     mutating func rollBack(state: inout WorkspaceState, windowIDs: [String],
                            trackedWindowIDs: Set<String>) -> Bool {
@@ -59,7 +51,6 @@ struct WorkspaceRestoration {
         paused.isPaused = true
         var remembered = paused
         for pending in pending {
-            // Another pause may happen before a busy window has rejoined.
             remembered.restoreMemberships(windowIDs: pending.windowIDs, from: pending.state)
         }
         pending = [PendingMemberships(
@@ -102,7 +93,6 @@ struct WorkspaceRestoration {
             pending[index].windowIDs.formIntersection(trackedWindowIDs)
             pending[index].windowIDs.subtract(liveWindowIDs)
         }
-        // Once restored, subsequent moves, resizes, and membership removals win.
         pending.removeAll { $0.windowIDs.isEmpty }
         for index in closingSpaces.reversed() {
             if compactEmptySpace(state: &state, at: index), index == previousActiveSpaceIndex,
@@ -112,9 +102,6 @@ struct WorkspaceRestoration {
         }
     }
 
-    /// Opens an empty space in the layout and in the remembered memberships, so a
-    /// window that is away keeps its numbered space. Not during a transition: a
-    /// rollback would return to the layout from before the space opened.
     @discardableResult
     mutating func openSpace(state: inout WorkspaceState, at index: Int) -> Bool {
         guard transition == nil else { return false }

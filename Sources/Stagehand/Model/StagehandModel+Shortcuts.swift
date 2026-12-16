@@ -1,17 +1,14 @@
 import AppKit
-import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
     func setShortcutEnabled(id: String, enabled: Bool) -> String? {
         guard let index = shortcutBindings.firstIndex(where: { $0.id == id }),
               shortcutBindings[index].isEnabled != enabled else { return nil }
-        if enabled, let conflict = shortcutConflict(
-            key: shortcutBindings[index].key,
-            modifiers: shortcutBindings[index].modifiers,
-            excluding: id
+        if enabled, let message = conflictMessage(
+            key: shortcutBindings[index].key, modifiers: shortcutBindings[index].modifiers, excluding: id
         ) {
-            return "That shortcut is already assigned to \(conflict.title)."
+            return message
         }
         shortcutBindings[index].isEnabled = enabled
         saveShortcutBindings()
@@ -24,8 +21,8 @@ extension StagehandModel {
             return issue
         }
         if shortcutBindings[index].isEnabled,
-           let conflict = ShortcutBinding.conflict(in: shortcutBindings, key: key, modifiers: modifiers, excluding: id) {
-            return "That shortcut is already assigned to \(conflict.title)."
+           let message = conflictMessage(key: key, modifiers: modifiers, excluding: id) {
+            return message
         }
         shortcutBindings[index].key = key
         shortcutBindings[index].modifiers = modifiers
@@ -54,8 +51,9 @@ extension StagehandModel {
         focusGate.setShortcutBindings(recording ? [] : shortcutBindings)
     }
 
-    func shortcutConflict(key: UInt32, modifiers: UInt32, excluding id: String) -> ShortcutBinding? {
+    private func conflictMessage(key: UInt32, modifiers: UInt32, excluding id: String) -> String? {
         ShortcutBinding.conflict(in: shortcutBindings, key: key, modifiers: modifiers, excluding: id)
+            .map { "That shortcut is already assigned to \($0.title)." }
     }
 
     func saveShortcutBindings() {

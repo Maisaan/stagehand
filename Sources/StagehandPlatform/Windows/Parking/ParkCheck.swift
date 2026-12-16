@@ -8,15 +8,8 @@ struct ParkCheck: Equatable {
     var displayGeneration: Int
     var bounds: CGRect?
 
-    /// How long a parked window verified at the side is trusted without reading it again,
-    /// when no notification says it moved: a backstop for apps that move windows silently.
     static let lifetime: TimeInterval = 30
 
-    /// Why a parking request must read the window, or nil when it can skip.
-    /// Each layout made up to three parking rounds, and each read the minimized state and
-    /// frame of every parked window and verified it again: ~45 main-thread round trips
-    /// to other apps per switch (2026-10-26 launch trace). e31ae1f added the read because
-    /// a parked window can come back onscreen; its move notification now says so.
     static func readReason(isParked: Bool, observationComplete: Bool, check: ParkCheck?,
                            bounds: CGRect?, side: WindowParkingSide?, remnantWidth: CGFloat,
                            displayGeneration: Int, now: TimeInterval) -> String? {

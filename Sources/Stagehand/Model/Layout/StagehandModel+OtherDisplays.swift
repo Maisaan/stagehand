@@ -3,7 +3,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
-    /// Windows a space shown on another display has on screen; parking leaves them there.
     func windowsShownOnOtherDisplays(in arrangement: DisplayArrangement) -> Set<String> {
         Set(otherDisplayLayouts(in: arrangement).flatMap { $0.placements.filter(\.isVisible).map(\.windowID) })
     }
@@ -28,20 +27,17 @@ extension StagehandModel {
         }
     }
 
-    /// Static frames only: no slide, no focus. A display is written again only when its
-    /// layout changed; a size an app refuses is learned and applied by the next layout.
-    /// A contested window is written only on its holder.
     func layoutOtherDisplays(_ layouts: [DisplayLayout], besides focusedDisplayWindowIDs: Set<String>) {
-        otherDisplayFrames = otherDisplayFrames.filter { id, _ in layouts.contains { $0.display.id == id } }
+        frameMemory.otherDisplays = frameMemory.otherDisplays.filter { id, _ in layouts.contains { $0.display.id == id } }
         for (display, targets) in otherDisplayTargets(layouts, besides: focusedDisplayWindowIDs) {
-            guard otherDisplayFrames[display] != targets else { continue }
+            guard frameMemory.otherDisplays[display] != targets else { continue }
             for (windowID, target) in targets { writeStaticFrame(target, windowID: windowID) }
-            otherDisplayFrames[display] = targets
+            frameMemory.otherDisplays[display] = targets
         }
     }
 
     func writeStaticFrame(_ target: CGRect, windowID: String) {
-        if !windowSystem.isParked(windowID: windowID), let known = knownFrames[windowID],
+        if !windowSystem.isParked(windowID: windowID), let known = frameMemory.known[windowID],
            framesMatch(observed: known, target: target) { return }
         let written = windowSystem.setFrame(windowID: windowID, frame: target)
         let actual = written ? target : windowSystem.frame(windowID: windowID)
@@ -49,7 +45,6 @@ extension StagehandModel {
         noteAppliedFrame(actual, windowID: windowID)
     }
 
-    /// The managed display holding most of `frame`; nil while fewer than two are managed.
     func managedDisplay(holding frame: CGRect, in arrangement: DisplayArrangement) -> DisplayID? {
         guard state.displays.ids.count > 1 else { return nil }
         let managed = arrangement.displays.filter { state.displays.ids.contains($0.id) }
@@ -60,7 +55,7 @@ extension StagehandModel {
 
     func managedDisplay(holdingWindow windowID: String) -> DisplayID? {
         guard state.displays.ids.count > 1,
-              let frame = knownFrames[windowID] ?? windows.first(where: { $0.id == windowID })?.frame else { return nil }
+              let frame = frameMemory.known[windowID] ?? windows.first(where: { $0.id == windowID })?.frame else { return nil }
         return managedDisplay(holding: frame, in: displayArrangement)
     }
 

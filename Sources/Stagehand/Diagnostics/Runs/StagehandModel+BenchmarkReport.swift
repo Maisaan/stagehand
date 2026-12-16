@@ -1,10 +1,7 @@
 import Foundation
 import QuartzCore
-import StagehandCore
-import StagehandPlatform
 
 extension StagehandModel {
-    /// Stall time by kind and by the call most often running.
     static func stallAttributionLines(_ stalls: [BenchmarkRecord.Stall]) -> [String] {
         guard !stalls.isEmpty else { return ["  stalls by kind: none", "  stalls by call: none"] }
         func total(_ group: [BenchmarkRecord.Stall]) -> Int { Int(group.reduce(0) { $0 + $1.waitedMs }) }
@@ -76,13 +73,11 @@ extension StagehandModel {
     static func percentiles(_ values: [Double], digits: Int = 0) -> String {
         guard !values.isEmpty else { return "n=0" }
         let sorted = values.sorted()
-        let at = { (p: Double) in sorted[min(sorted.count - 1, Int(Double(sorted.count) * p))] }
         let format = "%.\(digits)f"
-        return "n=\(sorted.count) p50=" + String(format: format, at(0.5)) + " p90=" + String(format: format, at(0.9))
+        return "n=\(sorted.count) p50=" + String(format: format, sorted.atPercentile(0.5)) + " p90=" + String(format: format, sorted.atPercentile(0.9))
             + " max=" + String(format: format, sorted.last!) + " ms"
     }
 
-    /// The whole process's CPU and wakeups over a phase, the latency monitor's own included unless stopped.
     static func costSummary(_ cost: BenchmarkRecord.ResourceCost) -> String {
         guard let cpu = cost.cpuMs, let percent = cost.cpuPercent, let idle = cost.idleWakeupsPerSecond,
               let interrupt = cost.interruptWakeupsPerSecond else {
@@ -92,13 +87,12 @@ extension StagehandModel {
                       cpu, percent, cost.durationMs / 1_000, idle, interrupt)
     }
 
-    /// Main-thread wait for a posted block: the worst cases and total time beyond one frame.
     static func stallSummary(_ samples: [Double]) -> String {
         guard !samples.isEmpty else { return "no samples" }
         let sorted = samples.sorted()
         let beyondFrame = samples.reduce(0) { $0 + max(0, $1 - 16.7) }
         return String(format: "p99 %.1f ms, max %.0f ms, %d waits over 33 ms, %.0f ms blocked beyond one frame",
-                      sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.99))], sorted.last!,
+                      sorted.atPercentile(0.99), sorted.last!,
                       samples.count { $0 > 33 }, beyondFrame)
     }
 }

@@ -1,8 +1,6 @@
 import Foundation
 import StagehandPlatform
 
-/// The raw samples of one `--benchmark` run, written as JSON with `--raw-output`.
-/// A phase that did not run stays nil and is left out of the JSON.
 struct BenchmarkRecord: Encodable {
     static let schema = 1
 
@@ -39,7 +37,6 @@ struct BenchmarkRecord: Encodable {
         var tiles: Bool
         var switches: Int
         var gestures: Bool
-        /// Windows per probe process, in launch order.
         var probeWindows: [Int]
     }
 
@@ -55,8 +52,6 @@ struct BenchmarkRecord: Encodable {
         var pause: Pause?
     }
 
-    /// The whole process's CPU time and wakeups over one phase, read from the kernel at its
-    /// start and end, logged or not. Nil counts mean a read failed: unavailable, not zero.
     struct ResourceCost: Encodable, Equatable {
         var durationMs: Double
         var cpuMs: Double?
@@ -98,7 +93,6 @@ struct BenchmarkRecord: Encodable {
         }
     }
 
-    /// A point to measure a phase's resource cost from: when, and the process's usage then.
     struct ResourceMark {
         let uptime: TimeInterval
         let usage: ResourceSampler.Usage?
@@ -108,8 +102,6 @@ struct BenchmarkRecord: Encodable {
         }
     }
 
-    /// Stagehand left alone: no switches and the benchmark's own latency monitor stopped,
-    /// so its cost is Stagehand's idle cost (with logging on, the watchdog's and sampler's too).
     struct Idle: Encodable {
         var seconds: Double
         let latencyMonitorStopped = true

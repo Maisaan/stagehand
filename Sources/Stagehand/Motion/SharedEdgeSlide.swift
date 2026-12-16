@@ -13,8 +13,6 @@ func isBeyondSharedEdge(_ frame: CGRect, displayFrame: CGRect, sharedEdges: Set<
         || (sharedEdges.contains(.right) && frame.maxX > displayFrame.maxX)
 }
 
-/// A window resting across an edge shared with another display would draw there,
-/// so it counts as hidden and parks. The focused window always shows.
 func restingOffSharedEdges(_ placements: [WindowPlacement], displayFrame: CGRect,
                            sharedEdges: Set<WindowParkingSide>) -> [WindowPlacement] {
     guard !sharedEdges.isEmpty else { return placements }
@@ -27,7 +25,6 @@ func restingOffSharedEdges(_ placements: [WindowPlacement], displayFrame: CGRect
     }
 }
 
-/// A window sliding across an edge shared with another display would show there mid-slide.
 func sharedEdgeSafeSlide(from: [String: CGRect], to: [String: CGRect], displayFrame: CGRect,
                          sharedEdges: Set<WindowParkingSide>) -> SharedEdgeSlide {
     var slide = SharedEdgeSlide(from: from, to: to, snappedWindowIDs: [])

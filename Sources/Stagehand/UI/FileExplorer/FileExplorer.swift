@@ -83,7 +83,6 @@ final class FileExplorer: ObservableObject {
     }
 
     private func filter() {
-        // A search during loading or after an access error has no listing to filter.
         guard let contents else { return }
         items = query.isEmpty ? contents : contents.filter { $0.name.localizedStandardContains(query) }
         selection = items.first?.url

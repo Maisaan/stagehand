@@ -4,7 +4,6 @@ final class EventTapThread: @unchecked Sendable {
     private let name: String
     private let createTap: (UnsafeMutableRawPointer) -> CFMachPort?
     private let setTapEnabled: (CFMachPort, Bool) -> Void
-    // Written on the tap thread before `ready` is signaled, then only read.
     private var tap: CFMachPort?
     private var runLoop: CFRunLoop?
     private let ready = DispatchSemaphore(value: 0)
@@ -30,7 +29,6 @@ final class EventTapThread: @unchecked Sendable {
     }
 
     func start(callbackTarget: some AnyObject & Sendable) -> Bool {
-        // The thread retains this object until its run loop exits after `stop()`.
         let thread = Thread { [self, callbackTarget] in
             let context = Unmanaged.passUnretained(callbackTarget).toOpaque()
             guard let tap = createTap(context) else {
@@ -43,8 +41,6 @@ final class EventTapThread: @unchecked Sendable {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
             setTapEnabled(tap, true)
             ready.signal()
-            // Invalidating the tap from another thread does not wake this run loop, so
-            // `stop()` also stops it. The validity check covers a stop that lands first.
             while CFMachPortIsValid(tap),
                   CFRunLoopRunInMode(.defaultMode, 1e10, false) != .stopped {}
         }

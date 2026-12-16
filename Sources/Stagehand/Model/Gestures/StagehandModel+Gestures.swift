@@ -2,10 +2,7 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// Live trackpad preview and its handoff to navigation.
 extension StagehandModel {
-    /// Forgets the live gesture. Callers decide separately whether to cancel ribbon
-    /// motion, clear presentation frames, or cancel the recognizer's sequence.
     func resetGestureTracking() {
         gestureBase = nil
         gestureAxis = nil
@@ -13,7 +10,6 @@ extension StagehandModel {
         gestureUnwritable.removeAll()
     }
 
-    /// Whether the left button is held and, if so, whether it carries a drag-and-drop.
     func pointerDetails() -> [String: String] {
         let held = pointer.isButtonDown
         return ["pointerHeld": String(held), "dragAndDrop": String(held && pointer.isDragAndDrop),
@@ -36,7 +32,6 @@ extension StagehandModel {
             guard desktopScope.refresh() == .home else { return }
             lastGestureID += 1
             if pointerHoldsAWindow() {
-                // The release then finds no axis and does nothing; log the swipe here.
                 recordGestureIgnoredForPointer(displacement: displacement, recognizerAction: nil)
                 return
             }
@@ -49,7 +44,6 @@ extension StagehandModel {
                 let display = focusedDisplay(in: arrangement)
                 let sharedEdges = display.map { arrangement.sharedEdges(of: $0.id) } ?? []
                 gestureBase = frames
-                // A window resting across a shared edge is parked; it is not on screen to move.
                 presentationFrames = frames.filter { id, frame in
                     frame.intersects(display?.visibleFrame ?? .zero) && (id == state.focusedWindowID
                         || !isBeyondSharedEdge(frame, displayFrame: display?.frame ?? .zero, sharedEdges: sharedEdges))
@@ -57,13 +51,8 @@ extension StagehandModel {
                 gesturePrepared = Set(presentationFrames?.keys.map { $0 } ?? [])
                 gestureUnwritable = windowsOnlyOnOtherDisplays(in: arrangement)
                 gestureSharedEdgeSnaps.removeAll()
-                motionBackingScaleFactor = display?.backingScaleFactor ?? 1
-                motionWrittenPositions = presentationFrames?.mapValues {
-                    RibbonMotion.pixelAligned($0.origin, backingScaleFactor: motionBackingScaleFactor)
-                } ?? [:]
+                prepareMotionWrites(from: presentationFrames ?? [:], on: display)
                 if diagnostics.isEnabled {
-                    // The last observed focus, not a new read: a focus read is an
-                    // Accessibility call to the app the gesture is leaving.
                     diagnostics.record("gesture_motion_started", details: [
                         "focusedWindowID": state.focusedWindowID ?? "none",
                         "gestureID": String(lastGestureID),
@@ -87,9 +76,6 @@ extension StagehandModel {
         }
     }
 
-    /// A held button that is not carrying a drag-and-drop is moving or resizing a window,
-    /// or selecting. A swipe then would slide windows under that drag, so it is ignored.
-    /// Before this, such a swipe switched windows and the slide stopped on its first frame.
     func pointerHoldsAWindow() -> Bool {
         pointer.isButtonDown && !pointer.isDragAndDrop
     }
@@ -108,7 +94,6 @@ extension StagehandModel {
     func finishGesture(axis: GestureAxis, displacement: Double, velocity: Double,
                                recognizerAction: NavigationAction?, mode: GestureMode) {
         if pointerHoldsAWindow() {
-            // Also a swipe whose fingers pressed the pad before release: before, it switched.
             gestureAxis = nil
             recordGestureIgnoredForPointer(displacement: displacement, recognizerAction: recognizerAction)
             restoreGesturePreview()
@@ -133,8 +118,6 @@ extension StagehandModel {
         let gestureID = lastGestureID
         let blocked = mode == .plain && resolvedAction.map { !wouldChangeState($0) } == true
         if diagnostics.isEnabled {
-            // Recorded after the action this release resolves to has been queued, so
-            // the log analyzer pairs the swipe with its own action.
             let logicalFocus = state.focusedWindowID ?? "none"
             let surface = state.diagnosticSurface
             let pointerAtRelease = pointerDetails()
@@ -217,52 +200,64 @@ extension StagehandModel {
                                && !isBeyondSharedEdge(shifted, displayFrame: display.frame, sharedEdges: sharedEdges)),
                   !gestureUnwritable.contains(id) else { continue }
             if !prepared {
-                let parkedBefore = diagnostics.isEnabled ? windowSystem.isParked(windowID: id) : false
-                let frameWritten = windowSystem.setFrame(windowID: id, frame: shifted)
-                let refusedFrame = frameWritten ? nil : windowSystem.observedFrame(windowID: id)
-                if diagnostics.isEnabled {
-                    // The frame the gesture started from, and the written frame, which
-                    // setFrame verified to within a point. Only a refused write is read back.
-                    recordWindowGeometry(
-                        event: "gesture_window_frame_applied",
-                        windowID: id,
-                        requestedFrame: shifted,
-                        beforeFrame: base[id],
-                        actualFrame: frameWritten ? shifted : refusedFrame,
-                        details: [
-                            "displacement": String(displacement),
-                            "frameWriteAccepted": String(frameWritten),
-                            "gestureID": String(lastGestureID),
-                            "isLogicalFocused": String(state.focusedWindowID == id),
-                            "membershipCount": String(state.spaces.membershipCount(of: id)),
-                            "parkedAfter": String(windowSystem.isParked(windowID: id)),
-                            "parkedBefore": String(parkedBefore)
-                        ]
-                    )
-                }
-                guard frameWritten else {
-                    // Retry this window's first move on the next tick, unless it cannot be
-                    // read: it is closing or its app is not answering, and each try would be
-                    // another main-thread round trip to that app.
-                    if refusedFrame == nil {
-                        gestureUnwritable.insert(id)
-                    } else {
-                        complete = false
-                    }
+                switch prepareGestureWindow(id, at: shifted, base: base, displacement: displacement) {
+                case .prepared: break
+                case .retryNextTick:
+                    complete = false
+                    continue
+                case .unwritable:
                     continue
                 }
-                gesturePrepared.insert(id)
-                // setFrame verified the position to within a point; no readback.
-                motionWrittenPositions[id] = RibbonMotion.pixelAligned(
-                    shifted.origin,
-                    backingScaleFactor: motionBackingScaleFactor
-                )
             }
             frames[id] = shifted
         }
         presentationFrames = frames
         gesturePreviewCache = complete ? (displacement, frames) : nil
         return frames
+    }
+
+    private enum GestureWindowPreparation {
+        case prepared
+        case retryNextTick
+        case unwritable
+    }
+
+    private func prepareGestureWindow(_ id: String, at shifted: CGRect, base: [String: CGRect],
+                                      displacement: Double) -> GestureWindowPreparation {
+        let parkedBefore = diagnostics.isEnabled ? windowSystem.isParked(windowID: id) : false
+        let frameWritten = windowSystem.setFrame(windowID: id, frame: shifted)
+        let refusedFrame = frameWritten ? nil : windowSystem.observedFrame(windowID: id)
+        if diagnostics.isEnabled {
+            recordWindowGeometry(
+                event: "gesture_window_frame_applied",
+                windowID: id,
+                requestedFrame: shifted,
+                beforeFrame: base[id],
+                actualFrame: frameWritten ? shifted : refusedFrame,
+                details: [
+                    "displacement": String(displacement),
+                    "frameWriteAccepted": String(frameWritten),
+                    "gestureID": String(lastGestureID),
+                    "isLogicalFocused": String(state.focusedWindowID == id),
+                    "membershipCount": String(state.spaces.membershipCount(of: id)),
+                    "parkedAfter": String(windowSystem.isParked(windowID: id)),
+                    "parkedBefore": String(parkedBefore)
+                ]
+            )
+        }
+        guard frameWritten else {
+            if refusedFrame == nil {
+                gestureUnwritable.insert(id)
+                return .unwritable
+            }
+            return .retryNextTick
+        }
+        gesturePrepared.insert(id)
+        motionWrittenPositions[id] = RibbonMotion.pixelAligned(
+            shifted.origin,
+            backingScaleFactor: motionBackingScaleFactor
+        )
+        return .prepared
     }
 
     func restoreGesturePreview() {

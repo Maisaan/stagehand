@@ -7,10 +7,7 @@ public final class InputController {
     public var onAction: ((NavigationAction) -> Void)?
     public var onGesture: ((GestureNavigationEvent) -> Void)?
     public var onStatusChange: (() -> Void)?
-    /// Called when fingers land beside a held click. Answer with `setHeldClickCarriesDrop`.
     public var onDropCheckRequested: (() -> Void)?
-    /// Answers whether the keyboard tap is consuming navigation chords right now. While it
-    /// is, the tap dispatches those actions itself and Carbon must not dispatch them again.
     public var navigationChordsHandledByTap: (() -> Bool)?
     public var gesturesEnabled = false {
         didSet { if isRunning && oldValue != gesturesEnabled { updateGestures() } }
@@ -30,7 +27,6 @@ public final class InputController {
     private var hotKeys: [EventHotKeyRef] = []
     private var hotKeyActions = HotKeyActionTable()
     private var shortcutIssues: [String] = []
-    /// Saved shortcuts that load turned off. Cleared once the user saves a new set.
     private var shortcutLoadIssues: [String]
     private var shortcutBindings: [ShortcutBinding]
     private var shortcutCaptureActive = false
@@ -63,7 +59,6 @@ public final class InputController {
             let result = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &identifier)
             guard result == noErr, identifier.signature == EventMarker.hotKeySignature else { return OSStatus(eventNotHandledErr) }
             let controller = Unmanaged<InputController>.fromOpaque(context).takeUnretainedValue()
-            // Carbon delivers this handler on the application event loop.
             MainActor.assumeIsolated {
                 guard let action = controller.hotKeyActions.action(for: identifier.id) else { return }
                 let tapHandles = controller.navigationChordsHandledByTap?() ?? false
@@ -81,9 +76,6 @@ public final class InputController {
         registerHotKeys()
     }
 
-    /// Stagehand command chords always pass through the tap, so Carbon owns them. Every
-    /// other chord is consumed by the tap whenever it is available, which is the only time
-    /// the same press could reach both paths.
     static func shouldDispatchHotKey(_ action: NavigationAction, tapHandlesNavigation: Bool) -> Bool {
         if action.isStagehandCommand { return true }
         return !tapHandlesNavigation
@@ -139,7 +131,6 @@ public final class InputController {
         onStatusChange?()
     }
 
-    /// Gestures can stop arriving after sleep. Rebuild the monitor with a fresh device.
     private func observeWake() {
         guard wakeObserver == nil else { return }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -154,55 +145,40 @@ public final class InputController {
         }
     }
 
-    /// Call before routing a physical keyboard event. The caller must resolve the gesture
-    /// and begin any focus transfer synchronously, leaving activation to queued work.
     public func takePendingGestureCompletion() -> GestureNavigationCompletion? {
         gestures.takePendingGestureCompletion()
     }
 
-    /// Whether the held left button carries a drag-and-drop. Swipes beside a held click
-    /// that does take fewer fingers. Safe from any thread.
     nonisolated public static func setHeldClickCarriesDrop(_ carries: Bool) {
         GestureMonitor.setHeldClickCarriesDrop(carries)
     }
 
-    /// Dock gesture events withheld beside a held click since gestures last started.
     nonisolated public static func withheldDockControlEventCount() -> Int {
         GestureMonitor.withheldDockControlEventCount()
     }
 
-    /// Scroll and gesture events passed to apps around owned sequences, for the log.
     nonisolated public static func appInputLeakSummary() -> String {
         GestureMonitor.appInputLeakSummary()
     }
 
-    /// How far held-click fingers have moved since gestures last started, in trackpad widths.
     nonisolated public static func heldClickTravel() -> Double {
         GestureMonitor.heldClickTravel()
     }
 
-    /// Pointer drags Stagehand posted for a held click since gestures last started.
     nonisolated public static func syntheticPointerEventCount() -> Int {
         GestureMonitor.syntheticPointerEventCount()
     }
 
-    /// How Stagehand's pointer moves for a held click went; `reset` clears the maxima.
     nonisolated public static func syntheticPointerStats(reset: Bool) -> SyntheticPointerStats {
         GestureMonitor.syntheticPointerStats(reset: reset)
     }
 
-    /// The source user data on pointer events Stagehand posts.
     nonisolated public static var syntheticPointerTag: Int64 { EventMarker.syntheticPointer }
 
-
-    /// Safe from any thread, for the keyboard tap's routing decision. Gesture state is
-    /// process-wide, so this does not need the controller instance.
     nonisolated public static func hasPendingGestureCompletion() -> Bool {
         GestureMonitor.hasPendingGestureCompletion()
     }
 
-    /// Cancel a preview without rearming its still-held contacts. The caller owns
-    /// geometry cleanup; this only prevents a later release from navigating again.
     public func cancelGestureSequence() {
         gestures.cancelGestureSequence()
     }

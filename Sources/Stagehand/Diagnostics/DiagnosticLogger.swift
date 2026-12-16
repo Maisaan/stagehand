@@ -1,9 +1,5 @@
 import Foundation
 
-/// One JSON object per line in ~/Library/Logs/Stagehand/stagehand.log.
-///
-/// Capture event order and timing on the main actor. One writer owns all files,
-/// including rotation and retention, so a prune cannot race a clear or append.
 @MainActor
 final class DiagnosticLogger {
     static let defaultPruneInterval: Duration = .seconds(60 * 60)
@@ -31,7 +27,6 @@ final class DiagnosticLogger {
         }
     }
     let logURL: URL
-    /// Joins events of one launch: change IDs restart at 1 in every process.
     let session: String
     private let now: () -> Date
     private let uptime: () -> TimeInterval
@@ -50,7 +45,6 @@ final class DiagnosticLogger {
         self.now = now
         self.uptime = uptime
         self.session = session
-        // A custom --diagnostic-log path only reserves its original .1 sibling.
         let count = archiveCount ?? (logURL == Self.defaultLogURL ? 60 : 1)
         file = DiagnosticLogFile(logURL: logURL, rotationSize: max(1, rotationSize), archiveCount: max(1, count))
         let date = now()
@@ -64,16 +58,12 @@ final class DiagnosticLogger {
         }
     }
 
-    /// Benchmark hook: sees each event name with its uptime, logged or not.
     var eventObserver: ((String) -> Void)?
 
-    /// Benchmark hook for an event that is never written to the log.
     func observe(_ event: String) {
         eventObserver?(event)
     }
 
-    /// The latest event and when it was recorded (system uptime), logged or not.
-    /// A main_thread_stall names it as the phase that blocked.
     private(set) var lastEvent: (name: String, uptime: TimeInterval)?
 
     func record(_ event: String, details: @autoclosure () -> [String: String] = [:]) {
@@ -91,7 +81,6 @@ final class DiagnosticLogger {
         queue.async { [file] in file.append(entry) }
     }
 
-    /// Only for shutdown and consumers that need a complete file immediately.
     func flush() {
         queue.sync {}
     }
@@ -110,8 +99,6 @@ final class DiagnosticLogger {
         }
     }
 
-    /// Geometry of one window operation. Identifies the app by bundle identifier
-    /// and PID only; the localized app name and the window title are not recorded.
     func recordWindowGeometry(
         event: String,
         bundleIdentifier: String?,
@@ -149,16 +136,12 @@ final class DiagnosticLogger {
     }
 }
 
-/// Mutable state is confined to the logger's serial queue.
 private final class DiagnosticLogFile: @unchecked Sendable {
     private static let retentionDuration: TimeInterval = 30 * 24 * 60 * 60
     private static let maximumWriteBackoff: TimeInterval = 60
     private let logURL: URL
-    /// Newest first. At 5 MiB each this allows about 10 MiB per day for a month.
     let archives: [URL]
-    /// Archives never receive appends. Only rescan one when its oldest entry expires.
     private var oldestEntry: [URL: Date] = [:]
-    /// Consecutive failed writes. Each one doubles the pause before the next attempt.
     private(set) var writeFailures = 0
     private(set) var writeAttempts = 0
 
@@ -245,11 +228,8 @@ private final class DiagnosticLogFile: @unchecked Sendable {
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
         )
-        // O_APPEND makes every write land at the current end even if another
-        // handle or a prune touched the file; the mode applies only on creation.
         let descriptor = open(logURL.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw PrivateFile.posixError() }
-        // Logs written by earlier versions were world-readable.
         _ = fchmod(descriptor, 0o600)
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         fileSize = Int((try? handle.seekToEnd()) ?? 0)
@@ -265,7 +245,6 @@ private final class DiagnosticLogFile: @unchecked Sendable {
     private func rotate() {
         closeHandle()
         do {
-            // Shift oldest first. rename atomically replaces the oldest archive at the limit.
             for (source, destination) in zip([logURL] + archives, archives).reversed() {
                 if rename(source.path, destination.path) != 0 {
                     if errno == ENOENT && source != logURL { continue }
@@ -279,7 +258,6 @@ private final class DiagnosticLogFile: @unchecked Sendable {
         }
     }
 
-    /// A previous crash may have left a partial line. Wall time can step backwards.
     private static func retainedEntries(in data: Data, cutoff: Date) -> (Data, Date?) {
         let decoder = JSONDecoder()
         var oldest: Date?
@@ -298,7 +276,6 @@ private final class DiagnosticLogFile: @unchecked Sendable {
 
     struct Entry: Encodable, Sendable {
         let timestamp: Date
-        /// Monotonic (system uptime, paused during sleep): wall time can step.
         let uptimeMs: Double
         let session: String
         let event: String

@@ -1,27 +1,18 @@
 import Foundation
 
 extension GestureCallbackState {
-    /// The main thread's drag-pasteboard check this frame asked for, taken once.
     mutating func takeDropCheck() -> (@Sendable () -> Void)? {
         guard dropCheckDue else { return nil }
         dropCheckDue = false
         return requestDropCheck
     }
 
-    /// Record the main thread's answer. Ignored while the button is up: an answer for a
-    /// press that already ended must not carry into the next one.
     mutating func setHeldClickCarriesDrop(_ carries: Bool) {
         guard !carries || buttonWasDown else { return }
         heldClickCarriesDrop = carries
     }
 
-    /// The pointer move Stagehand makes for macOS in this frame, in points (CG direction),
-    /// or nil. Only while macOS has the touch locked for its own gesture, only the held
-    /// finger is down, and macOS has sent no real drag recently: once it moves the pointer
-    /// again, Stagehand stops within one frame, so the two never move it together.
     mutating func takeHeldClickPointerMove(now: TimeInterval, buttonDown: Bool) -> HeldClickPointerMove? {
-        // Taken once: a frame the validator rejects never reaches excludingHeldClick,
-        // and must not post the previous frame's movement again.
         let delta = heldClickFrameDelta
         heldClickFrameDelta = (0, 0)
         if !buttonDown { pointerLockedBesideHeldClick = false }
@@ -38,17 +29,11 @@ extension GestureCallbackState {
         let reanchor = !syntheticAnchorValid
         if reanchor { syntheticStats.reanchors &+= 1 }
         syntheticAnchorValid = true
-        // MultitouchSupport y grows upward; CG y grows downward. A trackpad is wider than
-        // it is tall, so a height is a smaller distance than a width.
         return HeldClickPointerMove(dx: delta.x * heldDragPointsPerPadWidth,
                                     dy: -delta.y * heldDragPointsPerPadWidth * trackpadAspect,
                                     reanchor: reanchor)
     }
 
-    /// Leaves out the finger holding a click. It must have been touching in the frame
-    /// before the button went down, and fewer fingers than a swipe were down, with no
-    /// swipe under way: a swipe that presses the pad keeps its fingers, and fingers that
-    /// land while a mouse button is already held are new in that frame.
     mutating func excludingHeldClick(from contacts: [GestureContact], buttonDown: Bool) -> [GestureContact] {
         let ids = Set(contacts.map(\.id))
         heldClickContactIDs.formIntersection(ids)
@@ -56,8 +41,6 @@ extension GestureCallbackState {
             if contacts.count < recognizer.configuredFingerCount {
                 heldClickContactIDs = ids.intersection(previousContactIDs)
             } else if traceGestures {
-                // The swipe fingers were down before the click: nothing is left out, and
-                // the extra contact keeps a swipe from beginning, as before.
                 NSLog("[DEBUG-gesture] click with %d contacts down; no held click left out", contacts.count)
             }
         }

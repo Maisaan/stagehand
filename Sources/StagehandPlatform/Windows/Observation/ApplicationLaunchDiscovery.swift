@@ -1,7 +1,5 @@
 import Foundation
 
-/// Launch, reopening a windowless app, and AX window-created notifications can all
-/// precede a usable window. Recheck after launch/activation with a bounded budget.
 @MainActor
 final class ApplicationLaunchDiscovery {
     private var tasks: [Int32: Task<Void, Never>] = [:]

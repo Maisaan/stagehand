@@ -1,5 +1,4 @@
 import AppKit
-import StagehandCore
 import StagehandPlatform
 
 extension AppDelegate {
@@ -36,8 +35,6 @@ extension AppDelegate {
         NSApp.setActivationPolicy(.accessory)
     }
 
-    /// From open Settings, onboarding is a sheet that rides on the Settings tile.
-    /// Otherwise, as on first launch, it is a window of its own.
     @objc func openOnboarding() {
         guard let model else { return }
         model.refreshPermissions()

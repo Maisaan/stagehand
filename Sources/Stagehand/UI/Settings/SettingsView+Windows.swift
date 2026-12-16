@@ -106,7 +106,6 @@ extension SettingsView {
         }
     }
 
-
     private func windowRow(_ window: WindowRecord, inSpace spaceIndex: Int) -> some View {
         HStack(spacing: 10) {
             PhosphorIcon(.dotsSixVertical)
@@ -164,7 +163,6 @@ extension SettingsView {
         .padding(.vertical, 2)
         .draggable(window.id)
         .dropDestination(for: String.self) { draggedIDs, _ in
-            // Reordering moves whole tiles, so indices are tile indices.
             guard let draggedID = draggedIDs.first,
                   let destination = model.state.spaces[spaceIndex].tileIndex(of: window.id),
                   model.state.spaces[spaceIndex].windowIDs.contains(draggedID) else { return false }

@@ -5,16 +5,12 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
 
     public var isPaused: Bool
     public internal(set) var spaces: [SpaceState]
-    /// The focused space; its display is the focused display.
     public internal(set) var activeSpaceIndex: Int
-    /// The space each other display shows.
     public internal(set) var shownSpaceIndices: [DisplayID: Int]
-    /// Runtime only, never saved.
     public internal(set) var displays = DisplayList()
 
     public var currentSpace: SpaceState { spaces[activeSpaceIndex] }
     public var focusedWindowID: String? { currentSpace.focusedWindowID }
-    /// The focused display's picker: its occupied spaces and the active space.
     public var displayedSpaceIndices: [Int] {
         spaces.indices.filter {
             $0 == activeSpaceIndex || (!spaces[$0].windowIDs.isEmpty && display(ofSpace: $0) == focusedDisplay)
@@ -34,7 +30,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         self.shownSpaceIndices = shownSpaceIndices.filter { (0..<Self.spaceCount).contains($0.value) }
     }
 
-    /// Restore returning windows without undoing changes to windows already in the workspace.
     public mutating func restoreMemberships(windowIDs: Set<String>, from savedState: WorkspaceState) {
         let returningIDs = windowIDs.subtracting(spaces.flatMap(\.windowIDs))
         for index in spaces.indices {
@@ -44,9 +39,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
                    savedTile.isMultiPane, spaces[index].rejoin(windowID: windowID, savedTile: savedTile) {
                     continue
                 }
-                // Insert before the next surviving neighbor's tile, preserving the
-                // current order of windows the user has already resumed and rearranged.
-                // Otherwise a returning window comes back as a tile of its own.
                 let nextID = savedSpace.windowIDs.dropFirst(offset + 1)
                     .first { spaces[index].contains(windowID: $0) }
                 let insertionIndex = nextID.flatMap { spaces[index].tileIndex(of: $0) }
@@ -64,9 +56,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         }
     }
 
-    /// Reconcile against all live managed windows, including windows in other spaces.
-    /// Only globally unknown windows are added: to the space shown on the display
-    /// `displayOfWindow` names, else to the active space.
     public mutating func reconcile(
         windowIDs: [String],
         initialWidthFractions: [String: Double] = [:],
@@ -93,8 +82,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         }
     }
 
-    /// Keeps numbered shortcuts stable; empty spaces disappear from the picker.
-    /// The focused display's own occupied spaces come first, so focus stays on it.
     private func spaceAfterActiveEmptied() -> Int {
         let display = focusedDisplay
         let onDisplay = spaces.indices.filter { self.display(ofSpace: $0) == display }
@@ -105,9 +92,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return onDisplay.first ?? 0
     }
 
-    /// The space focus follows when macOS focuses `windowID`: the active space
-    /// when it holds the window, else the space `display` shows when that holds
-    /// it, else the first space holding it.
     public func spaceIndex(followingFocusTo windowID: String, onDisplay display: DisplayID?) -> Int? {
         if currentSpace.contains(windowID: windowID) { return activeSpaceIndex }
         if let shown = display.flatMap(shownSpaceIndex(on:)), spaces[shown].contains(windowID: windowID) {
@@ -132,7 +116,6 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
 }
 
 extension Sequence where Element == SpaceState {
-    /// The number of spaces that contain the window.
     public func membershipCount(of windowID: String) -> Int {
         count { $0.contains(windowID: windowID) }
     }

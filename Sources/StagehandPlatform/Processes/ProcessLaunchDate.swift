@@ -1,9 +1,6 @@
 import AppKit
 import Darwin
 
-/// When a process started, used with its pid to tell one process from a later
-/// reuse of the same pid. `NSRunningApplication.launchDate` is nil for some
-/// apps, Finder among them, so the kernel's process start time stands in.
 public enum ProcessLaunchDate {
     public static func launchDate(for app: NSRunningApplication) -> Date? {
         app.launchDate ?? kernelStartDate(pid: app.resolvedProcessIdentifier)
@@ -14,8 +11,6 @@ public enum ProcessLaunchDate {
         return kernelStartDate(pid: pid)
     }
 
-    /// The start time recorded in the kernel process table, to the microsecond.
-    /// Nil when no process has that pid.
     static func kernelStartDate(pid: pid_t) -> Date? {
         guard pid > 0 else { return nil }
         guard let (info, size) = KernelProcessInfo.record(pid: pid),

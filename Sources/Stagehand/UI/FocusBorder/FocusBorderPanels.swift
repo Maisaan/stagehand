@@ -17,7 +17,6 @@ final class FocusBorderPanels {
 
     private func panel(at index: Int) -> OverlayPanel {
         if panels.indices.contains(index) { return panels[index] }
-        // Stay above clicked normal windows and below floating windows such as picture-in-picture.
         let panel = OverlayPanel(level: NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1))
         let borderView = BorderView()
         borderView.color = color
@@ -41,15 +40,11 @@ final class FocusBorderPanels {
         let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: cornerRadius, sheet: sheet)
         let windowOpacity: CGFloat = (sheet != nil && sheet?.avoidsOverlay == false)
             ? BorderView.sheetOwnerOpacity : 1
-        func appKitFrame(_ rect: CGRect) -> CGRect {
-            CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
-        }
+        let primaryTop = primary.frame.maxY
         let shown = pieces.indices.map(panel(at:))
-        // Frame changes remain synchronous, including throughout a native live resize.
-        // Each is a WindowServer round trip, which queues behind a slow window-list call.
         MainThreadActivity.during("borderWindow setFrame") {
             for (panel, piece) in zip(shown, pieces) {
-                let converted = appKitFrame(piece.panel)
+                let converted = AccessibilityCoordinates.flipped(piece.panel, primaryTop: primaryTop)
                 if panel.frame != converted { panel.setFrame(converted, display: false) }
                 (panel.contentView as? BorderView)?.showOutline(
                     of: piece.outline, radius: piece.cornerRadius, from: piece.panel,
@@ -62,8 +57,6 @@ final class FocusBorderPanels {
         }
         let raised = shown.filter { !$0.isVisible || focusChanged || raiseBorder }
         if !raised.isEmpty {
-            // Relative ordering does not reliably raise a panel above another app's
-            // window. Front ordering is confined to the border's window level.
             MainThreadActivity.during("borderWindow orderFront") { raised.forEach { $0.orderFrontRegardless() } }
         }
         if focusChanged {

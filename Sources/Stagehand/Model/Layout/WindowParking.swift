@@ -7,14 +7,11 @@ func preferredParkingSide(for frame: CGRect?, relativeTo bounds: CGRect) -> Wind
     return frame.midX < bounds.midX ? .left : .right
 }
 
-/// With one shared edge, the free side every time keeps the parking check's side stable.
 func freeParkingSide(preferred: WindowParkingSide?, sharedEdges: Set<WindowParkingSide>) -> WindowParkingSide? {
     guard sharedEdges.count == 1 else { return preferred }
     return sharedEdges.contains(.left) ? .right : .left
 }
 
-/// The display the window is on when one of its spaces is there, else the first
-/// candidate: the display of its lowest-numbered space.
 func displayToParkOn(candidates: [Display], displays: [Display], currentFrame: CGRect?) -> Display? {
     guard candidates.count > 1, let currentFrame else { return candidates.first }
     let onDisplay = displays.max { $0.frame.overlapArea(with: currentFrame) < $1.frame.overlapArea(with: currentFrame) }
