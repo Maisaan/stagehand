@@ -261,8 +261,16 @@ extension WindowSystem {
         } else if let windowNumber = candidate.windowNumber {
             return "\(appPID):\(windowNumber)"
         }
-        nextFallbackID += 1
-        return "\(appPID):fallback:\(nextFallbackID)"
+        return Self.unjournaledFallbackID(pid: appPID, counter: &nextFallbackID,
+                                          journaledIDs: recovery.journal.records.keys)
+    }
+
+    static func unjournaledFallbackID(pid: pid_t, counter: inout UInt64, journaledIDs: some Collection<String>) -> String {
+        while true {
+            counter += 1
+            let id = "\(pid):fallback:\(counter)"
+            if !journaledIDs.contains(id) { return id }
+        }
     }
 
     private func track(_ candidate: ApplicationWindowRead.Candidate, id: String, record: WindowRecord, pid appPID: pid_t) {
