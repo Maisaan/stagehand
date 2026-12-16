@@ -55,10 +55,9 @@ extension PaneTree {
 
     /// Adds `windowID` beside the pane of `mate`, along `axis`, after it or
     /// before it. Within a split along that axis it becomes the mate's sibling
-    /// with `weight`, or the average of its new siblings' weights; otherwise the
+    /// with the average of its new siblings' weights; otherwise the
     /// mate's pane becomes a split of the two.
-    func inserting(_ windowID: String, beside mate: String, along axis: SplitAxis, after: Bool,
-                   weight: Double? = nil) -> PaneTree {
+    func inserting(_ windowID: String, beside mate: String, along axis: SplitAxis, after: Bool) -> PaneTree {
         switch self {
         case .pane(let id):
             guard id == mate else { return self }
@@ -67,13 +66,12 @@ extension PaneTree {
         case .split(let splitAxis, var children, var weights):
             guard let index = children.firstIndex(where: { $0.contains(mate) }) else { return self }
             if splitAxis == axis, case .pane = children[index] {
-                let newWeight = weight.map { Self.usableWeight($0) } ?? weights.reduce(0, +) / Double(weights.count)
+                let newWeight = weights.reduce(0, +) / Double(weights.count)
                 children.insert(.pane(windowID: windowID), at: after ? index + 1 : index)
                 weights.insert(newWeight, at: after ? index + 1 : index)
                 return .split(axis: splitAxis, children: children, weights: weights)
             }
-            children[index] = children[index].inserting(windowID, beside: mate, along: axis, after: after,
-                                                        weight: weight)
+            children[index] = children[index].inserting(windowID, beside: mate, along: axis, after: after)
             return .split(axis: splitAxis, children: children, weights: weights)
         }
     }
