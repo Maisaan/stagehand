@@ -27,7 +27,7 @@ extension StagehandModel {
         while (changes.isProcessing || ribbonMotion.isRunning) && ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(20))
         }
-        guard isRunning, !isSuspended,
+        guard isManaging,
               let emptyIndex = state.spaces.indices.last(where: { state.spaces[$0].windowIDs.isEmpty }) else {
             return "Last-close setup failed. Running: \(isRunning). Warning: \(warning ?? "none")"
         }
@@ -84,7 +84,7 @@ extension StagehandModel {
         var focusChecks: [String] = []
         if includeSettings {
             for id in state.currentSpace.windowIDs {
-                guard isRunning, !isSuspended, ContinuousClock.now < deadline else { break }
+                guard isManaging, ContinuousClock.now < deadline else { break }
                 focusWindow(id)
                 while (changes.isProcessing || ribbonMotion.isRunning) && ContinuousClock.now < deadline {
                     try? await Task.sleep(for: .milliseconds(20))
@@ -149,7 +149,7 @@ extension StagehandModel {
         while changes.isProcessing && ContinuousClock.now < preparationDeadline {
             try? await Task.sleep(for: .milliseconds(20))
         }
-        guard isRunning, !isSuspended, state.currentSpace.windowIDs.isEmpty else {
+        guard isManaging, state.currentSpace.windowIDs.isEmpty else {
             return "Discovery failed: could not establish the empty-space fixture. Warning: \(warning ?? "none")"
         }
         let emptySpaceIndex = state.activeSpaceIndex

@@ -14,7 +14,7 @@ extension StagehandModel {
         case .notAnswering:
             // The app the user is in keeps its windows until navigation leaves it,
             // so focus does not jump and keys typed during the hang stay with it.
-            guard isRunning, !isSuspended, windows.contains(where: { $0.pid == pid }) else { return }
+            guard isManaging, windows.contains(where: { $0.pid == pid }) else { return }
             setApplicationAside(pid: pid, detectedBy: "responsiveness")
         case .answeringAgain:
             if isRunning {

@@ -52,11 +52,8 @@ extension StagehandModel {
         }
         if request == .preferences, !focused { return .completed }
         lastFocusTokenExpired = token.map { expiredTokens.remove($0) != nil } ?? false
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
-        guard isRunning, !isSuspended, !Task.isCancelled else {
+        guard confirmHomeDesktop() else { return .interrupted }
+        guard isManaging, !Task.isCancelled else {
             if let token { focusGate.cancelTransfer(token: token) }
             return .interrupted
         }
@@ -82,17 +79,11 @@ extension StagehandModel {
     /// Gives the keyboard to the invisible holder on an empty space.
     func takeKeyboardForEmptySpace(on availableFrame: CGRect, token: UInt64?,
                                         changeID: Int?) async -> LayoutOutcome {
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
+        guard confirmHomeDesktop() else { return .interrupted }
         stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
         let focus = await emptySpace.takeKeyboard(on: availableFrame)
         if focus.isConfirmed { stampTrace(changeID) { $0.focusConfirmed = $0.focusConfirmed ?? ChangeTrace.now } }
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
+        guard confirmHomeDesktop() else { return .interrupted }
         guard focus.isConfirmed, isRunning, !isSuspended, !Task.isCancelled else {
             if let token { focusGate.cancelTransfer(token: token) }
             warning = "Stagehand couldn't show the desktop. It paused and restored your windows."

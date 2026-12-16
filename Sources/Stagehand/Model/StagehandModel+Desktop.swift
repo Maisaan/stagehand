@@ -124,7 +124,15 @@ extension StagehandModel {
     }
 
     func displayArrangementSettled() {
-        guard isRunning, !isSuspended, applyDisplays(displayArrangement, anchoringNewDisplays: true) else { return }
+        guard isManaging, applyDisplays(displayArrangement, anchoringNewDisplays: true) else { return }
         enqueue(.preferences)
+    }
+
+    func confirmHomeDesktop() -> Bool {
+        guard desktopScope.refresh() == .home else {
+            nativeDesktopChanged()
+            return false
+        }
+        return true
     }
 }

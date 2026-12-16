@@ -30,7 +30,7 @@ extension StagehandModel {
                       isRunning, isSuspended, changes.isProcessing, String(describing: gestureAxis))
             }
         }
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         switch event {
         case .began(let axis, let displacement, let mode):
             guard desktopScope.refresh() == .home else { return }

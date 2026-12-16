@@ -5,7 +5,7 @@ import StagehandPlatform
 /// Reactions to windows and apps changing outside a layout pass.
 extension StagehandModel {
     func windowTitleChanged(windowID: String, title: String) {
-        guard isRunning, !isSuspended,
+        guard isManaging,
               let index = windows.firstIndex(where: { $0.id == windowID }) else { return }
         windows[index] = windows[index].withTitle(title)
         overlays.updateNavigation(state: state, windows: windows)
@@ -15,7 +15,7 @@ extension StagehandModel {
     /// reported their destruction while it quit.
     func applicationTerminated(pid: Int32) {
         if setAsidePIDs.remove(pid) != nil { updateSetAsideNotice() }
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         if windows.contains(where: { $0.pid == pid }) {
             removeFromRibbon(forgetFocus: true, event: "application_removed", remove: {
                 removeTerminatedApplication(
@@ -64,7 +64,7 @@ extension StagehandModel {
         remove: () -> Set<String>,
         details: (Set<String>) -> [String: String]
     ) -> Bool {
-        guard isRunning, !isSuspended else { return false }
+        guard isManaging else { return false }
         refreshTask?.cancel()
         let previousState = state
         let previousWindows = windows
@@ -107,7 +107,7 @@ extension StagehandModel {
     }
 
     func windowDeminiaturized(windowID: String) {
-        guard isRunning, !isSuspended,
+        guard isManaging,
               let window = windowSystem.record(windowID: windowID) else { return }
         refreshTask?.cancel()
         guard restoreAvailableWindow(
@@ -174,7 +174,7 @@ extension StagehandModel {
     }
 
     func observedFocusChanged(windowID: String) {
-        guard isRunning, !isSuspended, !changes.isProcessing, gestureBase == nil,
+        guard isManaging, !changes.isProcessing, gestureBase == nil,
               windows.contains(where: { $0.id == windowID }), desktopScope.refresh() == .home else { return }
         if windowID == state.focusedWindowID {
             // Activating the already-selected app can raise its window above the

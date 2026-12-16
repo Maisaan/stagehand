@@ -53,11 +53,8 @@ extension StagehandModel {
                 unavailability: { windowSystem.unavailability(windowID: $0) },
                 canRetry: { self.isRunning && !self.isSuspended && self.desktopScope.refresh() == .home }
             )
-            guard isRunning, !isSuspended, !Task.isCancelled else { return .interrupted }
-            guard desktopScope.refresh() == .home else {
-                nativeDesktopChanged()
-                return .interrupted
-            }
+            guard isManaging, !Task.isCancelled else { return .interrupted }
+            guard confirmHomeDesktop() else { return .interrupted }
             switch parking {
             case .unavailable(let reason):
                 dropUnavailableWindow(window.id, reason: reason, detectedBy: "parking")

@@ -30,7 +30,7 @@ extension StagehandModel {
         }
         if context.token != nil, run.destinationPID != nil {
             try? await Task.sleep(for: Self.heldInputDeliveryAllowance)
-            guard isRunning, !isSuspended, !Task.isCancelled else { return .interrupted }
+            guard isManaging, !Task.isCancelled else { return .interrupted }
         }
         return nil
     }
@@ -38,7 +38,7 @@ extension StagehandModel {
     private func slideAndFocus(_ context: LayoutContext, _ layout: LayoutPass, visibleIDs: Set<String>,
                                sliding: [WindowPlacement]) async -> SlideRun {
         let starts = slideStartFrames(sliding, layout)
-        let targets = Dictionary(sliding.map { ($0.windowID, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        let targets = sliding.framesByWindowID
         let token = context.token, changeID = context.changeID, request = context.request
         var slideFinished = false
         var focusOutcome = LayoutOutcome.completed
@@ -101,7 +101,7 @@ extension StagehandModel {
 
     private func slideTranslationOutcome(settled: Bool, token: UInt64?) -> RibbonTranslationOutcome {
         if settled { return .readyForFocus }
-        guard isRunning, !isSuspended, !Task.isCancelled else { return .failed }
+        guard isManaging, !Task.isCancelled else { return .failed }
         guard changes.count > 0 else { return .readyForFocus }
         guard let token else { return .superseded }
         return focusGate.cancelTransferIfEmpty(token: token) ? .superseded : .readyForFocus
@@ -140,11 +140,8 @@ extension StagehandModel {
     private func correctFocusedFrameAfterSlide(_ focusedID: String,
                                                placements: [WindowPlacement]) async -> LayoutOutcome? {
         var frame = await windowSystem.framesOffMain([focusedID])[focusedID]
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
-        guard isRunning, !isSuspended, !Task.isCancelled else { return .interrupted }
+        guard confirmHomeDesktop() else { return .interrupted }
+        guard isManaging, !Task.isCancelled else { return .interrupted }
         if let target = placements.first(where: { $0.windowID == focusedID })?.frame,
            let actual = frame, !framesMatch(observed: actual, target: target) {
             let written = MainThreadActivity.during("layout frame write") {
@@ -166,18 +163,15 @@ extension StagehandModel {
         if let token = context.token, let destinationPID = layout.destinationPID {
             commitHeldInput(token: token, to: destinationPID, changeID: context.changeID)
             try? await Task.sleep(for: Self.heldInputDeliveryAllowance)
-            guard isRunning, !isSuspended, !Task.isCancelled else { return .interrupted }
+            guard isManaging, !Task.isCancelled else { return .interrupted }
         }
         guard let focused = state.focusedWindowID else {
             focusBorder.hide()
             return nil
         }
         let frame = await windowSystem.framesOffMain([focused])[focused]
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
-        guard isRunning, !isSuspended, !Task.isCancelled else { return .interrupted }
+        guard confirmHomeDesktop() else { return .interrupted }
+        guard isManaging, !Task.isCancelled else { return .interrupted }
         if let frame {
             updateFocusBorder(windowID: focused, frame: frame, raiseBorder: true)
         } else {

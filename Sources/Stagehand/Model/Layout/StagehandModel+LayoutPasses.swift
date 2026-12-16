@@ -58,7 +58,7 @@ extension StagehandModel {
         if let slideFrom = context.slideFrom, !context.sharedEdges.isEmpty {
             let slide = sharedEdgeSafeSlide(
                 from: slideFrom,
-                to: Dictionary(placements.map { ($0.windowID, $0.frame) }, uniquingKeysWith: { first, _ in first }),
+                to: placements.framesByWindowID,
                 displayFrame: context.display.frame,
                 sharedEdges: context.sharedEdges
             )
@@ -129,8 +129,7 @@ extension StagehandModel {
             // for activation kept the old space on screen until it finished.
             windowSystem.raiseWithoutActivating(windowID: record.id)
             let shownIDs = Set(layout.placements.filter(\.isVisible).map(\.windowID)).subtracting(layout.heldElsewhere)
-            let frames = Dictionary(layout.placements.map { ($0.windowID, $0.frame) },
-                                    uniquingKeysWith: { first, _ in first })
+            let frames = layout.placements.framesByWindowID
             if let outcome = await parkWindowsOutsideLayout(keeping: shownIDs, layoutFrames: frames) {
                 return outcome
             }
@@ -148,11 +147,8 @@ extension StagehandModel {
                                 _ layout: LayoutPass) async -> [String: CGRect]? {
         guard context.slideFrom == nil else { return layout.acceptedFrames }
         let actualFrames = await windowSystem.framesOffMain(visible.map(\.windowID))
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return nil
-        }
-        guard isRunning, !isSuspended, !Task.isCancelled else {
+        guard confirmHomeDesktop() else { return nil }
+        guard isManaging, !Task.isCancelled else {
             if let token = context.token { focusGate.cancelTransfer(token: token) }
             return nil
         }

@@ -30,6 +30,8 @@ enum WindowParkingOutcome: Equatable {
     case failed
 }
 
+let windowWriteRetryDelays: [Duration] = [.milliseconds(8), .milliseconds(24), .milliseconds(56)]
+
 @MainActor
 func parkWindow(
     windowID: String,
@@ -38,7 +40,7 @@ func parkWindow(
     unavailability: (String) -> WindowUnavailability? = { _ in nil },
     canRetry: () -> Bool = { true }
 ) async -> WindowParkingOutcome {
-    for delay in [Duration.zero, .milliseconds(8), .milliseconds(24), .milliseconds(56)] {
+    for delay in [Duration.zero] + windowWriteRetryDelays {
         if delay != .zero {
             do { try await Task.sleep(for: delay) }
             catch { return .deferred }

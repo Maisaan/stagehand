@@ -77,7 +77,7 @@ extension StagehandModel {
     /// Queues a tile change behind earlier changes. Whether it fits is decided
     /// when it starts; a refusal goes to `onTileChangeRefused`.
     func changeTiles(_ change: TileChange, gestureID: Int? = nil) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         if gestureAxis != nil {
             input.cancelGestureSequence()
             resetGestureTracking()

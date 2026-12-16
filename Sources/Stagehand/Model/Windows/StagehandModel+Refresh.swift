@@ -11,7 +11,7 @@ extension StagehandModel {
     }
 
     func scheduleRefresh(immediately: Bool = false) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         // A change during a read: keep that read and scan once more after it.
         // Cancelling it threw the read away and waited out the debounce again
         // (a launch on 2026-10-26 15:25:15 local lost ~110 ms and a full scan).
@@ -106,10 +106,7 @@ extension StagehandModel {
     }
 
     func refreshWindows(forceLayout: Bool = false) {
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return
-        }
+        guard confirmHomeDesktop() else { return }
         applyRefresh(windowSystem.scanWindows(), forceLayout: forceLayout)
     }
 

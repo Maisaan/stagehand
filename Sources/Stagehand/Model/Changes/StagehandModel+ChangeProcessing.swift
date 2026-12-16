@@ -22,11 +22,8 @@ extension StagehandModel {
         if traceGestures, gestureAxis != nil {
             NSLog("[DEBUG-gesture] layout requested during drag: %@", String(describing: change))
         }
-        guard isRunning, !isSuspended else { return }
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return
-        }
+        guard isManaging else { return }
+        guard confirmHomeDesktop() else { return }
         if change == .preferences, changes.contains(where: { $0.change == .preferences }) { return }
         // Capture typing before the asynchronous AX activation starts.
         let token = change.policy.beginInputTransfer {

@@ -25,7 +25,7 @@ extension StagehandModel {
         case .togglePause: isRunning ? pause() : start()
         case .toggleShortcutHints: overlays.toggleShortcutHints()
         case .toggleFileExplorer:
-            guard isRunning, !isSuspended, !isRecordingShortcut, !pointer.isButtonDown,
+            guard isManaging, !isRecordingShortcut, !pointer.isButtonDown,
                   desktopScope.refresh() == .home else { return }
             overlays.toggleFileExplorer(requiresNotchHover: fileExplorerRequiresNotchHover)
         default:
@@ -35,7 +35,7 @@ extension StagehandModel {
                 changeTiles(tileChange, gestureID: gestureID)
                 return
             }
-            guard isRunning, !isSuspended else { return }
+            guard isManaging else { return }
             if gestureAxis != nil {
                 input.cancelGestureSequence()
                 resetGestureTracking()
@@ -46,44 +46,44 @@ extension StagehandModel {
     }
 
     func removeMembership(windowID: String) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.remove(windowID))
     }
 
     func shareMembership(windowID: String, spaceIndex: Int) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.share(windowID: windowID, spaceIndex: spaceIndex))
     }
 
     func focusWindow(_ id: String) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.focus(id))
     }
 
     func moveMembership(windowID: String, fromSpaceIndex: Int, toSpaceIndex: Int) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.moveMembership(windowID: windowID, fromSpaceIndex: fromSpaceIndex,
                                 toSpaceIndex: toSpaceIndex))
     }
 
     func shareMembership(windowID: String, fromSpaceIndex: Int, toSpaceIndex: Int) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.shareMembership(windowID: windowID, fromSpaceIndex: fromSpaceIndex,
                                  toSpaceIndex: toSpaceIndex))
     }
 
     func removeMembership(windowID: String, fromSpaceIndex: Int) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.removeMembership(windowID: windowID, fromSpaceIndex: fromSpaceIndex))
     }
 
     func reorderWindow(windowID: String, toIndex: Int, spaceIndex: Int) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.reorderWindow(windowID: windowID, toIndex: toIndex, spaceIndex: spaceIndex))
     }
 
     func focusWindow(_ id: String, inSpace spaceIndex: Int) {
-        guard isRunning, !isSuspended else { return }
+        guard isManaging else { return }
         enqueue(.focusInSpace(windowID: id, spaceIndex: spaceIndex))
     }
 

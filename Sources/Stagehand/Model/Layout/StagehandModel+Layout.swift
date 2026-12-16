@@ -18,10 +18,7 @@ extension StagehandModel {
         let layoutStart = ContinuousClock.now
         // Read before any await: work that outlives the change keeps its own ID.
         let changeID = activeChange?.id
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
+        guard confirmHomeDesktop() else { return .interrupted }
         let arrangement = displayArrangement
         guard let display = focusedDisplay(in: arrangement) else {
             if let token { focusGate.cancelTransfer(token: token) }
@@ -69,12 +66,8 @@ extension StagehandModel {
         }
         let animatedWindowIDs = context.slideFrom == nil ? Set<String>() : Set(sliding.map(\.windowID))
         guard preferenceFocusStillMatches(context.request) else { return .completed }
-        guard desktopScope.refresh() == .home else {
-            nativeDesktopChanged()
-            return .interrupted
-        }
-        let placementFrames = Dictionary(layout.placements.map { ($0.windowID, $0.frame) },
-                                         uniquingKeysWith: { first, _ in first })
+        guard confirmHomeDesktop() else { return .interrupted }
+        let placementFrames = layout.placements.framesByWindowID
         if let outcome = await parkWindowsOutsideLayout(keeping: visibleIDs.union(animatedWindowIDs),
                                                         layoutFrames: placementFrames) {
             return outcome

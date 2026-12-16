@@ -4,7 +4,7 @@ import StagehandPlatform
 
 extension StagehandModel {
     func applyMotionFrames(_ frames: [String: CGRect]) {
-        guard isRunning, !isSuspended, desktopScope.relation == .home else {
+        guard isManaging, desktopScope.relation == .home else {
             ribbonMotion.cancel()
             if isRunning { nativeDesktopChanged() }
             return
@@ -99,7 +99,7 @@ extension StagehandModel {
             trace.firstAcknowledgedWrite = destinationID.flatMap { writes.firstAcknowledgedUptime[$0] }
         }
         guard completed else { return false }
-        guard isRunning, !isSuspended, !Task.isCancelled, desktopScope.refresh() == .home else { return false }
+        guard isManaging, !Task.isCancelled, desktopScope.refresh() == .home else { return false }
         let windowTargets = movePlaceholders(in: to)
         let visibleIDs = windowTargets.count == to.count ? visibleIDs : visibleIDs.filter { windowTargets[$0] != nil || to[$0] == nil }
         var visibleFrames = windowTargets.filter { visibleIDs.contains($0.key) }
@@ -115,10 +115,10 @@ extension StagehandModel {
         // round trip per try; parking defers the same case, and the refresh places it.
         var unreadable = commitFailures.filter { $0.actualFrame == nil }
         commitFailures.removeAll { $0.actualFrame == nil }
-        for delay in [8, 24, 56] where !commitFailures.isEmpty {
-            do { try await Task.sleep(for: .milliseconds(delay)) }
+        for delay in windowWriteRetryDelays where !commitFailures.isEmpty {
+            do { try await Task.sleep(for: delay) }
             catch { return false }
-            guard isRunning, !isSuspended, !Task.isCancelled,
+            guard isManaging, !Task.isCancelled,
                   desktopScope.refresh() == .home else { return false }
             let failedIDs = Set(commitFailures.map(\.windowID))
             visibleFrames = visibleFrames.filter { failedIDs.contains($0.key) }

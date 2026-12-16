@@ -160,7 +160,7 @@ extension StagehandModel {
     }
 
     func placeholderClicked(windowID: String, on display: DisplayID) {
-        guard isRunning, !isSuspended, let space = state.shownSpaceIndex(on: display),
+        guard isManaging, let space = state.shownSpaceIndex(on: display),
               state.spaces[space].contains(windowID: windowID) else { return }
         contestedHolderTrigger = .click
         focusWindow(windowID, inSpace: space)

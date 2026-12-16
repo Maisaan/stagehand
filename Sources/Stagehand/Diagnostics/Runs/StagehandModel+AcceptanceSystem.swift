@@ -185,7 +185,7 @@ extension StagehandModel {
             !self.isRunning || self.isSuspended
                 || (self.layoutIsIdle && parked.allSatisfy { system.parkingReadSinceDisplayChange(windowID: $0) })
         }
-        guard isRunning, !isSuspended else {
+        guard isManaging else {
             return ["\(label): Stagehand \(isRunning ? "suspended" : "paused") (\(warning ?? "no warning"))"]
         }
         guard laidOut else {
@@ -250,7 +250,7 @@ extension StagehandModel {
             return
         }
         _ = await events.wait(for: Self.layoutTimeout) { self.layoutIsIdle }
-        guard isRunning, !isSuspended, layoutIsIdle else {
+        guard isManaging, layoutIsIdle else {
             return report.record(check, failures: ["Stagehand was not running and idle before the switch"], ok: "")
         }
         let ribbonBefore = state

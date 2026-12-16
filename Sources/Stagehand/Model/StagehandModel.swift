@@ -391,5 +391,7 @@ final class StagehandModel: ObservableObject {
 
     var expiredTokens: Set<UInt64> = []
 
+    var isManaging: Bool { isRunning && !isSuspended }
+
     var focusedWindow: WindowRecord? { windows.first { $0.id == state.focusedWindowID } }
 }

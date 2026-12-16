@@ -29,7 +29,7 @@ extension StagehandModel {
         placeholders.onClick = { [weak self] id, display in self?.placeholderClicked(windowID: id, on: display) }
         overlays.fileExplorerHotCornerEnabled = fileExplorerHotCornerEnabled
         overlays.canRevealNavigation = { [weak self] in
-            guard let self, self.isRunning, !self.isSuspended else { return false }
+            guard let self, self.isManaging else { return false }
             return self.desktopScope.refresh() == .home
         }
         pointer.onCarriesDropChanged = { InputController.setHeldClickCarriesDrop($0) }
@@ -91,7 +91,7 @@ extension StagehandModel {
         }
         windowSystem.onSheetChange = { [weak self] id in
             // Redraw from the last frame: reading it now would wait on the app mid-animation.
-            guard let self, self.isRunning, !self.isSuspended,
+            guard let self, self.isManaging,
                   self.focusBorder.windowID == id, self.state.focusedWindowID == id,
                   let frame = self.focusBorder.frame else { return }
             if self.diagnostics.isEnabled {
@@ -115,7 +115,7 @@ extension StagehandModel {
             self.updateFocusBorder(windowID: id, frame: frame, refreshShape: false)
         }
         windowSystem.onAccessoryActivation = { [weak self] pid in
-            guard let self, self.isRunning, !self.isSuspended, let focused = self.focusedWindow,
+            guard let self, self.isManaging, let focused = self.focusedWindow,
                   let anchor = self.windowSystem.frame(windowID: focused.id),
                   let bounds = self.availableFrame else { return }
             self.windowSystem.centerCompanionPanel(pid: pid, over: anchor, within: bounds)
@@ -159,7 +159,7 @@ extension StagehandModel {
         focusGate.setShortcutBindings(shortcutBindings)
         focusGate.setPendingGestureCompletionCheck { InputController.hasPendingGestureCompletion() }
         focusGate.onBeforeKeyboardEvent = { [weak self] in
-            guard let self, self.isRunning, !self.isSuspended else { return }
+            guard let self, self.isManaging else { return }
             while let completion = self.input.takePendingGestureCompletion() {
                 InputArrival.delivering(completion.arrival) {
                     self.finishGesture(
