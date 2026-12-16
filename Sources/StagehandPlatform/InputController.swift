@@ -31,7 +31,7 @@ public final class InputController {
     private var isRunning = false
     private var eventHandler: EventHandlerRef?
     private var hotKeys: [EventHotKeyRef] = []
-    private var actions: [UInt32: NavigationAction] = [:]
+    private var hotKeyActions = HotKeyActionTable()
     private var shortcutIssues: [String] = []
     /// Saved shortcuts that load turned off. Cleared once the user saves a new set.
     private var shortcutLoadIssues: [String]
@@ -68,7 +68,7 @@ public final class InputController {
             let controller = Unmanaged<InputController>.fromOpaque(context).takeUnretainedValue()
             // Carbon delivers this handler on the application event loop.
             MainActor.assumeIsolated {
-                guard let action = controller.actions[identifier.id] else { return }
+                guard let action = controller.hotKeyActions.action(for: identifier.id) else { return }
                 let tapHandles = controller.navigationChordsHandledByTap?() ?? false
                 guard InputController.shouldDispatchHotKey(action, tapHandlesNavigation: tapHandles) else { return }
                 let arrival = InputArrival(source: .hotKeyCallback, eventUptime: nil, receivedUptime: received)
@@ -107,19 +107,19 @@ public final class InputController {
     private func registerHotKeys() {
         for hotKey in hotKeys { UnregisterEventHotKey(hotKey) }
         hotKeys.removeAll()
-        actions.removeAll()
+        hotKeyActions.removeAll()
         shortcutIssues.removeAll()
         guard !shortcutCaptureActive else {
             updateGestures()
             return
         }
-        for (index, binding) in shortcutBindings.filter(\.isEnabled).enumerated() {
-            let id = UInt32(index + 1)
+        for binding in shortcutBindings.filter(\.isEnabled) {
+            let id = hotKeyActions.nextID()
             var ref: EventHotKeyRef?
             let result = RegisterEventHotKey(binding.key, binding.modifiers, EventHotKeyID(signature: 0x53544748, id: id), GetApplicationEventTarget(), 0, &ref)
             if result == noErr, let ref {
                 hotKeys.append(ref)
-                actions[id] = binding.action
+                hotKeyActions.assign(binding.action, to: id)
             } else {
                 shortcutIssues.append("\(binding.label) isn't available because another app may already use it. Error \(result).")
             }
@@ -133,7 +133,7 @@ public final class InputController {
         gestures.stop()
         for hotKey in hotKeys { UnregisterEventHotKey(hotKey) }
         hotKeys.removeAll()
-        actions.removeAll()
+        hotKeyActions.removeAll()
         if let eventHandler { RemoveEventHandler(eventHandler) }
         eventHandler = nil
         isRunning = false
@@ -254,5 +254,27 @@ public final class InputController {
             }
         }
         return result
+    }
+}
+
+struct HotKeyActionTable {
+    private var lastID: UInt32 = 0
+    private var actions: [UInt32: NavigationAction] = [:]
+
+    mutating func nextID() -> UInt32 {
+        lastID = lastID == .max ? 1 : lastID + 1
+        return lastID
+    }
+
+    mutating func assign(_ action: NavigationAction, to id: UInt32) {
+        actions[id] = action
+    }
+
+    mutating func removeAll() {
+        actions.removeAll()
+    }
+
+    func action(for id: UInt32) -> NavigationAction? {
+        actions[id]
     }
 }
