@@ -161,47 +161,31 @@ enum WindowFocusAttempt {
     }
 
     static func run(driver: some WindowFocusDriving, recordDiagnostics: Bool = true) async -> WindowFocusReport {
-        if Task.isCancelled {
-            return WindowFocusReport(targetPID: driver.targetPID, outcome: .cancelled,
-                                     elapsedMilliseconds: driver.elapsedMilliseconds,
-                                     operations: [], initialObservation: nil, observations: [])
-        }
-        if driver.targetUnavailable {
-            return WindowFocusReport(targetPID: driver.targetPID, outcome: .unavailable,
-                                     elapsedMilliseconds: driver.elapsedMilliseconds,
-                                     operations: [], initialObservation: nil, observations: [])
-        }
-        let initialObservation = recordDiagnostics ? await driver.observe() : nil
-        if Task.isCancelled {
-            return WindowFocusReport(targetPID: driver.targetPID, outcome: .cancelled,
-                                     elapsedMilliseconds: driver.elapsedMilliseconds,
-                                     operations: [], initialObservation: initialObservation, observations: [])
-        }
-        if driver.targetUnavailable {
-            return WindowFocusReport(targetPID: driver.targetPID, outcome: .unavailable,
-                                     elapsedMilliseconds: driver.elapsedMilliseconds,
-                                     operations: [], initialObservation: initialObservation, observations: [])
-        }
-        let preparationOperations = await driver.prepare()
-        var operations = recordDiagnostics ? preparationOperations : []
+        var initialObservation: WindowFocusReport.Observation?
+        var operations: [WindowFocusReport.Operation] = []
         var observations: [WindowFocusReport.Observation] = []
-        if Task.isCancelled {
-            return WindowFocusReport(targetPID: driver.targetPID, outcome: .cancelled,
-                                     elapsedMilliseconds: driver.elapsedMilliseconds,
-                                     operations: operations, initialObservation: initialObservation,
-                                     observations: observations)
+        func interruption() -> WindowFocusReport.Outcome? {
+            if Task.isCancelled { return .cancelled }
+            if driver.targetUnavailable { return .unavailable }
+            return nil
         }
-        if driver.targetUnavailable {
-            return WindowFocusReport(targetPID: driver.targetPID, outcome: .unavailable,
-                                     elapsedMilliseconds: driver.elapsedMilliseconds,
-                                     operations: operations, initialObservation: initialObservation,
-                                     observations: observations)
+        func report(_ outcome: WindowFocusReport.Outcome) -> WindowFocusReport {
+            WindowFocusReport(targetPID: driver.targetPID, outcome: outcome,
+                              elapsedMilliseconds: driver.elapsedMilliseconds,
+                              operations: operations, initialObservation: initialObservation,
+                              observations: observations)
         }
-        // Most switches finish in the first 180 ms. Allow slow activation some
+        if let stop = interruption() { return report(stop) }
+        initialObservation = recordDiagnostics ? await driver.observe() : nil
+        if let stop = interruption() { return report(stop) }
+        let preparationOperations = await driver.prepare()
+        operations = recordDiagnostics ? preparationOperations : []
+        if let stop = interruption() { return report(stop) }
+        // Most switches finish in the fast phase. Allow slow activation some
         // time without repeatedly sending AX setters, then extend only while
         // the target is active or AX itself is temporarily unavailable.
         let startElapsed = driver.elapsedMilliseconds
-        let fastDeadline = startElapsed + 180
+        let fastDeadline = startElapsed + WindowTuning.focusFastPhaseMilliseconds
         let resyncAfter = startElapsed + WindowTuning.focusActivationResyncDelayMilliseconds
         var activationDeadline = startElapsed + WindowTuning.focusActivationDeadlineMilliseconds
         let recoveryDeadline = startElapsed + WindowTuning.focusRecoveryDeadlineMilliseconds
@@ -213,12 +197,8 @@ enum WindowFocusAttempt {
         var finalObservationDue = false
         var lastRequestAt: Int?
         while true {
-            if Task.isCancelled {
-                outcome = .cancelled
-                break
-            }
-            if driver.targetUnavailable {
-                outcome = .unavailable
+            if let stop = interruption() {
+                outcome = stop
                 break
             }
             if driver.targetNotAnswering { break }
@@ -227,17 +207,13 @@ enum WindowFocusAttempt {
             // Once it stops answering, let activation finish before asking again.
             let awaitingBusyTarget = driver.targetUnresponsive && !targetBecameActive
             let shouldRequest = !awaitingBusyTarget && lastRequestAt.map {
-                (elapsed < fastDeadline && !targetBecameActive) || elapsed - $0 >= 120
+                (elapsed < fastDeadline && !targetBecameActive) || elapsed - $0 >= WindowTuning.focusRequestRepeatMilliseconds
             } ?? !awaitingBusyTarget
             if !finalObservationDue && shouldRequest {
                 let requestedOperations = await driver.requestFocus(attempt: attempt)
                 if recordDiagnostics { operations.append(contentsOf: requestedOperations) }
-                if Task.isCancelled {
-                    outcome = .cancelled
-                    break
-                }
-                if driver.targetUnavailable {
-                    outcome = .unavailable
+                if let stop = interruption() {
+                    outcome = stop
                     break
                 }
                 lastRequestAt = elapsed
@@ -245,12 +221,8 @@ enum WindowFocusAttempt {
             }
             let observation = await driver.observe()
             if recordDiagnostics { observations.append(observation) }
-            if Task.isCancelled {
-                outcome = .cancelled
-                break
-            }
-            if driver.targetUnavailable {
-                outcome = .unavailable
+            if let stop = interruption() {
+                outcome = stop
                 break
             }
             if observation.confirmsFocus(targetPID: driver.targetPID) {
@@ -276,8 +248,7 @@ enum WindowFocusAttempt {
                 activationResyncAttempted = true
                 let resync = await driver.resyncStuckActivation(lastObservation: observation)
                 if recordDiagnostics { operations.append(contentsOf: resync.operations) }
-                if Task.isCancelled { outcome = .cancelled; break }
-                if driver.targetUnavailable { outcome = .unavailable; break }
+                if let stop = interruption() { outcome = stop; break }
                 if resync.resynced {
                     activationDeadline = min(
                         recoveryDeadline,
@@ -297,14 +268,13 @@ enum WindowFocusAttempt {
             } else {
                 finalObservationDue = false
             }
-            do { try await driver.wait(milliseconds: driver.elapsedMilliseconds < fastDeadline ? 8 : 40) } catch {
+            let poll = driver.elapsedMilliseconds < fastDeadline
+                ? WindowTuning.focusFastPollMilliseconds : WindowTuning.focusPollMilliseconds
+            do { try await driver.wait(milliseconds: poll) } catch {
                 outcome = .cancelled
                 break
             }
         }
-        return WindowFocusReport(targetPID: driver.targetPID, outcome: outcome,
-                                 elapsedMilliseconds: driver.elapsedMilliseconds,
-                                 operations: operations, initialObservation: initialObservation,
-                                 observations: observations)
+        return report(outcome)
     }
 }

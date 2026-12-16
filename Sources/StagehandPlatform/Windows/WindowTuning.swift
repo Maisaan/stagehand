@@ -34,6 +34,15 @@ public enum WindowTuning {
     public static let focusActivationDeadlineMilliseconds = 600
     /// Upper bound on one focus attempt, including recovery of a refused activation.
     public static let focusRecoveryDeadlineMilliseconds = 1_500
+    /// The first part of a focus attempt, in which focus requests repeat on every poll
+    /// and polls are short; most switches finish within it.
+    static let focusFastPhaseMilliseconds = 180
+    static let focusFastPollMilliseconds = 8
+    static let focusPollMilliseconds = 40
+    /// After the fast phase, the least time between two focus requests.
+    static let focusRequestRepeatMilliseconds = 120
+    /// Wait between unparking attempts before a focus attempt.
+    static let focusRestoreRetryMilliseconds = 40
     /// Wait time while a responsive target remains inactive before checking for a
     /// WindowServer/LaunchServices split-brain and attempting one resync bounce.
     public static let focusActivationResyncDelayMilliseconds = 120

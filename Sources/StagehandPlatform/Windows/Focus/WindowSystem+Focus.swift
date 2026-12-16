@@ -203,15 +203,15 @@ extension WindowSystem {
     /// A busy app can let the unparking write or its readback time out. Retry for
     /// the same recovery window focus confirmation allows a busy target, and stop
     /// early once the window is confirmed minimized or closed.
-    static func restoreForFocus(budgetMilliseconds: Int = 1_500, restore: () -> Bool,
-                                unavailable: () -> Bool) async -> (restored: Bool, attempts: Int) {
+    static func restoreForFocus(budgetMilliseconds: Int = WindowTuning.focusRecoveryDeadlineMilliseconds,
+                                restore: () -> Bool, unavailable: () -> Bool) async -> (restored: Bool, attempts: Int) {
         let deadline = ContinuousClock.now + .milliseconds(budgetMilliseconds)
         var attempts = 0
         while true {
             attempts += 1
             if restore() { return (true, attempts) }
             guard !Task.isCancelled, !unavailable(), ContinuousClock.now < deadline else { return (false, attempts) }
-            do { try await Task.sleep(for: .milliseconds(40)) } catch { return (false, attempts) }
+            do { try await Task.sleep(for: .milliseconds(WindowTuning.focusRestoreRetryMilliseconds)) } catch { return (false, attempts) }
         }
     }
 }
