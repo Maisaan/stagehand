@@ -27,8 +27,8 @@ if pgrep -f "Stagehand.app/Contents/MacOS/Stagehand" >/dev/null; then
     exit 1
 fi
 probe_binary="$root/dist/AcceptanceProbe.app/Contents/MacOS/AcceptanceProbe"
-if [[ ! -x "$probe_binary" || "$root/scripts/AcceptanceProbe.swift" -nt "$probe_binary" ]]; then
-    "$root/scripts/build-acceptance-probe.sh" >/dev/null
+if [[ ! -x "$probe_binary" || "$root/scripts/probes/AcceptanceProbe.swift" -nt "$probe_binary" ]]; then
+    "$root/scripts/build-probe.sh" Acceptance >/dev/null
 fi
 report="$(mktemp -t stagehand-acceptance)"
 stage_arguments=()

@@ -61,7 +61,7 @@ if [[ "$launch" == open ]]; then
         echo "Quit Stagehand first so only one controller manages windows." >&2
         exit 1
     fi
-    "$root/scripts/build-acceptance-probe.sh" >/dev/null
+    "$root/scripts/build-probe.sh" Acceptance >/dev/null
 fi
 
 executable="$app/Contents/MacOS/Stagehand"
