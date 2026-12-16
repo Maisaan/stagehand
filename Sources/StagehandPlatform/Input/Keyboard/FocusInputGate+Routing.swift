@@ -24,24 +24,8 @@ extension FocusInputGate {
         let isAutorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         if type == .keyUp, state.navigationKeys.remove(key) != nil { return (true, effects) }
         if type == .keyDown, let action = ShortcutBinding.action(for: event, in: state.shortcutBindings) {
-            if !action.isStagehandCommand {
-                state.navigationKeys.insert(key)
-                // The caller only enqueues work. It must not run AX calls on the event tap.
-                // Capture starts here, under the lock, so typing that follows the chord while
-                // main is busy is held for this navigation rather than passing through or
-                // joining an earlier transfer. A held chord repeats focus and size steps;
-                // space and move steps run once.
-                if !isAutorepeat || action.repeatsWhileHeld {
-                    effects.navigationAction = action
-                    effects.navigationArrival = InputArrival(
-                        source: .keyboardTap, eventUptime: eventUptime(event.timestamp, now: received),
-                        receivedUptime: received)
-                    effects.reservedToken = state.reserveTransfer()
-                }
-                return (true, effects)
-            }
-            state.exemptKeys.insert(key)
-            return (false, effects)
+            return routeChord(action, key: key, isAutorepeat: isAutorepeat, event: event, received: received,
+                              state: &state)
         }
         if state.exemptKeys.contains(key) {
             if type == .keyUp { state.exemptKeys.remove(key) }
@@ -88,6 +72,30 @@ extension FocusInputGate {
         state.keyDestinations[key] = .pending(token)
         capture(event, token: token, state: &state, effects: &effects)
         return (true, effects)
+    }
+
+    nonisolated private static func routeChord(_ action: NavigationAction, key: Int64, isAutorepeat: Bool,
+                                               event: CGEvent, received: TimeInterval,
+                                               state: inout GateState) -> (consumed: Bool, effects: RoutingEffects) {
+        var effects = RoutingEffects()
+        if !action.isStagehandCommand {
+            state.navigationKeys.insert(key)
+            // The caller only enqueues work. It must not run AX calls on the event tap.
+            // Capture starts here, under the lock, so typing that follows the chord while
+            // main is busy is held for this navigation rather than passing through or
+            // joining an earlier transfer. A held chord repeats focus and size steps;
+            // space and move steps run once.
+            if !isAutorepeat || action.repeatsWhileHeld {
+                effects.navigationAction = action
+                effects.navigationArrival = InputArrival(
+                    source: .keyboardTap, eventUptime: eventUptime(event.timestamp, now: received),
+                    receivedUptime: received)
+                effects.reservedToken = state.reserveTransfer()
+            }
+            return (true, effects)
+        }
+        state.exemptKeys.insert(key)
+        return (false, effects)
     }
 
     nonisolated private static func capture(_ event: CGEvent, token: UInt64, state: inout GateState,
