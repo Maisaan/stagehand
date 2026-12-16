@@ -270,12 +270,9 @@ extension StagehandModel {
     nonisolated private static func timeUntilFrontmost(_ number: UInt32, since: Double,
                                                        pids: Set<pid_t>) async -> (front: Double?, reorders: Int) {
         func order() -> [UInt32] {
-            let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] ?? []
-            return info.compactMap { window in
-                guard (window[kCGWindowOwnerPID as String] as? Int32).map(pids.contains) == true,
-                      (window[kCGWindowLayer as String] as? Int) == 0 else { return nil }
-                return window[kCGWindowNumber as String] as? UInt32
+            onScreenWindowsFrontToBack().compactMap { window in
+                guard window.ownerPID.map(pids.contains) == true, window.layer == 0 else { return nil }
+                return window.number.flatMap(UInt32.init(exactly:))
             }
         }
         var front: Double?
