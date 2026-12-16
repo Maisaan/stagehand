@@ -27,285 +27,129 @@ extension StagehandModel {
         }
     }
 
-    private static let hangStallLimitMilliseconds = 500
+    static let hangStallLimitMilliseconds = 500
     /// A freshly hung app costs about 1.5 s of waits before it is marked.
-    private static let hangEpisodeLimitMilliseconds = 2_000
-    private static let hangFlapCycles = 6
-    private static let hangFlapMilliseconds = 400
+    static let hangEpisodeLimitMilliseconds = 2_000
+    static let hangFlapCycles = 6
+    static let hangFlapMilliseconds = 400
+
+    @MainActor final class HangStageRun {
+        let probe: NSRunningApplication
+        let pid: pid_t
+        let stalls = StallCollector()
+        var report = HangStageReport()
+        var titles: [String: String] = [:]
+        var neighborID = ""
+        var parkedID = ""
+        var hungIDs: Set<String> = []
+        var originalFrames: [String: CGRect] = [:]
+        var healthy: [String] = []
+        var typed: [TypedProbe] = []
+        var blockedTexts = 0
+
+        init(probe: NSRunningApplication) {
+            self.probe = probe
+            pid = probe.processIdentifier
+        }
+
+        func signalProbe(_ signal: Int32) { if !probe.isTerminated { kill(pid, signal) } }
+        func hold() { signalProbe(SIGUSR1) }
+        func release() { signalProbe(SIGUSR2) }
+        func mark() -> (String, ContinuousClock.Instant) { (StagehandModel.acceptanceTimestamp(), .now) }
+    }
 
     func acceptanceHangStage(system: WindowSystem, probeURL: URL, reports: URL) async -> HangStageReport {
-        var report = HangStageReport()
-        var typed: [TypedProbe] = []
+        var setupReport = HangStageReport()
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.arguments = ["--windows", "2", "--report", reports.path, "--label", "h", "--hangable"]
         guard let probe = try? await NSWorkspace.shared.openApplication(at: probeURL, configuration: configuration) else {
-            report.record("Hang setup", failures: ["could not launch the hang probe"], detail: "none")
-            return report
+            setupReport.record("Hang setup", failures: ["could not launch the hang probe"], detail: "none")
+            return setupReport
         }
-        let pid = probe.processIdentifier
-        func signalProbe(_ signal: Int32) { if !probe.isTerminated { kill(pid, signal) } }
-        func hold() { signalProbe(SIGUSR1) }
-        func release() { signalProbe(SIGUSR2) }
+        let run = HangStageRun(probe: probe)
         defer {
-            release()
+            run.release()
             probe.terminate()
         }
+        guard await prepareHangStage(run, system: system) else { return run.report }
+        // The model's own watchdog runs only in the normal app, not in a diagnostic run.
+        let stalls = run.stalls
+        let watchdog = MainThreadWatchdog { waited, activity, _ in stalls.add(waited, activity: activity) }
+        watchdog.setEnabled(true)
+        defer { watchdog.setEnabled(false) }
+        guard await hangCheckFirstSwitch(run) else { return run.report }
+        await hangCheckHealthyNavigation(run)
+        await hangCheckPauseAndStart(run, system: system)
+        await hangCheckRejoin(run)
+        await hangCheckSetAside(run)
+        await hangCheckSiblingSwitch(run)
+        await hangCheckFlapping(run)
+        await hangCheckFramesRestored(run, system: system)
+        hangCheckTyping(run, reports: reports)
+        return run.report
+    }
 
+    private func prepareHangStage(_ run: HangStageRun, system: WindowSystem) async -> Bool {
         if isRunning { pause() }
         let discoveryDeadline = ContinuousClock.now.advanced(by: .seconds(5))
         var hangRecords: [WindowRecord] = []
         while ContinuousClock.now < discoveryDeadline {
-            hangRecords = system.scanWindows().filter { $0.pid == pid }
+            hangRecords = system.scanWindows().filter { $0.pid == run.pid }
             if hangRecords.count == 2 { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
         guard hangRecords.count == 2 else {
-            report.record("Hang setup", failures: ["the hang probe's windows did not appear"], detail: "none")
-            return report
+            run.report.record("Hang setup", failures: ["the hang probe's windows did not appear"], detail: "none")
+            return false
         }
-        let originalFrames = Dictionary(hangRecords.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        run.originalFrames = Dictionary(hangRecords.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
         start()
         await waitUntilIdle()
         guard isRunning else {
-            report.record("Hang setup", failures: ["Stagehand did not start: \(warning ?? "no warning")"], detail: "none")
-            return report
+            run.report.record("Hang setup", failures: ["Stagehand did not start: \(warning ?? "no warning")"], detail: "none")
+            return false
         }
         let titles = Dictionary(windows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        run.titles = titles
         guard let parkedID = hangRecords.first(where: { titles[$0.id] == "h-1" })?.id,
               let neighborID = hangRecords.first(where: { titles[$0.id] == "h-0" })?.id,
               await hangArrange(neighborID: neighborID, parkedID: parkedID) else {
-            report.record("Hang setup", failures: ["could not place h-0 last in space 1 and h-1 in space 2"],
-                          detail: "space 1: \(state.currentSpace.windowIDs.map { titles[$0] ?? $0 })")
-            return report
+            run.report.record("Hang setup", failures: ["could not place h-0 last in space 1 and h-1 in space 2"],
+                              detail: "space 1: \(state.currentSpace.windowIDs.map { titles[$0] ?? $0 })")
+            return false
         }
-        var healthy = state.currentSpace.windowIDs.filter { $0 != neighborID }
+        run.neighborID = neighborID
+        run.parkedID = parkedID
+        run.hungIDs = [neighborID, parkedID]
+        run.healthy = state.currentSpace.windowIDs.filter { $0 != neighborID }
+        return true
+    }
 
-        // The model's own watchdog runs only in the normal app, not in a diagnostic run.
-        let stalls = StallCollector()
-        let watchdog = MainThreadWatchdog { waited, activity, _ in stalls.add(waited, activity: activity) }
-        watchdog.setEnabled(true)
-        defer { watchdog.setEnabled(false) }
-        func mark() -> (String, ContinuousClock.Instant) { (Self.acceptanceTimestamp(), .now) }
-        func events(since mark: (String, ContinuousClock.Instant), focusRejectionExpected: Bool = false) -> HangLogEvents {
-            var events = hangLogEvents(since: mark.0)
-            if focusRejectionExpected { events.problems.removeAll { $0.hasSuffix("focus rejected") } }
-            events.stalls = stalls.since(mark.1)
-            events.longestStallActivity = stalls.longestActivity(since: mark.1)
-            return events
-        }
-        let hungIDs: Set<String> = [neighborID, parkedID]
-        func inLayout(_ id: String) -> Bool { state.spaces.contains { $0.windowIDs.contains(id) } }
-        func waitUntil(_ timeout: Duration, _ condition: () -> Bool) async -> Bool {
-            let deadline = ContinuousClock.now.advanced(by: timeout)
-            while !condition(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(100)) }
-            return condition()
-        }
-        var blockedTexts = 0
-        func typeWhereNoKeyBelongs() async {
-            blockedTexts += 1
-            await type(Self.probeText(5_000 + blockedTexts).uppercased())
-        }
+    func hangEvents(since mark: (String, ContinuousClock.Instant), _ run: HangStageRun,
+                            focusRejectionExpected: Bool = false) -> HangLogEvents {
+        var events = hangLogEvents(since: mark.0)
+        if focusRejectionExpected { events.problems.removeAll { $0.hasSuffix("focus rejected") } }
+        events.stalls = run.stalls.since(mark.1)
+        events.longestStallActivity = run.stalls.longestActivity(since: mark.1)
+        return events
+    }
 
-        // 1. The incident's path: a switch onto a window whose app has only just stopped answering.
-        if let last = healthy.last { await hangFocus(last) }
-        var predicted = state
-        guard predicted.apply(.focusNext), predicted.focusedWindowID == neighborID else {
-            report.record("First switch onto a freshly hung window",
-                          failures: ["setup: the next window after \(titles[state.focusedWindowID ?? ""] ?? "?") is not h-0"],
-                          detail: "space 1: \(state.currentSpace.windowIDs.map { titles[$0] ?? $0 })")
-            return report
-        }
-        hold()
-        var from = mark()
-        navigate(.focusNext)
-        await typeWhereNoKeyBelongs()
-        await waitUntilIdle(timeout: .seconds(8))
-        var measured = events(since: from, focusRejectionExpected: true)
-        var failures = measured.problems + measured.episodeFailures(Self.hangEpisodeLimitMilliseconds)
-        if !isRunning { failures.append("Stagehand paused") }
-        else if hungIDs.contains(where: inLayout) { failures.append("the hung app's windows are still in the layout") }
-        report.record("First switch onto a freshly hung window", failures: failures, detail: measured.stallSummary)
+    func isInLayout(_ id: String) -> Bool { state.spaces.contains { $0.windowIDs.contains(id) } }
 
-        // 2. Navigation between healthy windows while the app stays hung.
-        if isRunning, let first = healthy.first {
-            await hangFocus(first)
-            from = mark()
-            let healthyFailures = await hangNavigateHealthy(healthy, round: 0, typed: &typed)
-            measured = events(since: from)
-            report.record("Healthy navigation while hung",
-                          failures: healthyFailures + measured.problems + measured.stallFailures(Self.hangStallLimitMilliseconds),
-                          detail: measured.stallSummary)
-        } else {
-            report.record("Healthy navigation while hung", failures: ["not run: Stagehand is paused"], detail: "none")
-        }
+    func hangWaitUntil(_ timeout: Duration, _ condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !condition(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+        return condition()
+    }
 
-        // 3. Pause cannot put the hung windows back; Start must not wait for them.
-        if !isRunning { start(); await waitUntilIdle() }
-        from = mark()
-        pause()
-        let pendingHung = system.pendingRecoveryWindowIDs.intersection(hungIDs)
-        start()
-        await waitUntilIdle()
-        measured = events(since: from)
-        failures = measured.problems + measured.episodeFailures(Self.hangEpisodeLimitMilliseconds)
-        if pendingHung.isEmpty { failures.append("pause restored the hung windows, so Start had nothing to wait for") }
-        if !isRunning { failures.append("Start refused: \(warning ?? "no warning")") }
-        else if hungIDs.contains(where: inLayout) { failures.append("the hung app's windows are in the layout while it is hung") }
-        report.record("Pause and Start while hung", failures: failures,
-                      detail: measured.stallSummary + ", \(pendingHung.count) hung windows left pending by pause")
-
-        // 4. Release: both windows rejoin without moving focus.
-        let modelFocusBefore = state.focusedWindowID
-        let systemFocusBefore = windowSystem.focusedWindowID()
-        from = mark()
-        release()
-        var rejoinFailures: [String] = []
-        if !(await waitUntil(.seconds(10)) { isRunning && hungIDs.allSatisfy(inLayout) }) {
-            rejoinFailures.append(isRunning ? "the hung app's windows are not all back 10 s after it answered"
-                                            : "still paused 10 s after the app answered")
-            if !isRunning { start(); await waitUntilIdle() }
-        } else {
-            await waitUntilIdle()
-            if state.focusedWindowID != modelFocusBefore || windowSystem.focusedWindowID() != systemFocusBefore {
-                rejoinFailures.append("rejoining moved focus to \(titles[windowSystem.focusedWindowID() ?? ""] ?? "nothing")")
-            }
-        }
-        if isRunning, inLayout(neighborID) {
-            await hangFocus(neighborID)
-            if state.focusedWindowID == neighborID {
-                let text = Self.probeText(5_101)
-                await type(text)
-                typed.append(TypedProbe(text: text, expectedWindowID: neighborID, duringTransition: false,
-                                        moment: "after the hung app answered"))
-            } else {
-                rejoinFailures.append("could not focus h-0 after it answered")
-            }
-        }
-        measured = events(since: from)
-        report.record("Rejoin after answering", failures: rejoinFailures + measured.problems, detail: measured.stallSummary)
-
-        // 5. While running: the app is set aside and returns to the spaces it was in.
-        if isRunning, await hangArrange(neighborID: neighborID, parkedID: parkedID),
-           case let ordered = state.currentSpace.windowIDs.filter({ !hungIDs.contains($0) }), let first = ordered.first {
-            healthy = ordered
-            hold()
-            from = mark()
-            var round = 2
-            while hungIDs.contains(where: inLayout), round < 6 {
-                _ = await hangNavigateHealthy(healthy, round: round, typed: &typed)
-                round += 1
-            }
-            var memberFailures: [String] = []
-            if hungIDs.contains(where: inLayout) { memberFailures.append("not set aside while Stagehand kept running") }
-            let focusBefore = state.focusedWindowID
-            release()
-            if !(await waitUntil(.seconds(10)) { hungIDs.allSatisfy(inLayout) }) {
-                memberFailures.append("the hung app's windows are not all back 10 s after it answered")
-            } else {
-                await waitUntilIdle()
-                if !(state.spaces.first?.windowIDs.contains(neighborID) ?? false) { memberFailures.append("h-0 did not return to space 1") }
-                if !(state.spaces.dropFirst().first?.windowIDs.contains(parkedID) ?? false) { memberFailures.append("h-1 did not return to space 2") }
-                if state.focusedWindowID != focusBefore { memberFailures.append("rejoining moved focus") }
-            }
-            await hangFocus(first)
-            measured = events(since: from)
-            report.record("Set aside and rejoin while running", failures: memberFailures + measured.problems,
-                          detail: measured.stallSummary)
-        } else {
-            report.record("Set aside and rejoin while running",
-                          failures: ["not run: \(isRunning ? "could not arrange the hang probe's windows" : "Stagehand is paused")"],
-                          detail: "none")
-        }
-
-        // 6. The user is in the hung app and switches to its other window: keys must land nowhere.
-        if isRunning, await hangPlaceSiblings(neighborID: neighborID, parkedID: parkedID) {
-            let toSibling: NavigationAction = {
-                var next = state
-                return next.apply(.focusNext) && next.focusedWindowID == parkedID ? .focusNext : .focusPrevious
-            }()
-            hold()
-            try? await Task.sleep(for: .milliseconds(300))
-            from = mark()
-            navigate(toSibling)
-            await typeWhereNoKeyBelongs()
-            await waitUntilIdle(timeout: .seconds(8))
-            measured = events(since: from, focusRejectionExpected: true)
-            failures = measured.problems + measured.episodeFailures(Self.hangEpisodeLimitMilliseconds)
-            if !isRunning { failures.append("Stagehand paused") }
-            else if hungIDs.contains(where: inLayout) { failures.append("the hung app's windows are still in the layout") }
-            release()
-            _ = await waitUntil(.seconds(10)) { !isRunning || hungIDs.allSatisfy(inLayout) }
-            if !isRunning { start(); await waitUntilIdle() }
-            report.record("Switch to the hung app's other window", failures: failures, detail: measured.stallSummary)
-        } else {
-            report.record("Switch to the hung app's other window",
-                          failures: ["not run: \(isRunning ? "could not put h-0 and h-1 side by side" : "Stagehand is paused")"],
-                          detail: "none")
-        }
-
-        // 7. An app that answers and stops in turn, as Terminal did, during healthy navigation.
-        if isRunning, await hangArrange(neighborID: neighborID, parkedID: parkedID),
-           case let ordered = state.currentSpace.windowIDs.filter({ !hungIDs.contains($0) }), let first = ordered.first {
-            healthy = ordered
-            await hangFocus(first)
-            from = mark()
-            let flapping = Task { @MainActor in
-                for _ in 0..<Self.hangFlapCycles {
-                    hold()
-                    try? await Task.sleep(for: .milliseconds(Self.hangFlapMilliseconds))
-                    release()
-                    try? await Task.sleep(for: .milliseconds(Self.hangFlapMilliseconds))
-                }
-            }
-            let flapFailures = await hangNavigateHealthy(healthy, round: 1, typed: &typed)
-            await flapping.value
-            release()
-            await waitUntilIdle()
-            measured = events(since: from)
-            report.record("Healthy navigation while flapping",
-                          failures: flapFailures + measured.problems + measured.stallFailures(Self.hangStallLimitMilliseconds),
-                          detail: measured.stallSummary)
-        } else {
-            report.record("Healthy navigation while flapping", failures: ["not run: Stagehand is paused"], detail: "none")
-        }
-
-        // 8. Pause restores the hung app's windows to where they were before Stagehand started.
-        // After flapping the app may still be marked: pause leaves its windows to recovery,
-        // which puts them back once it answers steadily.
-        pause()
-        try? await Task.sleep(for: .milliseconds(300))
-        let recovered = await waitUntil(.seconds(10)) { system.pendingRecoveryWindowIDs.isDisjoint(with: hungIDs) }
-        var frameFailures: [String] = recovered ? [] : ["recovery had not put the hung app's windows back 10 s after pause"]
-        for (id, original) in originalFrames.sorted(by: { $0.key < $1.key }) {
-            let actual = system.observedFrame(windowID: id)
-            if !(actual.map { framesMatch(observed: $0, target: original) } ?? false) {
-                frameFailures.append("\(titles[id] ?? id) is at \(actual.map { "\($0)" } ?? "an unreadable frame"), not \(original)")
-            }
-        }
-        report.record("Hung app's frames restored", failures: frameFailures, detail: "\(originalFrames.count) windows")
-
-        let typingFailures = typed.compactMap { probe -> String? in
-            let landed = titles.compactMap { id, title -> String? in
-                let text = (try? String(contentsOf: reports.appendingPathComponent("\(title).txt"), encoding: .utf8)) ?? ""
-                return text.contains(probe.text) ? title : nil
-            }
-            let expected = titles[probe.expectedWindowID] ?? probe.expectedWindowID
-            return landed == [expected] ? nil : "typing \(probe.moment ?? "") -> \(expected) landed in \(landed)"
-        }
-        // Only keys typed where none belong are uppercase, so any uppercase letter, even one, is a leak.
-        let reached = titles.values.filter { title in
-            ((try? String(contentsOf: reports.appendingPathComponent("\(title).txt"), encoding: .utf8)) ?? "")
-                .contains { $0.isUppercase }
-        }
-        let leaks = reached.isEmpty ? [] : ["keys typed where none belong landed in \(reached.sorted())"]
-        report.record("Typing during the hang stage", failures: typingFailures + leaks,
-                      detail: "\(typed.count) typed checks, \(blockedTexts) that must land nowhere")
-        return report
+    func typeWhereNoKeyBelongs(_ run: HangStageRun) async {
+        run.blockedTexts += 1
+        await type(Self.probeText(5_000 + run.blockedTexts).uppercased())
     }
 
     /// Moves h-1 to space 2 and h-0 to the end of space 1, then focuses space 1's first window.
-    private func hangArrange(neighborID: String, parkedID: String) async -> Bool {
+    func hangArrange(neighborID: String, parkedID: String) async -> Bool {
         if !(state.spaces.dropFirst().first?.windowIDs.contains(parkedID) ?? false) {
             await hangFocus(parkedID)
             guard state.focusedWindowID == parkedID else { return false }
@@ -328,7 +172,7 @@ extension StagehandModel {
     }
 
     /// Brings h-1 from space 2 into space 1 and focuses h-0, with h-1 next to it.
-    private func hangPlaceSiblings(neighborID: String, parkedID: String) async -> Bool {
+    func hangPlaceSiblings(neighborID: String, parkedID: String) async -> Bool {
         if !(state.spaces.first?.windowIDs.contains(parkedID) ?? false) {
             await hangFocus(parkedID)
             guard state.focusedWindowID == parkedID else { return false }
@@ -352,7 +196,7 @@ extension StagehandModel {
     }
 
     /// Walks the current space's ribbon to `windowID`, one switch at a time.
-    private func hangFocus(_ windowID: String) async {
+    func hangFocus(_ windowID: String) async {
         if let space = state.spaces.firstIndex(where: { $0.windowIDs.contains(windowID) }),
            space != state.activeSpaceIndex {
             navigate(.goToSpace(index: space))
@@ -370,7 +214,7 @@ extension StagehandModel {
 
     /// Next, next, previous, previous over the first three windows of space 1, typing
     /// during every other switch and after each pair. Never lands on the hung window.
-    private func hangNavigateHealthy(_ healthy: [String], round: Int, typed: inout [TypedProbe]) async -> [String] {
+    func hangNavigateHealthy(_ healthy: [String], round: Int, typed: inout [TypedProbe]) async -> [String] {
         guard healthy.count >= 3, state.focusedWindowID == healthy.first else {
             return ["the healthy windows are not first in space 1 with the first one focused"]
         }
