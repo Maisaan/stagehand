@@ -23,69 +23,66 @@ extension WindowSystem {
         }
         var foundInterruptedWindow = false
         for id in recovery.interrupted {
-            guard let record = recovery.journal.records[id] else { continue }
-            if Self.ownerIsLive(record) {
-                // Another live Stagehand owns the window, or this one is still
-                // managing it. Once this process has stopped, its own leftovers
-                // from a failed restoreAll are retried like any other record.
-                let ownRecord = record.ownerPID == ProcessInfo.processInfo.processIdentifier
-                guard ownRecord, !started else {
-                    foundInterruptedWindow = true
-                    continue
-                }
-            }
-            guard Self.applicationIsLive(record) else {
-                try? recovery.journal.remove(windowID: record.windowID)
-                continue
-            }
-            let element: AXUIElement
-            switch recoveryElement(for: record) {
-            case .found(let match):
-                element = match
-            case .unavailable:
-                foundInterruptedWindow = true
-                continue
-            case .fullScreen:
-                // macOS owns it, as when AXFullScreen reads true below. Waiting for a
-                // second inventory blocked every Start until the app quit.
-                forgetRecovery(windowID: record.windowID)
-                continue
-            case .onOtherSpace:
-                // Unreachable from here, not gone: keep the record and do not count an
-                // inventory, which a second Start would have taken as closed and deleted.
-                recovery.missing.remove(id)
-                foundInterruptedWindow = true
-                continue
-            case .absent:
-                // Some apps publish their AX window list late after Stagehand launches.
-                // Require a second complete inventory before treating a window as closed.
-                if recovery.missing.insert(id).inserted {
-                    foundInterruptedWindow = true
-                } else {
-                    try? recovery.journal.remove(windowID: id)
-                }
-                continue
-            }
-            recovery.missing.remove(id)
-            foundInterruptedWindow = true
-            guard let minimized = accessibility.attribute(element, kAXMinimizedAttribute) as? Bool else { continue }
-            let fullscreen = accessibility.copyAttribute(element, "AXFullScreen")
-            guard fullscreen.error != .cannotComplete else { continue }
-            if fullscreen.value as? Bool == true {
-                forgetRecovery(windowID: record.windowID)
-                continue
-            }
-            if isAtOrReturnedTo(record.frame, element, windowID: id) {
-                forgetRecovery(windowID: record.windowID)
-            } else if minimized {
-                // The Dock tile hides a parked position. Keep the record so the
-                // frame is written once the window is shown again.
-                recovery.deferred.insert(id)
-            }
+            if recoverInterruptedWindow(id) { foundInterruptedWindow = true }
         }
         recovery.interrupted = recovery.interrupted.filter { recovery.journal.records[$0] != nil }
         recovery.deferred = recovery.deferred.filter { recovery.journal.records[$0] != nil }
         return foundInterruptedWindow
+    }
+
+    /// Whether the window still counts as interrupted after this attempt.
+    private func recoverInterruptedWindow(_ id: String) -> Bool {
+        guard let record = recovery.journal.records[id] else { return false }
+        if Self.ownerIsLive(record) {
+            // Another live Stagehand owns the window, or this one is still
+            // managing it. Once this process has stopped, its own leftovers
+            // from a failed restoreAll are retried like any other record.
+            let ownRecord = record.ownerPID == ProcessInfo.processInfo.processIdentifier
+            guard ownRecord, !started else { return true }
+        }
+        guard Self.applicationIsLive(record) else {
+            try? recovery.journal.remove(windowID: record.windowID)
+            return false
+        }
+        let element: AXUIElement
+        switch recoveryElement(for: record) {
+        case .found(let match):
+            element = match
+        case .unavailable:
+            return true
+        case .fullScreen:
+            // macOS owns it, as when AXFullScreen reads true below. Waiting for a
+            // second inventory blocked every Start until the app quit.
+            forgetRecovery(windowID: record.windowID)
+            return false
+        case .onOtherSpace:
+            // Unreachable from here, not gone: keep the record and do not count an
+            // inventory, which a second Start would have taken as closed and deleted.
+            recovery.missing.remove(id)
+            return true
+        case .absent:
+            // Some apps publish their AX window list late after Stagehand launches.
+            // Require a second complete inventory before treating a window as closed.
+            if recovery.missing.insert(id).inserted { return true }
+            try? recovery.journal.remove(windowID: id)
+            return false
+        }
+        recovery.missing.remove(id)
+        guard let minimized = accessibility.attribute(element, kAXMinimizedAttribute) as? Bool else { return true }
+        let fullscreen = accessibility.copyAttribute(element, "AXFullScreen")
+        guard fullscreen.error != .cannotComplete else { return true }
+        if fullscreen.value as? Bool == true {
+            forgetRecovery(windowID: record.windowID)
+            return true
+        }
+        if isAtOrReturnedTo(record.frame, element, windowID: id) {
+            forgetRecovery(windowID: record.windowID)
+        } else if minimized {
+            // The Dock tile hides a parked position. Keep the record so the
+            // frame is written once the window is shown again.
+            recovery.deferred.insert(id)
+        }
+        return true
     }
 
     private func recoveryElement(for record: WindowRecoveryRecord) -> RecoverySearch {
