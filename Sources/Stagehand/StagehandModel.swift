@@ -315,7 +315,15 @@ final class StagehandModel: ObservableObject {
     lazy var focusBorder = FocusBorderController(
         overlays: overlays,
         windowNumber: { [weak self] in self?.windowSystem.windowNumber(for: $0) },
-        isDialog: { [weak self] in self?.windowSystem.isDialog(windowID: $0) ?? false }
+        isDialog: { [weak self] in self?.windowSystem.isDialog(windowID: $0) ?? false },
+        reportSquareWindow: { [weak self] windowID, size in
+            guard let self else { return }
+            diagnostics.record("window_corner_radius_zero", details: [
+                "bundleIdentifier": windows.first { $0.id == windowID }?.bundleIdentifier ?? "",
+                "width": String(Int(size.width)),
+                "height": String(Int(size.height))
+            ])
+        }
     )
     var isLayingOutWindows = false
     var preferencesNeedLayout = false
