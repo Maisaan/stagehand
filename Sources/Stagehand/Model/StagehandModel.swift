@@ -39,9 +39,11 @@ final class StagehandModel: ObservableObject {
     @Published private(set) var inputIssues: [String] = []
     @Published var warning: String? {
         didSet {
+            warningAwaitsRecovery = false
             if let warning, !isSuspended { overlays.showWarning(warning) }
         }
     }
+    private(set) var warningAwaitsRecovery = false
     @Published var fileExplorerRequiresNotchHover: Bool {
         didSet { preferences.set(fileExplorerRequiresNotchHover, forKey: PreferenceKey.fileExplorerRequiresNotchHover) }
     }
@@ -861,9 +863,11 @@ final class StagehandModel: ObservableObject {
                 "pending": String(windowSystem.hasPendingRecovery),
                 "pendingIDs": windowSystem.pendingRecoveryWindowIDs.sorted().joined(separator: ",")
             ])
-            warning = windowSystem.hasPendingRecovery
-                ? "Stagehand found an earlier window session but couldn't restore every window. Try Start after its apps respond or the other Stagehand instance exits."
-                : "Stagehand restored windows after an interrupted session. Press Start when you're ready."
+            if windowSystem.hasPendingRecovery {
+                showRecoveryWarning("Stagehand found an earlier window session but couldn't restore every window. Try Start after its apps respond or the other Stagehand instance exits.")
+            } else {
+                warning = "Stagehand restored windows after an interrupted session. Press Start when you're ready."
+            }
         }
         return interrupted
     }
@@ -901,9 +905,9 @@ final class StagehandModel: ObservableObject {
                     .joined(separator: ","),
                 "apps": Self.bundleIdentifiers(blockingPIDs).joined(separator: ",")
             ])
-            warning = "Stagehand couldn't restore every window from its interrupted session"
+            showRecoveryWarning("Stagehand couldn't restore every window from its interrupted session"
                 + (names.isEmpty ? "" : " (\(names.joined(separator: ", ")))")
-                + ". Try Start again when their apps respond."
+                + ". Try Start again when their apps respond.")
             return
         }
         let arrangement = displayArrangement
@@ -1067,7 +1071,7 @@ final class StagehandModel: ObservableObject {
         recoveryInProgress = false
         if automatic {
             if automaticResumeAttempted {
-                warning = (warning ?? "Stagehand paused and restored your windows.") + " Press Start to retry."
+                extendWarning(with: " Press Start to retry.", otherwise: "Stagehand paused and restored your windows.")
             } else {
                 automaticResumeAttempted = true
                 let generation = changes.generation
@@ -1079,7 +1083,7 @@ final class StagehandModel: ObservableObject {
                     self.start(automaticRecovery: true)
                     if !self.isRunning {
                         self.diagnostics.record("automatic_resume_failed")
-                        self.warning = (self.warning ?? "Stagehand couldn't resume automatically.") + " Press Start to retry."
+                        self.extendWarning(with: " Press Start to retry.", otherwise: "Stagehand couldn't resume automatically.")
                     }
                 }
             }
@@ -1368,6 +1372,17 @@ final class StagehandModel: ObservableObject {
 
     func dismissWarning() { warning = nil }
 
+    func showRecoveryWarning(_ text: String) {
+        warning = text
+        warningAwaitsRecovery = true
+    }
+
+    func extendWarning(with suffix: String, otherwise fallback: String) {
+        let awaitsRecovery = warningAwaitsRecovery
+        warning = (warning ?? fallback) + suffix
+        warningAwaitsRecovery = awaitsRecovery
+    }
+
     func updateInputStatus() {
         var issues = input.issues
         if isRunning && !isSuspended && !focusGate.isAvailable {
@@ -1583,8 +1598,7 @@ extension StagehandModel {
     func finishRecoveryIfReady() {
         guard !windowSystem.hasPendingRecovery else { return }
         disarmRecoveryWatch()
-        if warning?.hasPrefix("Stagehand found an earlier window session") == true
-            || warning?.hasPrefix("Stagehand couldn't restore every window") == true {
+        if warningAwaitsRecovery {
             warning = nil
         }
         guard startAfterRecovery, !isRunning, accessibilityGranted else { return }
