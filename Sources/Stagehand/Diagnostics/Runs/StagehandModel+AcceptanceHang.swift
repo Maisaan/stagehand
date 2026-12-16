@@ -60,10 +60,8 @@ extension StagehandModel {
 
     func acceptanceHangStage(system: WindowSystem, probeURL: URL, reports: URL) async -> HangStageReport {
         var setupReport = HangStageReport()
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        configuration.arguments = ["--windows", "2", "--report", reports.path, "--label", "h", "--hangable"]
-        guard let probe = try? await NSWorkspace.shared.openApplication(at: probeURL, configuration: configuration) else {
+        guard let probe = await Self.launchProbe(probeURL, label: "h", windows: 2, reports: reports,
+                                                 extraArguments: ["--hangable"]) else {
             setupReport.record("Hang setup", failures: ["could not launch the hang probe"], detail: "none")
             return setupReport
         }

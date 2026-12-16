@@ -96,14 +96,7 @@ extension StagehandModel {
         let rapidBegan = CACurrentMediaTime()
         var predicted = state
         for index in 0..<run.switches {
-            let action: NavigationAction = index % 7 == 3 || index % 11 == 5 ? .focusPrevious : .focusNext
-            if !predicted.apply(action) {
-                let reverse: NavigationAction = action == .focusNext ? .focusPrevious : .focusNext
-                predicted.apply(reverse)
-                navigate(reverse)
-            } else {
-                navigate(action)
-            }
+            navigate(Self.nextRapidSwitch(index, predicted: &predicted))
             try? await Task.sleep(for: .milliseconds(index % 3 == 0 ? 0 : 40))
         }
         let rapidIdle = await benchmarkWaitUntilIdle()

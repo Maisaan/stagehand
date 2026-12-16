@@ -57,20 +57,13 @@ extension StagehandModel {
 
         // Two apps, one with two windows, as in the manual procedure.
         for (label, count) in [("a", 2), ("b", 1)] {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.createsNewApplicationInstance = true
-            configuration.arguments = ["--windows", String(count), "--report", reports.path, "--label", label]
-            guard let probe = try? await NSWorkspace.shared.openApplication(at: probeURL, configuration: configuration) else {
+            guard let probe = await Self.launchProbe(probeURL, label: label, windows: count, reports: reports) else {
                 return "FAIL: could not launch the acceptance probe."
             }
             probes.append(probe)
         }
         system.managedBundleIdentifiers = [Self.acceptanceProbeID]
-        let discoveryDeadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while system.scanWindows().count < 3, ContinuousClock.now < discoveryDeadline {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        guard system.scanWindows().count == 3 else { return "FAIL: the probe windows did not appear." }
+        guard await Self.waitForProbeWindows(3, in: system) else { return "FAIL: the probe windows did not appear." }
 
         start()
         await waitUntilIdle()
@@ -84,15 +77,7 @@ extension StagehandModel {
         var typed: [TypedProbe] = []
         var lines0: [String] = []
         for index in 0..<switches {
-            let action: NavigationAction = index % 7 == 3 || index % 11 == 5 ? .focusPrevious : .focusNext
-            if !predicted.apply(action) {
-                // At an end of the ribbon; turn around.
-                let reverse: NavigationAction = action == .focusNext ? .focusPrevious : .focusNext
-                predicted.apply(reverse)
-                navigate(reverse)
-            } else {
-                navigate(action)
-            }
+            navigate(Self.nextRapidSwitch(index, predicted: &predicted))
             if index % 4 == 1, let destination = predicted.focusedWindowID {
                 let text = Self.probeText(index)
                 await type(text)
@@ -319,13 +304,6 @@ extension StagehandModel {
         }
         // Drain the last key before the next switch begins another transfer.
         try? await Task.sleep(for: .milliseconds(30))
-    }
-
-    func waitUntilIdle(timeout: Duration = .seconds(6)) async {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while (changes.isProcessing || ribbonMotion.isRunning), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
     }
 
     private func acceptanceLogSummary(since start: String, failures: inout Int) -> [String] {

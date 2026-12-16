@@ -80,8 +80,8 @@ extension StagehandModel {
             windowSystem.focusDiagnosticsEnabled = diagnosticLoggingEnabled
         }
         for (label, count) in zip(Self.probeLabels, probeWindows) {
-            guard let probe = await launchBenchmarkProbe(probeURL, label: label, windows: count,
-                                                         reports: reports, busy: options.busy) else {
+            guard let probe = await Self.launchProbe(probeURL, label: label, windows: count, reports: reports,
+                                                     extraArguments: options.busy ? ["--busy"] : []) else {
                 return fail("could not launch the probe.")
             }
             probes.append(probe)
@@ -129,23 +129,6 @@ extension StagehandModel {
         record.settings = .init(gap: gap, widthPresets: widthPresets, loggingEnabled: options.logging, busyProbes: options.busy,
                                 measuresStacking: options.measuresStacking, tiles: options.arrangesTile, switches: switches,
                                 gestures: options.drivesGestures, probeWindows: probeWindows)
-    }
-
-    private func launchBenchmarkProbe(_ probeURL: URL, label: String, windows count: Int, reports: URL,
-                                      busy: Bool) async -> NSRunningApplication? {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        configuration.arguments = ["--windows", String(count), "--report", reports.path, "--label", label]
-            + (busy ? ["--busy"] : [])
-        return try? await NSWorkspace.shared.openApplication(at: probeURL, configuration: configuration)
-    }
-
-    private static func waitForProbeWindows(_ windowCount: Int, in system: WindowSystem) async -> Bool {
-        let discoveryDeadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while system.scanWindows().count < windowCount, ContinuousClock.now < discoveryDeadline {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return system.scanWindows().count == windowCount
     }
 
     private static func measureWindowScans(_ system: WindowSystem) -> [Double] {
@@ -410,14 +393,8 @@ extension StagehandModel {
         return zip(offsets, offsets.dropFirst()).allSatisfy { abs($0 - $1) >= 1 }
     }
 
-    /// False when the change queue or ribbon motion was still busy at the timeout.
-    func benchmarkWaitUntilIdle(timeout: Duration = .seconds(8)) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while changes.isProcessing || ribbonMotion.isRunning {
-            guard ContinuousClock.now < deadline else { return false }
-            try? await Task.sleep(for: .milliseconds(2))
-        }
-        return true
+    func benchmarkWaitUntilIdle() async -> Bool {
+        await waitUntilIdle(timeout: .seconds(8), polling: .milliseconds(2))
     }
 
     static func percentiles(_ values: [Double], digits: Int = 0) -> String {
