@@ -433,13 +433,13 @@ struct WindowParkingTests {
 /// the displays change, or the check is older than the backstop.
 @Test func aParkedWindowIsReadAgainOnlyWhenItMayHaveMoved() {
     let builtIn = CGRect(x: 0, y: 32, width: 1512, height: 880)
-    let check = WindowSystem.ParkCheck(at: 100, side: .left, remnantWidth: 64, displayGeneration: 3, bounds: builtIn)
-    func reason(isParked: Bool = true, observed: Bool = true, check: WindowSystem.ParkCheck? = check,
+    let check = ParkCheck(at: 100, side: .left, remnantWidth: 64, displayGeneration: 3, bounds: builtIn)
+    func reason(isParked: Bool = true, observed: Bool = true, check: ParkCheck? = check,
                 bounds: CGRect? = builtIn, side: WindowParkingSide? = .left, remnant: CGFloat = 64,
                 displayGeneration: Int = 3, now: TimeInterval = 110) -> String? {
-        WindowSystem.parkCheckReason(isParked: isParked, observationComplete: observed, check: check,
-                                     bounds: bounds, side: side, remnantWidth: remnant,
-                                     displayGeneration: displayGeneration, now: now)
+        ParkCheck.readReason(isParked: isParked, observationComplete: observed, check: check,
+                             bounds: bounds, side: side, remnantWidth: remnant,
+                             displayGeneration: displayGeneration, now: now)
     }
     #expect(reason() == nil)
     #expect(reason(isParked: false) == "notParked")
@@ -450,7 +450,7 @@ struct WindowParkingTests {
     #expect(reason(bounds: nil) == "boundsChanged")
     #expect(reason(side: .right) == "sideChanged")
     #expect(reason(remnant: 200) == "widthChanged")
-    #expect(reason(now: 100 + WindowSystem.parkCheckLifetime) == "expired")
+    #expect(reason(now: 100 + ParkCheck.lifetime) == "expired")
 }
 
 /// 2026-12-16: onboarding opened from Settings is a sheet. It must ride on the Settings
