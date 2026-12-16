@@ -1,4 +1,4 @@
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import Foundation
 
 /// Ribbon motion writes since the last reset, and how the apps answered them.
