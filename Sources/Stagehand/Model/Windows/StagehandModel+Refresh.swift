@@ -120,14 +120,51 @@ extension StagehandModel {
         let current = scanned.filter { !setAsidePIDs.contains($0.pid) }
         let motionStart = navigationFrames()
         let oldState = state
+        let unchangedActiveSpaceIndex = adoptRefreshedWindows(current, previousState: oldState)
+        let observedFocusedWindowID = observed ?? windowSystem.focusedWindowID()
+        // A window restored from the Dock takes focus even if macOS has not reported it yet.
+        let placedRestoredWindow = placeRestoredWindows()
+        if !placedRestoredWindow, unchangedActiveSpaceIndex == state.activeSpaceIndex {
+            followObservedFocus(observedFocusedWindowID, among: current)
+        }
+        // Do not fight a title-bar drag or resize. Observe the window while the
+        // mouse is held, then apply its drop to the ribbon after mouse-up. A
+        // drag-and-drop moves no window, so the ribbon follows it as usual.
+        let dragAndDrop = pointer.isButtonDown && pointer.isDragAndDrop
+        if pointer.isButtonDown, !dragAndDrop {
+            deferLayoutDuringPointerHold(previousState: oldState)
+            return
+        }
+        // A deferral begun earlier in this press, before its drag session started,
+        // keeps its pending layout but has no window drop to apply.
+        let interaction = dragAndDrop ? nil : pointerInteraction
+        var needsLayout = pointerInteraction?.needsLayout ?? false
+        pointerInteraction = nil
+        if let reappeared = offSpaceWindowOnScreen(among: current) {
+            needsLayout = true
+            diagnostics.record("off_space_window_reappeared", details: [
+                "windowID": reappeared.id,
+                "activeSpace": String(state.activeSpaceIndex + 1)
+            ])
+        }
+        if applyFocusedWindowGeometryChange(interaction: interaction, previousState: oldState) { needsLayout = true }
+        requestLayoutAfterRefresh(previousState: oldState, current: current, motionStart: motionStart,
+                                  needsLayout: needsLayout, forceLayout: forceLayout,
+                                  placedRestoredWindow: placedRestoredWindow,
+                                  observedFocusedWindowID: observedFocusedWindowID)
+        onStateChange?()
+    }
+
+    /// A window outside the space a display shows, back on that display, as when an app moves a parked window.
+    private func adoptRefreshedWindows(_ current: [WindowRecord], previousState: WorkspaceState) -> Int {
         let currentIDs = Set(current.map(\.id))
-        relaunchPlaces.windowsLeft(windows.filter { !currentIDs.contains($0.id) }, layout: oldState,
+        relaunchPlaces.windowsLeft(windows.filter { !currentIDs.contains($0.id) }, layout: previousState,
                                    preferredHeights: preferredHeights, at: now())
         windows = current
         // The scan read every frame off the main thread; the next slide starts from them.
         for window in current { frameMemory.known[window.id] = window.frame }
         // The active space before this scan, renumbered for spaces a relaunch reopened.
-        var unchangedActiveSpaceIndex = oldState.activeSpaceIndex
+        var unchangedActiveSpaceIndex = previousState.activeSpaceIndex
         if state.currentSpace.windowIDs.isEmpty {
             let forgotten = relaunchPlaces.forgetPlaces(ofAppsOpening: current, in: state)
             if !forgotten.isEmpty {
@@ -154,95 +191,86 @@ extension StagehandModel {
                                        trackedWindowIDs: windowSystem.trackedWindowIDs,
                                        initialWidthFractions: initialWidthFractions(for: current),
                                        displayOfWindow: displayOfNewWindows(current))
-        let observedFocusedWindowID = observed ?? windowSystem.focusedWindowID()
-        // A window restored from the Dock takes focus even if macOS has not reported it yet.
-        let placedRestoredWindow = placeRestoredWindows()
-        if !placedRestoredWindow, unchangedActiveSpaceIndex == state.activeSpaceIndex,
-           let focused = observedFocusedWindowID,
-           current.contains(where: { $0.id == focused }) {
-            // External app activation follows an existing membership; shared windows stay in this space.
-            if let space = state.spaceIndex(followingFocusTo: focused,
-                                            onDisplay: managedDisplay(holdingWindow: focused)),
-               space != state.activeSpaceIndex {
-                state.apply(.goToSpace(index: space))
-            }
-            state.focus(windowID: focused)
+        return unchangedActiveSpaceIndex
+    }
+
+    // External app activation follows an existing membership; shared windows stay in this space.
+    private func followObservedFocus(_ observedFocusedWindowID: String?, among current: [WindowRecord]) {
+        guard let focused = observedFocusedWindowID, current.contains(where: { $0.id == focused }) else { return }
+        if let space = state.spaceIndex(followingFocusTo: focused,
+                                        onDisplay: managedDisplay(holdingWindow: focused)),
+           space != state.activeSpaceIndex {
+            state.apply(.goToSpace(index: space))
         }
-        // Do not fight a title-bar drag or resize. Observe the window while the
-        // mouse is held, then apply its drop to the ribbon after mouse-up. A
-        // drag-and-drop moves no window, so the ribbon follows it as usual.
-        let dragAndDrop = pointer.isButtonDown && pointer.isDragAndDrop
-        if pointer.isButtonDown, !dragAndDrop {
-            if pointerInteraction == nil, let focused = focusedWindow, let frame = availableFrame {
-                pointerInteraction = PointerInteraction(
-                    windowID: focused.id,
-                    placements: WindowLayout.placements(for: oldState.currentSpace, availableFrame: frame,
-                                                        tileGap: gap, paneGap: paneGap,
-                                                        minimumWidths: learnedMinimumWidths,
-                                                        minimumHeights: learnedMinimumHeights),
-                    needsLayout: oldState != state
-                )
-            } else if oldState != state {
-                pointerInteraction?.needsLayout = true
-            }
-            if let focused = focusedWindow {
-                updateFocusBorder(windowID: focused.id, frame: focused.frame, refreshShape: false)
-            }
-            scheduleRefresh()
-            return
+        state.focus(windowID: focused)
+    }
+
+    private func deferLayoutDuringPointerHold(previousState: WorkspaceState) {
+        if pointerInteraction == nil, let focused = focusedWindow, let frame = availableFrame {
+            pointerInteraction = PointerInteraction(
+                windowID: focused.id,
+                placements: WindowLayout.placements(for: previousState.currentSpace, availableFrame: frame,
+                                                    tileGap: gap, paneGap: paneGap,
+                                                    minimumWidths: learnedMinimumWidths,
+                                                    minimumHeights: learnedMinimumHeights),
+                needsLayout: previousState != state
+            )
+        } else if previousState != state {
+            pointerInteraction?.needsLayout = true
         }
-        // A deferral begun earlier in this press, before its drag session started,
-        // keeps its pending layout but has no window drop to apply.
-        let interaction = dragAndDrop ? nil : pointerInteraction
-        var needsLayout = pointerInteraction?.needsLayout ?? false
-        pointerInteraction = nil
-        if let reappeared = offSpaceWindowOnScreen(among: current) {
-            needsLayout = true
-            diagnostics.record("off_space_window_reappeared", details: [
-                "windowID": reappeared.id,
-                "activeSpace": String(state.activeSpaceIndex + 1)
-            ])
+        if let focused = focusedWindow {
+            updateFocusBorder(windowID: focused.id, frame: focused.frame, refreshShape: false)
         }
-        if let focused = focusedWindow,
-           let previous = frameMemory.lastApplied[focused.id],
-           let frame = availableFrame {
-            let resized = abs(focused.frame.width - previous.width) > 3 ||
-                abs(focused.frame.height - previous.height) > 3
-            let moved = abs(focused.frame.minX - previous.minX) > 3 ||
-                abs(focused.frame.minY - previous.minY) > 3
-            if (resized || moved) && (interaction != nil || Date().timeIntervalSince(lastTransition) > 0.4) {
-                if resized {
-                    applyPaneResize(windowID: focused.id, previous: previous, observed: focused.frame,
-                                    available: frame)
+        scheduleRefresh()
+    }
+
+    private func applyFocusedWindowGeometryChange(interaction: PointerInteraction?,
+                                                  previousState: WorkspaceState) -> Bool {
+        guard let focused = focusedWindow,
+              let previous = frameMemory.lastApplied[focused.id],
+              let frame = availableFrame else { return false }
+        let resized = abs(focused.frame.width - previous.width) > 3 ||
+            abs(focused.frame.height - previous.height) > 3
+        let moved = abs(focused.frame.minX - previous.minX) > 3 ||
+            abs(focused.frame.minY - previous.minY) > 3
+        if (resized || moved) && (interaction != nil || Date().timeIntervalSince(lastTransition) > 0.4) {
+            if resized {
+                applyPaneResize(windowID: focused.id, previous: previous, observed: focused.frame,
+                                available: frame)
+            }
+            if moved && !resized, !applyDropOnOtherDisplay(windowID: focused.id, frame: focused.frame) {
+                let placements: [WindowPlacement]
+                if let interaction, interaction.windowID == focused.id {
+                    placements = interaction.placements
+                } else {
+                    placements = WindowLayout.placements(for: previousState.currentSpace, availableFrame: frame,
+                                                         tileGap: gap, paneGap: paneGap,
+                                                         minimumWidths: learnedMinimumWidths,
+                                                         minimumHeights: learnedMinimumHeights)
                 }
-                if moved && !resized, !applyDropOnOtherDisplay(windowID: focused.id, frame: focused.frame) {
-                    let placements: [WindowPlacement]
-                    if let interaction, interaction.windowID == focused.id {
-                        placements = interaction.placements
-                    } else {
-                        placements = WindowLayout.placements(for: oldState.currentSpace, availableFrame: frame,
-                                                             tileGap: gap, paneGap: paneGap,
-                                                             minimumWidths: learnedMinimumWidths,
-                                                             minimumHeights: learnedMinimumHeights)
-                    }
-                    applyWindowDrop(windowID: focused.id, frame: focused.frame, placements: placements)
-                }
-                needsLayout = true
-            } else if resized || moved {
-                refreshTask?.cancel()
-                refreshTask = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(450))
-                    guard !Task.isCancelled, let self else { return }
-                    // The refresh worker waits out a swipe, motion or layout before it scans.
-                    self.scheduleRefresh(immediately: true)
-                }
+                applyWindowDrop(windowID: focused.id, frame: focused.frame, placements: placements)
+            }
+            return true
+        } else if resized || moved {
+            refreshTask?.cancel()
+            refreshTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled, let self else { return }
+                // The refresh worker waits out a swipe, motion or layout before it scans.
+                self.scheduleRefresh(immediately: true)
             }
         }
-        if oldState != state || needsLayout || (forceLayout && !changes.isProcessing) {
-            let removedFromCurrentSpace = Set(oldState.currentSpace.windowIDs)
+        return false
+    }
+
+    private func requestLayoutAfterRefresh(previousState: WorkspaceState, current: [WindowRecord],
+                                           motionStart: [String: CGRect], needsLayout: Bool, forceLayout: Bool,
+                                           placedRestoredWindow: Bool, observedFocusedWindowID: String?) {
+        if previousState != state || needsLayout || (forceLayout && !changes.isProcessing) {
+            let removedFromCurrentSpace = Set(previousState.currentSpace.windowIDs)
                 .subtracting(current.map(\.id))
             if !removedFromCurrentSpace.isEmpty {
-                enqueue(.windowRemoval, transitionFrom: oldState, motionStart: motionStart)
+                enqueue(.windowRemoval, transitionFrom: previousState, motionStart: motionStart)
             } else {
                 // Preferences layouts follow the old system focus; a restored window must win.
                 enqueue(preferencesNeedLayout && !placedRestoredWindow ? .preferences : .refresh)
@@ -254,10 +282,8 @@ extension StagehandModel {
             updateFocusBorder(windowID: id, frame: frame,
                               raiseBorder: observedFocusedWindowID == id)
         }
-        onStateChange?()
     }
 
-    /// A window outside the space a display shows, back on that display, as when an app moves a parked window.
     func offSpaceWindowOnScreen(among current: [WindowRecord]) -> WindowRecord? {
         let arrangement = displayArrangement
         guard let focused = focusedDisplay(in: arrangement) else { return nil }
