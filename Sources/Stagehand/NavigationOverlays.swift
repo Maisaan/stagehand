@@ -457,7 +457,7 @@ final class NavigationOverlays {
         let reduced = reduceMotion()
         if hudModel.reduceMotion != reduced { hudModel.reduceMotion = reduced }
         let warningHeight = hudModel.warning.map { message in
-            let textWidth = max(1, min(580, screen.visibleFrame.width - 32) - 64)
+            let textWidth = max(1, min(580, screen.visibleFrame.width - 32) - 69)
             return ceil((message as NSString).boundingRect(
                 with: CGSize(width: textWidth, height: .greatestFiniteMagnitude),
                 options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -1136,10 +1136,9 @@ private struct NavigationHUD: View {
     var body: some View {
         Group {
             if let warning = model.warning {
-                HStack(alignment: .top, spacing: 12) {
-                    PhosphorIcon(model.warningIsNotice ? .info : .warning)
-                        .frame(width: 16, height: 16)
-                        .foregroundStyle(model.warningIsNotice ? Color(nsColor: model.appBarColor) : .orange)
+                HStack(alignment: .center, spacing: 11) {
+                    IconTile(symbol: model.warningIsNotice ? .info : .warning,
+                             color: model.warningIsNotice ? .blue : .orange)
                     Text(warning).font(.system(size: 12)).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1150,15 +1149,8 @@ private struct NavigationHUD: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(model.attachedToNotch ? Color.black : Color(white: 0.075).opacity(0.97), in: shape)
-        .overlay { if !model.attachedToNotch { shape.stroke(.white.opacity(0.12), lineWidth: 1) } }
+        .modifier(AppBarSurface(attachedToNotch: model.attachedToNotch))
         .environment(\.colorScheme, .dark)
-    }
-
-    private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: model.attachedToNotch ? 0 : 15,
-                               bottomLeadingRadius: 15, bottomTrailingRadius: 15,
-                               topTrailingRadius: model.attachedToNotch ? 0 : 15)
     }
 
     private var navigation: some View {
@@ -1166,10 +1158,8 @@ private struct NavigationHUD: View {
         return VStack(spacing: 6) {
             HStack(spacing: 8) {
                 Button(action: model.toggleSpaces) {
-                    Text("\(model.space, format: .number.precision(.integerLength(2)))")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(model.showingSpaces ? 1 : 0.65))
-                        .frame(width: 22, height: 32)
+                    SpaceChip(number: model.space, color: model.appBarColor, side: 24)
+                        .frame(height: 32)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(ResponsiveButtonStyle(
@@ -1284,18 +1274,21 @@ private struct NavigationHUD: View {
     }
 
     private var spacePicker: some View {
-        let appBarColor = Color(nsColor: model.appBarColor)
-        return ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(model.availableSpaceIndices, id: \.self) { index in
                     Button { model.selectSpace(index: index) } label: {
-                        Text("\(index + 1)")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.white.opacity(index + 1 == model.space ? 1 : 0.7))
-                            .frame(width: 32, height: 32)
-                            .background(index + 1 == model.space ? appBarColor.opacity(0.25) : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 10))
-                            .contentShape(Rectangle())
+                        Group {
+                            if index + 1 == model.space {
+                                SpaceChip(number: index + 1, color: model.appBarColor, side: 32)
+                            } else {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.7))
+                                    .frame(width: 32, height: 32)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(ResponsiveButtonStyle(
                         reduceMotion: model.reduceMotion,
@@ -1306,6 +1299,37 @@ private struct NavigationHUD: View {
             }
         }
         .frame(height: 32)
+    }
+}
+
+/// The black notch bar keeps its flat top against the camera; elsewhere the bar is glass.
+private struct AppBarSurface: ViewModifier {
+    let attachedToNotch: Bool
+
+    func body(content: Content) -> some View {
+        if attachedToNotch {
+            content.background(Color.black, in: UnevenRoundedRectangle(
+                bottomLeadingRadius: 15, bottomTrailingRadius: 15, style: .continuous))
+        } else {
+            content.stagehandGlass(cornerRadius: StagehandStyle.Corner.panel)
+        }
+    }
+}
+
+/// A space's number on glass tinted with its colour, wherever a space is named.
+struct SpaceChip: View {
+    let number: Int
+    let color: NSColor
+    let side: CGFloat
+
+    var body: some View {
+        Text("\(number)")
+            .font(.system(size: side * 0.5, weight: .bold, design: .rounded))
+            .foregroundStyle(color.isLight ? Color.black.opacity(0.8) : .white)
+            .frame(width: side, height: side)
+            .stagehandGlass(cornerRadius: side >= 32 ? StagehandStyle.Corner.card : StagehandStyle.Corner.spaceChip,
+                            tint: Color(nsColor: color))
+            .accessibilityHidden(true)
     }
 }
 
