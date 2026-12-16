@@ -57,10 +57,7 @@ extension SettingsView {
                 expandedShortcutGroup = isExpanded ? nil : group
             } label: {
                 HStack(spacing: 8) {
-                    PhosphorIcon(.caretRight)
-                        .frame(width: 11, height: 11)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .accessibilityHidden(true)
+                    DisclosureCaret(isExpanded: isExpanded)
                     Text(title)
                     Spacer()
                     Text("\(bindings.count) shortcuts")
@@ -117,10 +114,7 @@ extension SettingsView {
                     Button {
                         model.resetShortcut(id: binding.id)
                     } label: {
-                        PhosphorIcon(.arrowCounterClockwise)
-                            .frame(width: 14, height: 14)
-                            .frame(width: 24, height: 24)
-                            .contentShape(Rectangle())
+                        IconButtonLabel(symbol: .arrowCounterClockwise, iconSide: 14)
                     }
                     .buttonStyle(.borderless)
                     .help("Reset \(binding.title) to \(defaultLabel)")

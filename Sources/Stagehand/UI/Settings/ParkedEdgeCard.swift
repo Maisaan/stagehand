@@ -88,19 +88,13 @@ struct ParkedEdgeCard: View {
 
     private func appRow(_ bundleIdentifier: String) -> some View {
         HStack(spacing: 10) {
-            AppIcon(bundleIdentifier: bundleIdentifier, size: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Self.applicationName(for: bundleIdentifier)).font(.body.weight(.medium))
-                Text(bundleIdentifier).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            AppRowLabel(bundleIdentifier: bundleIdentifier, title: Self.applicationName(for: bundleIdentifier),
+                        subtitle: bundleIdentifier)
             Spacer()
             Button {
                 model.wideParkedEdgeBundleIdentifiers.removeAll { $0 == bundleIdentifier }
             } label: {
-                PhosphorIcon(.xCircle)
-                    .frame(width: 14, height: 14)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+                IconButtonLabel(symbol: .xCircle, iconSide: 14)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(Self.applicationName(for: bundleIdentifier))")

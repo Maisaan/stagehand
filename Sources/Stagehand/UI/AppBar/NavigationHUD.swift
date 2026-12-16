@@ -111,9 +111,7 @@ struct NavigationHUD: View {
             .padding(4)
             .background {
                 if window.id == model.focusedID {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(appBarColor.opacity(0.25))
-                        .overlay { RoundedRectangle(cornerRadius: 10).stroke(appBarColor.opacity(0.8), lineWidth: 1) }
+                    SpaceTintedSelection(color: appBarColor)
                         .matchedGeometryEffect(id: "selection", in: selection)
                         .transition(.identity)
                 }

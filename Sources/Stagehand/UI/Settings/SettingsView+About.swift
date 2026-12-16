@@ -45,10 +45,7 @@ extension SettingsView {
                 SettingsCard {
                     SettingsRow("Run onboarding again") {
                         Button("Open…", action: showOnboarding)
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.roundedRectangle(radius: 8))
-                            .controlSize(.regular)
-                            .tint(.white)
+                            .settingsButtonStyle()
                     }
                 }
             }
@@ -57,10 +54,5 @@ extension SettingsView {
 
     private var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
-    }
-
-    func openSettingsPane(_ pane: String) {
-        guard let url = URL(string: "x-apple.systempreferences:\(pane)") else { return }
-        NSWorkspace.shared.open(url)
     }
 }

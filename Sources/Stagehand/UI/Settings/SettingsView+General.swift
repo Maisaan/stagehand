@@ -23,10 +23,7 @@ extension SettingsView {
                     SettingsRow {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Stagehand")
-                            StatusLabel(
-                                title: model.isSuspended ? "Waiting for managed desktop" : model.isRunning ? "Running" : "Paused",
-                                color: model.isSuspended ? .orange : model.isRunning ? .green : .secondary
-                            )
+                            StatusLabel(StagehandRunStatus(isRunning: model.isRunning, isSuspended: model.isSuspended))
                         }
                     } trailing: {
                         SwitchToggle("Stagehand", isOn: Binding(
@@ -55,15 +52,12 @@ extension SettingsView {
                     } trailing: {
                         Button(model.accessibilityGranted ? "Open System Settings…" : "Allow…") {
                             if model.accessibilityGranted {
-                                openSettingsPane("com.apple.preference.security?Privacy_Accessibility")
+                                SystemSettingsPane.open(SystemSettingsPane.accessibility)
                             } else {
                                 model.requestAccessibility()
                             }
                         }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.roundedRectangle(radius: 8))
-                        .controlSize(.regular)
-                        .tint(.white)
+                        .settingsButtonStyle()
                     }
                 }
             } footer: {
@@ -94,11 +88,8 @@ extension SettingsView {
                             Button {
                                 showingGestureHelp = true
                             } label: {
-                                PhosphorIcon(.info)
-                                    .frame(width: 13, height: 13)
+                                IconButtonLabel(symbol: .info, iconSide: 13, hitSide: 20)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 20, height: 20)
-                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Gesture navigation help")
@@ -125,11 +116,8 @@ extension SettingsView {
                     }
                     Divider()
                     SettingsRow("Trackpad settings") {
-                        Button("Open…") { openSettingsPane("com.apple.Trackpad-Settings.extension") }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.roundedRectangle(radius: 8))
-                            .controlSize(.regular)
-                            .tint(.white)
+                        Button("Open…") { SystemSettingsPane.open(SystemSettingsPane.trackpad) }
+                            .settingsButtonStyle()
                     }
                 }
             }
@@ -179,10 +167,7 @@ extension SettingsView {
         } trailing: {
             if dismissible {
                 Button { model.dismissWarning() } label: {
-                    PhosphorIcon(.xCircle)
-                        .frame(width: 12, height: 12)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
+                    IconButtonLabel(symbol: .xCircle, iconSide: 12)
                 }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss warning")

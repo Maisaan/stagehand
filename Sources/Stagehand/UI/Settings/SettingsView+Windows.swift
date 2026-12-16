@@ -15,10 +15,9 @@ extension SettingsView {
                                 .frame(width: 76, height: TextInputMetrics.height)
                             Text("pt").foregroundStyle(.secondary)
                         }
-                        Slider(value: Binding(get: { gapInput }, set: { gapInput = $0.rounded() }), in: GapInput.tileGapBounds) { editing in
-                            if !editing, gapInput != model.gap { model.gap = gapInput }
+                        GapSlider(value: $gapInput, bounds: GapInput.tileGapBounds, accessibilityLabel: "Gap between tiles") {
+                            if $0 != model.gap { model.gap = $0 }
                         }
-                        .accessibilityLabel("Gap between tiles")
                         HStack {
                             Text("−200 pt overlap")
                             Spacer()
@@ -38,11 +37,9 @@ extension SettingsView {
                                 .frame(width: 76, height: TextInputMetrics.height)
                             Text("pt").foregroundStyle(.secondary)
                         }
-                        Slider(value: Binding(get: { paneGapInput }, set: { paneGapInput = $0.rounded() }),
-                               in: GapInput.paneGapBounds) { editing in
-                            if !editing, paneGapInput != model.paneGap { model.paneGap = paneGapInput }
+                        GapSlider(value: $paneGapInput, bounds: GapInput.paneGapBounds, accessibilityLabel: "Gap between panes") {
+                            if $0 != model.paneGap { model.paneGap = $0 }
                         }
-                        .accessibilityLabel("Gap between panes")
                         HStack {
                             Text("0 pt")
                             Spacer()
@@ -130,12 +127,8 @@ extension SettingsView {
                 .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                 .help("Drag to reorder")
                 .accessibilityHidden(true)
-            AppIcon(bundleIdentifier: window.bundleIdentifier, size: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(window.appName).font(.body.weight(.medium))
-                Text(window.title.isEmpty ? "Untitled window" : window.title)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            AppRowLabel(bundleIdentifier: window.bundleIdentifier, title: window.appName,
+                        subtitle: window.title.isEmpty ? "Untitled window" : window.title)
             Spacer()
             if spaceIndex == model.state.activeSpaceIndex && window.id == model.state.focusedWindowID {
                 Text("Active").font(.caption).foregroundStyle(.secondary)
@@ -172,11 +165,8 @@ extension SettingsView {
                     }
                 }
             } label: {
-                PhosphorIcon(.dotsThreeVertical)
+                IconButtonLabel(symbol: .dotsThreeVertical, iconSide: 16, hitSide: 28)
                     .foregroundStyle(.white)
-                    .frame(width: 16, height: 16)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

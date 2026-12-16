@@ -140,9 +140,7 @@ struct SettingsDisclosureRow<Content: View>: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    PhosphorIcon(.caretRight)
-                        .frame(width: 11, height: 11)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    DisclosureCaret(isExpanded: isExpanded)
                     Text(title)
                         .font(.body.weight(.medium))
                     Spacer(minLength: 0)
@@ -169,18 +167,11 @@ struct SettingsDisclosureRow<Content: View>: View {
     }
 }
 
-struct StatusLabel: View {
-    let title: String
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-            Text(title)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
+extension View {
+    func settingsButtonStyle() -> some View {
+        buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: 8))
+            .controlSize(.regular)
+            .tint(.white)
     }
 }

@@ -56,13 +56,9 @@ struct QuickControlsView: View {
                         Text("pt")
                             .foregroundStyle(.secondary)
                     }
-                    Slider(
-                        value: Binding(get: { gapInput }, set: { gapInput = $0.rounded() }),
-                        in: GapInput.tileGapBounds
-                    ) { editing in
-                        if !editing, gapInput != model.gap { model.gap = gapInput }
+                    GapSlider(value: $gapInput, bounds: GapInput.tileGapBounds, accessibilityLabel: "Gap between tiles") {
+                        if $0 != model.gap { model.gap = $0 }
                     }
-                    .accessibilityLabel("Gap between tiles")
                 }
                 .padding(12)
 
@@ -130,24 +126,13 @@ struct QuickControlsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Stagehand")
                     .font(.headline)
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(model.isSuspended ? Color.orange : model.isRunning ? .green : .secondary)
-                        .frame(width: 6, height: 6)
-                    Text(statusText)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                StatusLabel(StagehandRunStatus(isRunning: model.isRunning, isSuspended: model.isSuspended))
             }
             Spacer()
             Text("Space \(model.state.activeSpaceIndex + 1)")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
         }
-    }
-
-    private var statusText: String {
-        model.isSuspended ? "Waiting for managed desktop" : model.isRunning ? "Running" : "Paused"
     }
 
     private func toggleStagehand(_ enabled: Bool) {
