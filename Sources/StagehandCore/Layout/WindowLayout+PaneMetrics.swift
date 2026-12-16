@@ -12,8 +12,8 @@ extension WindowLayout {
             switch tree {
             case .pane(let windowID):
                 return CGSize(
-                    width: max(observed(minimumWidths[windowID]) ?? 0, observed(observedWidths[windowID]) ?? 0),
-                    height: max(observed(minimumHeights[windowID]) ?? 0, observed(observedHeights[windowID]) ?? 0)
+                    width: max(minimumWidths[windowID]?.positiveFinite ?? 0, observedWidths[windowID]?.positiveFinite ?? 0),
+                    height: max(minimumHeights[windowID]?.positiveFinite ?? 0, observedHeights[windowID]?.positiveFinite ?? 0)
                 )
             case .split(let axis, let children, _):
                 let gaps = paneGap * CGFloat(max(0, children.count - 1))
@@ -21,30 +21,26 @@ extension WindowLayout {
                 var across: CGFloat = 0
                 for child in children {
                     let size = minimumSize(of: child)
-                    along += axis == .horizontal ? size.width : size.height
-                    across = max(across, axis == .horizontal ? size.height : size.width)
+                    along += size.length(along: axis)
+                    across = max(across, size.length(across: axis))
                 }
-                return axis == .horizontal ? CGSize(width: along, height: across)
-                    : CGSize(width: across, height: along)
+                return CGSize(along: along, across: across, axis: axis)
             }
         }
 
         func place(_ tree: PaneTree, in rect: CGRect, into ribbon: inout [(windowID: String, frame: CGRect)]) {
             switch tree {
             case .pane(let windowID):
-                let width = observed(observedWidths[windowID]) ?? rect.width
-                let height = observed(observedHeights[windowID]) ?? rect.height
+                let width = observedWidths[windowID]?.positiveFinite ?? rect.width
+                let height = observedHeights[windowID]?.positiveFinite ?? rect.height
                 ribbon.append((windowID, CGRect(
                     x: width < rect.width ? rect.midX - width / 2 : rect.minX,
                     y: height < rect.height ? rect.midY - height / 2 : rect.minY,
                     width: width, height: height
                 )))
             case .split(let axis, let children, let weights):
-                let extent = axis == .horizontal ? rect.width : rect.height
-                let minimums = children.map { child in
-                    let size = minimumSize(of: child)
-                    return axis == .horizontal ? size.width : size.height
-                }
+                let extent = rect.size.length(along: axis)
+                let minimums = children.map { minimumSize(of: $0).length(along: axis) }
                 let gaps = paneGap * CGFloat(children.count - 1)
                 let sizes = Self.shares(of: max(0, extent - gaps), weights: weights, minimums: minimums)
                 var start = axis == .horizontal ? rect.minX : rect.minY

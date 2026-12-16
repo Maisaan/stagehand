@@ -1,6 +1,10 @@
 import Foundation
 
 extension SpaceState {
+    mutating func insertTile(_ tile: Tile, at position: Int) {
+        tiles.insert(tile, at: min(max(position, 0), tiles.count))
+    }
+
     /// Adds a window as its own tile after the focused tile.
     mutating func insert(windowID: String, width: Double, focus: Bool) {
         guard !windowID.isEmpty, !contains(windowID: windowID) else { return }

@@ -121,10 +121,8 @@ extension WorkspaceState {
             ?? space.focusedTileIndex
         activate(spaceAt: target)
         if let entryTile {
-            let tile = space.tiles[entryTile]
-            let entry = tile.panes.entryPane(movingToward: direction > 0 ? .right : .left,
-                                             verticalRange: origin.map { $0.minY...$0.maxY } ?? 0...1,
-                                             active: tile.activeWindowID) ?? tile.activeWindowID
+            let entry = space.tiles[entryTile].entryWindow(movingToward: direction > 0 ? .right : .left,
+                                                           verticalRange: origin.map { $0.minY...$0.maxY } ?? 0...1)
             spaces[target].setFocus(windowID: entry)
         }
         return true

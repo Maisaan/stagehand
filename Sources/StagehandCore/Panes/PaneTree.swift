@@ -38,7 +38,6 @@ public indirect enum PaneTree: Equatable, Sendable, Codable {
     }
 
     static func usableWeight(_ value: Double?) -> Double {
-        guard let value, value.isFinite, value > 0 else { return defaultWeight }
-        return value
+        value?.positiveFinite ?? defaultWeight
     }
 }

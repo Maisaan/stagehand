@@ -52,7 +52,7 @@ extension WorkspaceState {
               spaces[index].tiles[source].isMultiPane else { return false }
         let wasFocused = spaces[index].focusedWindowID == windowID
         guard let tile = spaces[index].detach(windowID: windowID) else { return false }
-        spaces[index].tiles.insert(tile, at: min(max(position, 0), spaces[index].tiles.count))
+        spaces[index].insertTile(tile, at: position)
         if wasFocused { spaces[index].setFocus(windowID: windowID) }
         return true
     }
@@ -63,7 +63,7 @@ extension WorkspaceState {
     public mutating func swapPane(windowID: String, direction: PaneDirection, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), let tile = spaces[index].tileIndex(of: windowID),
               let other = spaces[index].tiles[tile].panes.neighbor(of: windowID, toward: direction) else { return false }
-        spaces[index].tiles[tile].setPanes(spaces[index].tiles[tile].panes.swapping(windowID, other))
+        spaces[index].tiles[tile].swapPanes(windowID, other)
         return true
     }
 
@@ -72,7 +72,7 @@ extension WorkspaceState {
     public mutating func movePane(windowID: String, to point: CGPoint, inSpace index: Int) -> Bool {
         guard spaces.indices.contains(index), let tile = spaces[index].tileIndex(of: windowID),
               let other = spaces[index].tiles[tile].panes.pane(at: point), other != windowID else { return false }
-        spaces[index].tiles[tile].setPanes(spaces[index].tiles[tile].panes.swapping(windowID, other))
+        spaces[index].tiles[tile].swapPanes(windowID, other)
         return true
     }
 
@@ -91,9 +91,8 @@ extension WorkspaceState {
         guard direction.axis == .horizontal, currentSpace.tiles.indices.contains(target),
               let origin = tile.panes.unitFrame(of: windowID) else { return false }
         let entered = currentSpace.tiles[target]
-        let entry = entered.panes.entryPane(movingToward: direction, verticalRange: origin.minY...origin.maxY,
-                                            active: entered.activeWindowID) ?? entered.activeWindowID
-        spaces[activeSpaceIndex].setFocus(windowID: entry)
+        spaces[activeSpaceIndex].setFocus(windowID: entered.entryWindow(movingToward: direction,
+                                                                        verticalRange: origin.minY...origin.maxY))
         return true
     }
 

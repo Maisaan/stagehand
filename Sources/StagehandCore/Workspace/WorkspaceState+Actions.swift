@@ -90,10 +90,8 @@ extension WorkspaceState {
     }
 
     private mutating func moveFocusedWindow(toSpace index: Int, follow: Bool) -> Bool {
-        guard spaces.indices.contains(index), index != activeSpaceIndex,
-              let windowID = focusedWindowID else { return false }
-        spaces[index].insert(windowID: windowID, width: currentSpace.paneWidthFraction(of: windowID), focus: false)
-        spaces[activeSpaceIndex].remove(windowID: windowID)
+        guard let windowID = focusedWindowID,
+              move(windowID: windowID, fromSpace: activeSpaceIndex, toSpace: index) else { return false }
         if follow {
             activate(spaceAt: index)
             spaces[index].setFocus(windowID: windowID)

@@ -43,6 +43,23 @@ extension PaneTree {
 
     private static let edgeTolerance: CGFloat = 1e-9
 
+    private struct GreatestOverlap {
+        private(set) var windowID: String?
+        private var overlap: CGFloat = 0
+        private var start: CGFloat = 0
+
+        mutating func consider(_ candidate: String, overlap: CGFloat, start: CGFloat) {
+            if windowID != nil,
+               overlap < self.overlap - PaneTree.edgeTolerance
+                || (abs(overlap - self.overlap) <= PaneTree.edgeTolerance && start >= self.start) {
+                return
+            }
+            windowID = candidate
+            self.overlap = overlap
+            self.start = start
+        }
+    }
+
     private static func overlap(_ a: ClosedRange<CGFloat>, _ b: ClosedRange<CGFloat>) -> CGFloat {
         min(a.upperBound, b.upperBound) - max(a.lowerBound, b.lowerBound)
     }
@@ -57,7 +74,7 @@ extension PaneTree {
             direction.axis == .horizontal ? frame.minY...frame.maxY : frame.minX...frame.maxX
         }
         let originSpan = across(origin)
-        var best: (windowID: String, overlap: CGFloat, start: CGFloat)?
+        var best = GreatestOverlap()
         for candidate in frames where candidate.windowID != windowID {
             let gap = switch direction {
             case .right: candidate.frame.minX - origin.maxX
@@ -68,14 +85,9 @@ extension PaneTree {
             let span = across(candidate.frame)
             let overlap = Self.overlap(originSpan, span)
             guard abs(gap) < Self.edgeTolerance, overlap > Self.edgeTolerance else { continue }
-            if let current = best,
-               overlap < current.overlap - Self.edgeTolerance
-                || (abs(overlap - current.overlap) <= Self.edgeTolerance && span.lowerBound >= current.start) {
-                continue
-            }
-            best = (candidate.windowID, overlap, span.lowerBound)
+            best.consider(candidate.windowID, overlap: overlap, start: span.lowerBound)
         }
-        return best?.windowID
+        return best.windowID
     }
 
     /// The pane focus enters when it comes into the tile moving `direction`:
@@ -92,17 +104,12 @@ extension PaneTree {
             }
         }
         if edge.contains(where: { $0.windowID == active }) { return active }
-        var best: (windowID: String, overlap: CGFloat, top: CGFloat)?
+        var best = GreatestOverlap()
         for pane in edge {
-            let overlap = Self.overlap(verticalRange, pane.frame.minY...pane.frame.maxY)
-            if let current = best,
-               overlap < current.overlap - Self.edgeTolerance
-                || (abs(overlap - current.overlap) <= Self.edgeTolerance && pane.frame.minY >= current.top) {
-                continue
-            }
-            best = (pane.windowID, overlap, pane.frame.minY)
+            best.consider(pane.windowID, overlap: Self.overlap(verticalRange, pane.frame.minY...pane.frame.maxY),
+                          start: pane.frame.minY)
         }
-        return best?.windowID
+        return best.windowID
     }
 
     /// The pane whose unit rectangle holds `point`.

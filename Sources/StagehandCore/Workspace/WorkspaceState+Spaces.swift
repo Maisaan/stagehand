@@ -38,8 +38,7 @@ extension WorkspaceState {
     public mutating func insert(windowID: String, inSpace index: Int, at position: Int, width: Double) -> Bool {
         guard spaces.indices.contains(index), !windowID.isEmpty,
               !spaces[index].contains(windowID: windowID) else { return false }
-        let clamped = min(max(position, 0), spaces[index].tiles.count)
-        spaces[index].tiles.insert(spaces[index].newTile(windowID: windowID, width: width), at: clamped)
+        spaces[index].insertTile(spaces[index].newTile(windowID: windowID, width: width), at: position)
         if spaces[index].focusedWindowID == nil { spaces[index].setFocus(windowID: windowID) }
         return true
     }
@@ -173,8 +172,7 @@ extension WorkspaceState {
         let width = spaces[source].paneWidthFraction(of: windowID)
         spaces[source].remove(windowID: windowID)
         spaces[destination].remove(windowID: windowID)
-        let clamped = min(max(position, 0), spaces[destination].tiles.count)
-        spaces[destination].tiles.insert(spaces[destination].newTile(windowID: windowID, width: width), at: clamped)
+        spaces[destination].insertTile(spaces[destination].newTile(windowID: windowID, width: width), at: position)
         activate(spaceAt: destination)
         spaces[destination].setFocus(windowID: windowID)
         return true

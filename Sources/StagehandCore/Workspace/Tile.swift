@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// One place in the ribbon: a width and a layout of panes, each holding one window.
@@ -51,6 +52,14 @@ public struct Tile: Codable, Equatable, Sendable {
         panes = tree.restricted { _ in true } ?? tree
         windowIDs = panes.windowIDs
         if !tree.contains(activeWindowID) { activeWindowID = windowIDs.first ?? "" }
+    }
+
+    mutating func swapPanes(_ first: String, _ second: String) {
+        setPanes(panes.swapping(first, second))
+    }
+
+    func entryWindow(movingToward direction: PaneDirection, verticalRange: ClosedRange<CGFloat>) -> String {
+        panes.entryPane(movingToward: direction, verticalRange: verticalRange, active: activeWindowID) ?? activeWindowID
     }
 
     /// Removes a pane of a multi-pane tile; the rest grow into its space. A
