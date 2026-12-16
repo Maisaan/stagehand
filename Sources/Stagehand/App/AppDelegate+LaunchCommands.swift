@@ -1,6 +1,4 @@
 import AppKit
-import StagehandCore
-import StagehandPlatform
 
 extension AppDelegate {
     func startFocusDiagnostics(_ arguments: [String]) -> Bool {

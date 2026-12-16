@@ -1,6 +1,4 @@
 import AppKit
-import StagehandCore
-import StagehandPlatform
 
 extension StagehandModel {
     func dismissWarning() { warning = nil }

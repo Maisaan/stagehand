@@ -1,7 +1,5 @@
 import Foundation
 import QuartzCore
-import StagehandCore
-import StagehandPlatform
 
 @MainActor
 final class BenchmarkSwitchRecorder {

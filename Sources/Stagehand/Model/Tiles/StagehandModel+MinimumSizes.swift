@@ -1,6 +1,5 @@
 import AppKit
 import StagehandCore
-import StagehandPlatform
 
 extension StagehandModel {
     func noteLayoutSize(windowID: String, requested: CGSize, actual: CGSize) {

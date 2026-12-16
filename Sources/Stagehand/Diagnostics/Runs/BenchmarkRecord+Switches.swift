@@ -1,5 +1,4 @@
 import Foundation
-import StagehandCore
 import StagehandPlatform
 
 extension BenchmarkRecord {

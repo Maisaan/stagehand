@@ -1,6 +1,4 @@
 import AppKit
-import StagehandCore
-import StagehandPlatform
 import SwiftUI
 
 struct ParkedEdgeCard: View {

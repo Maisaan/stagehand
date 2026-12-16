@@ -1,5 +1,4 @@
 import AppKit
-import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
