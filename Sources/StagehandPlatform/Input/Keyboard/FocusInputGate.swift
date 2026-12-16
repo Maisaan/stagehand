@@ -39,7 +39,7 @@ public final class FocusInputGate {
     static let availabilityWatchInterval: DispatchTimeInterval = .milliseconds(200)
 
     let core = OSAllocatedUnfairLock(uncheckedState: GateState())
-    var deadlines: [UInt64: DispatchWorkItem] = [:]
+    private var deadlines: [UInt64: DispatchWorkItem] = [:]
     var tapThread: EventTapThread?
     var tapGeneration: UInt64 = 0
     var availabilityWatch: DispatchSourceTimer?
