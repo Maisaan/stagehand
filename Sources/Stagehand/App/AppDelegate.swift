@@ -5,7 +5,6 @@ import StagehandPlatform
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    static let onboardingCompleteKey = "onboardingComplete"
     var statusItem: NSStatusItem?
     var statusMenu: NSMenu?
     var quickControlsPanel: QuickControlsPanel?
@@ -73,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func resumeLastSession(_ model: StagehandModel) {
         let lastSessionEnd = model.lastSessionEnd
         let interrupted = model.recoverInterruptedSession()
-        if !UserDefaults.standard.bool(forKey: Self.onboardingCompleteKey) {
+        if !UserDefaults.standard.bool(forKey: PreferenceKey.onboardingComplete) {
             openOnboarding()
         } else if model.accessibilityGranted, interrupted, lastSessionEnd == "application_termination" {
             // The previous session ended by quitting, so this launch would have started;

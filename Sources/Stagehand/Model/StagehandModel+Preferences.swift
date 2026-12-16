@@ -20,6 +20,7 @@ enum PreferenceKey {
     static let widthPresets = "widthPresets"
     static let wideParkedEdgeBundleIdentifiers = "wideParkedEdgeBundleIdentifiers"
     static let wideParkedEdgeWidth = "wideParkedEdgeWidth"
+    static let onboardingComplete = "onboardingComplete"
 }
 
 extension StagehandModel {

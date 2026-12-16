@@ -70,7 +70,7 @@ extension AppDelegate {
     }
 
     private func completeOnboarding() {
-        UserDefaults.standard.set(true, forKey: Self.onboardingCompleteKey)
+        UserDefaults.standard.set(true, forKey: PreferenceKey.onboardingComplete)
         if let onboardingWindow, let parent = onboardingWindow.sheetParent {
             parent.endSheet(onboardingWindow)
         } else {
