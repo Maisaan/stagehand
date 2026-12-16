@@ -356,7 +356,7 @@ extension StagehandModel {
         }
         failures += pauses.count
         focusTimes.sort()
-        let percentile = { (p: Double) in focusTimes.isEmpty ? 0 : focusTimes[min(focusTimes.count - 1, Int(Double(focusTimes.count) * p))] }
+        let percentile = { (p: Double) in focusTimes.isEmpty ? 0 : focusTimes.atPercentile(p) }
         return ["Focus confirmation ms: n=\(focusTimes.count) p50=\(percentile(0.5)) p90=\(percentile(0.9)) max=\(focusTimes.last ?? 0)"]
             + (pauses.isEmpty ? ["Pauses, layout failures, rejected focus: none"] : pauses.map { "FAIL: \($0)" })
     }
