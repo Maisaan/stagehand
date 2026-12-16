@@ -117,7 +117,7 @@ func quickControlsPanelTakesFocusWhenPresentedWithoutPopoverChrome() async {
     defer { window.close() }
 
     let windowNumber = try #require(CGWindowID(exactly: window.windowNumber))
-    #expect(WindowCornerRadius.cornerRadius(windowNumber: windowNumber) == SettingsWindow.cornerRadius)
+    #expect(WindowCornerRadius.cornerRadius(windowNumber: windowNumber) == StagehandStyle.Corner.window)
 }
 
 @MainActor
