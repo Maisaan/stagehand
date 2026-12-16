@@ -2,47 +2,8 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 extension WindowSystem {
-    struct ParkCheck: Equatable {
-        var at: TimeInterval
-        var side: WindowParkingSide?
-        var remnantWidth: CGFloat
-        var displayGeneration: Int
-        var bounds: CGRect?
-    }
-
-    /// How long a parked window verified at the side is trusted without reading it again,
-    /// when no notification says it moved: a backstop for apps that move windows silently.
-    nonisolated static let parkCheckLifetime: TimeInterval = 30
-
-    /// Why a parking request must read the window, or nil when it can skip.
-    /// Each layout made up to three parking rounds, and each read the minimized state and
-    /// frame of every parked window and verified it again: ~45 main-thread round trips
-    /// to other apps per switch (2026-10-26 launch trace). e31ae1f added the read because
-    /// a parked window can come back onscreen; its move notification now says so.
-    nonisolated static func parkCheckReason(isParked: Bool, observationComplete: Bool, check: ParkCheck?,
-                                            bounds: CGRect?, side: WindowParkingSide?, remnantWidth: CGFloat,
-                                            displayGeneration: Int, now: TimeInterval) -> String? {
-        guard isParked else { return "notParked" }
-        guard observationComplete else { return "observationIncomplete" }
-        guard let check else { return "noCheck" }
-        guard check.displayGeneration == displayGeneration else { return "displaysChanged" }
-        guard check.bounds == bounds else { return "boundsChanged" }
-        guard check.side == side else { return "sideChanged" }
-        guard check.remnantWidth == remnantWidth else { return "widthChanged" }
-        guard now - check.at < parkCheckLifetime else { return "expired" }
-        return nil
-    }
-
-    /// For change_completed: parking requests, skips, and read reasons since the last call.
     public func takeParkingStatistics() -> [String: String] {
-        defer {
-            parkRequests = 0
-            parkSkipped = 0
-            parkReadReasons.removeAll()
-        }
-        return ["parkRequests": String(parkRequests), "parkSkipped": String(parkSkipped),
-                "parkReadReasons": parkReadReasons.sorted { $0.key < $1.key }
-                    .map { "\($0.key):\($0.value)" }.joined(separator: " ")]
+        parkingStatistics.take()
     }
 
     /// A move, resize, or (de)minimize notification: the window may no longer be where
@@ -77,15 +38,15 @@ extension WindowSystem {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.park(windowID: windowID) }
         guard let tracked = windows[windowID] else { return false }
         let now = ProcessInfo.processInfo.systemUptime
-        parkRequests += 1
-        guard let reason = Self.parkCheckReason(
+        parkingStatistics.requests += 1
+        guard let reason = ParkCheck.readReason(
             isParked: tracked.parking.isParked, observationComplete: tracked.observationComplete,
             check: tracked.parkCheck, bounds: requestedBounds, side: preferredSide, remnantWidth: remnantWidth,
             displayGeneration: displayGeneration, now: now) else {
-            parkSkipped += 1
+            parkingStatistics.skipped += 1
             return true
         }
-        parkReadReasons[reason, default: 0] += 1
+        parkingStatistics.readReasons[reason, default: 0] += 1
         windows[windowID]?.parkReadDisplayGeneration = displayGeneration
         motionWriter.settle(pid: tracked.record.pid)
         // AX can move a parked window back onscreen after our last frame read.

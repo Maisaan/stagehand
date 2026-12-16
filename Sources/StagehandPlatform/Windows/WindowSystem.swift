@@ -34,9 +34,7 @@ public final class WindowSystem {
 
     /// Parking requests since the last take: how many skipped their reads, and why the
     /// others read.
-    var parkRequests = 0
-    var parkSkipped = 0
-    var parkReadReasons: [String: Int] = [:]
+    var parkingStatistics = ParkingStatistics()
     var displayGeneration = 0
 
 
