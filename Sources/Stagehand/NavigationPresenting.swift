@@ -31,7 +31,7 @@ protocol NavigationPresenting: AnyObject {
 
     func setBorderColor(_ color: NSColor)
     /// `sheet` is an attached sheet; it gets its own edge-light outline unless `avoidsOverlay` is set.
-    func updateBorder(frame: CGRect, sheet: FocusOutlineGeometry.Sheet?, visible: Bool, cornerRadius: CGFloat?,
+    func updateBorder(frame: CGRect, sheet: FocusOutlineGeometry.Sheet?, visible: Bool, cornerRadius: CGFloat,
                       focusChanged: Bool, raiseBorder: Bool)
     func showNavigation(state: WorkspaceState, windows: [WindowRecord])
     func updateNavigation(state: WorkspaceState, windows: [WindowRecord])
@@ -54,7 +54,8 @@ protocol NavigationPresenting: AnyObject {
 
 extension NavigationPresenting {
     func updateBorder(frame: CGRect, visible: Bool) {
-        updateBorder(frame: frame, sheet: nil, visible: visible, cornerRadius: nil,
+        updateBorder(frame: frame, sheet: nil, visible: visible,
+                     cornerRadius: WindowCornerRadius.displayedRadius(nil, window: frame),
                      focusChanged: false, raiseBorder: false)
     }
 }

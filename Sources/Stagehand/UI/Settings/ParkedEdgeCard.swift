@@ -1,0 +1,146 @@
+import AppKit
+import StagehandCore
+import StagehandPlatform
+import SwiftUI
+
+/// Apps whose windows may keep a wider strip on screen when parked. For an app that
+/// clamps its windows onscreen, the default 64-point limit fails the layout and
+/// pauses Stagehand; a listed app parks as far as it allows instead.
+struct ParkedEdgeCard: View {
+    @ObservedObject var model: StagehandModel
+    @State private var widthText: String
+    @FocusState private var isEditingWidth: Bool
+
+    init(model: StagehandModel) {
+        self.model = model
+        _widthText = State(initialValue: String(Int(model.wideParkedEdgeWidth)))
+    }
+
+    var body: some View {
+        SettingsCard {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text("Visible edge for listed apps")
+                        Spacer()
+                        TextField("240", text: $widthText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.body.monospacedDigit())
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 76)
+                            .focused($isEditingWidth)
+                            .onSubmit(commitWidth)
+                            .onChange(of: isEditingWidth) { _, editing in
+                                if !editing { commitWidth() }
+                            }
+                            .accessibilityLabel("Visible parked edge in points")
+                        Text("pt").foregroundStyle(.secondary)
+                    }
+                    Text("Some apps keep part of every window on screen, so Stagehand cannot park them past the edge and pauses. A listed app may leave up to this much visible instead, from \(Int(StagehandModel.wideParkedEdgeWidthBounds.lowerBound)) to \(Int(StagehandModel.wideParkedEdgeWidthBounds.upperBound)) points. The strip stays behind the active window.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+
+                Divider()
+
+                if model.wideParkedEdgeBundleIdentifiers.isEmpty {
+                    Text("No apps listed.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                } else {
+                    ForEach(Array(model.wideParkedEdgeBundleIdentifiers.enumerated()), id: \.element) { index, bundleIdentifier in
+                        if index > 0 { Divider() }
+                        appRow(bundleIdentifier)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 42)
+                    }
+                }
+
+                Divider()
+
+                HStack {
+                    Menu("Add app") {
+                        let candidates = Self.runningApplicationChoices(excluding: model.wideParkedEdgeBundleIdentifiers)
+                        if candidates.isEmpty {
+                            Text("No other running apps")
+                        }
+                        ForEach(candidates, id: \.bundleIdentifier) { candidate in
+                            Button(candidate.name) {
+                                model.wideParkedEdgeBundleIdentifiers.append(candidate.bundleIdentifier)
+                            }
+                        }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel("Add a running app to the wide parked edge list")
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 42)
+            }
+        }
+        .onChange(of: model.wideParkedEdgeWidth) { _, width in
+            if !isEditingWidth { widthText = String(Int(width)) }
+        }
+    }
+
+    private func appRow(_ bundleIdentifier: String) -> some View {
+        HStack(spacing: 10) {
+            AppRowLabel(bundleIdentifier: bundleIdentifier, title: Self.applicationName(for: bundleIdentifier),
+                        subtitle: bundleIdentifier)
+            Spacer()
+            Button {
+                model.wideParkedEdgeBundleIdentifiers.removeAll { $0 == bundleIdentifier }
+            } label: {
+                IconButtonLabel(symbol: .xCircle, iconSide: 14)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(Self.applicationName(for: bundleIdentifier))")
+        }
+    }
+
+    private func commitWidth() {
+        guard let value = GapInput.parse(widthText) else {
+            widthText = String(Int(model.wideParkedEdgeWidth))
+            return
+        }
+        let clamped = StagehandModel.clampedWideParkedEdgeWidth(value)
+        if clamped != model.wideParkedEdgeWidth { model.wideParkedEdgeWidth = clamped }
+        widthText = String(Int(clamped))
+    }
+
+    struct ApplicationChoice {
+        let bundleIdentifier: String
+        let name: String
+    }
+
+    /// Ordinary running apps other than Stagehand, by name, without the listed ones.
+    /// Running apps are offered rather than managed windows so the list is usable
+    /// right after an automatic pause, when no window is managed.
+    static func runningApplicationChoices(excluding listed: [String]) -> [ApplicationChoice] {
+        let own = Bundle.main.bundleIdentifier
+        var seen = Set(listed)
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
+            .compactMap { app -> ApplicationChoice? in
+                guard let bundleIdentifier = app.bundleIdentifier, bundleIdentifier != own,
+                      seen.insert(bundleIdentifier).inserted else { return nil }
+                return ApplicationChoice(bundleIdentifier: bundleIdentifier,
+                                         name: app.localizedName ?? bundleIdentifier)
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    static func applicationName(for bundleIdentifier: String) -> String {
+        if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleIdentifier }),
+           let name = running.localizedName {
+            return name
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) {
+            return FileManager.default.displayName(atPath: url.path)
+        }
+        return bundleIdentifier
+    }
+}

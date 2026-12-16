@@ -445,7 +445,7 @@ final class FakeOverlays: NavigationPresenting {
     var borderVisibility: [Bool] = []
 
     func setBorderColor(_ color: NSColor) {}
-    func updateBorder(frame: CGRect, sheet: FocusOutlineGeometry.Sheet?, visible: Bool, cornerRadius: CGFloat?,
+    func updateBorder(frame: CGRect, sheet: FocusOutlineGeometry.Sheet?, visible: Bool, cornerRadius: CGFloat,
                       focusChanged: Bool, raiseBorder: Bool) {
         if visible != (borderFrame != nil) { borderVisibility.append(visible) }
         borderFrame = visible ? frame : nil

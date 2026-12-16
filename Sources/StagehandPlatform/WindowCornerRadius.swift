@@ -10,8 +10,8 @@ public enum WindowCornerRadius {
         // draws its frame with rounded corners. Stagehand's own windows ask AppKit.
         if let window = NSApp?.windows.first(where: {
             CGWindowID(exactly: $0.windowNumber) == windowNumber
-        }), let radius = window.nativeCornerRadius {
-            return radius
+        }) {
+            return window.contentCornerRadius
         }
         return MainThreadActivity.during("windowCornerRadius") { nativeRadius(windowNumber) }
     }
@@ -23,6 +23,31 @@ public enum WindowCornerRadius {
 
     public nonisolated static var fallback: CGFloat {
         fallback(majorOSVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    }
+
+    nonisolated static let glassAlertCornerRadius: CGFloat = 26
+
+    public nonisolated static func displayedRadius(
+        _ native: CGFloat?,
+        window frame: CGRect,
+        isSheetOrDialog: Bool = false,
+        majorOSVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    ) -> CGFloat {
+        let raw: CGFloat
+        if let native, native.isFinite, native >= 0 {
+            if native == 0, isSheetOrDialog {
+                // macOS 26+ NSAlert sheets and dialogs use NSGlassContentFrameView in a
+                // clear window whose SkyLight corner radius reads as 0 instead of 26 pt.
+                raw = majorOSVersion >= 26
+                    ? glassAlertCornerRadius
+                    : fallback(majorOSVersion: majorOSVersion)
+            } else {
+                raw = native
+            }
+        } else {
+            raw = fallback(majorOSVersion: majorOSVersion)
+        }
+        return min(raw, max(0, min(frame.width, frame.height) / 2))
     }
 
     // Native window corners are a few dozen points; larger values come from an app, not macOS.
@@ -97,4 +122,7 @@ extension NSWindow {
         guard responds(to: Self.cornerRadiusSelector) else { return nil }
         return WindowCornerRadius.validatedRadius(appKitValue: value(forKey: "_cornerRadius"))
     }
+
+    @MainActor
+    public var contentCornerRadius: CGFloat { nativeCornerRadius ?? WindowCornerRadius.fallback }
 }

@@ -225,7 +225,9 @@ extension StagehandModel {
             return frames.compactMap { windowID, frame in
                 records[windowID].map {
                     ContestedPlaceholder(windowID: windowID, display: display, frame: frame, color: color,
-                                         bundleIdentifier: $0.bundleIdentifier)
+                                         bundleIdentifier: $0.bundleIdentifier,
+                                         windowNumber: windowSystem.windowNumber(for: windowID),
+                                         isDialog: windowSystem.isDialog(windowID: windowID))
                 }
             }
         })

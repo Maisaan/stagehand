@@ -1,0 +1,177 @@
+import SwiftUI
+
+extension SettingsView {
+    var general: some View {
+        Group {
+            SettingsSection(nil) {
+                SettingsCard {
+                    SettingsRow("Launch at login") {
+                        SwitchToggle("Launch at login", isOn: Binding(
+                            get: { model.launchAtLoginEnabled },
+                            set: { enabled in
+                                do {
+                                    try model.setLaunchAtLoginEnabled(enabled)
+                                } catch {
+                                    launchAtLoginError = "Stagehand couldn't update this setting. \(error.localizedDescription)"
+                                }
+                            }
+                        ))
+                    }
+
+                    Divider()
+
+                    SettingsRow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Stagehand")
+                            StatusLabel(StagehandRunStatus(isRunning: model.isRunning, isSuspended: model.isSuspended))
+                        }
+                    } trailing: {
+                        SwitchToggle("Stagehand", isOn: Binding(
+                            get: { model.isRunning },
+                            set: { enabled in
+                                if enabled {
+                                    if model.accessibilityGranted { model.start() }
+                                    else { model.requestAccessibility() }
+                                } else {
+                                    model.pause()
+                                }
+                            }
+                        ))
+                    }
+
+                    Divider()
+
+                    SettingsRow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Accessibility")
+                            StatusLabel(
+                                title: model.accessibilityGranted ? "Granted" : "Required",
+                                color: model.accessibilityGranted ? .green : .orange
+                            )
+                        }
+                    } trailing: {
+                        Button(model.accessibilityGranted ? "Open System Settings…" : "Allow…") {
+                            if model.accessibilityGranted {
+                                SystemSettingsPane.open(SystemSettingsPane.accessibility)
+                            } else {
+                                model.requestAccessibility()
+                            }
+                        }
+                        .settingsButtonStyle()
+                    }
+                }
+            } footer: {
+                if model.launchAtLoginRequiresApproval {
+                    Text("Allow Stagehand in System Settings > General > Login Items.")
+                }
+            }
+
+            SettingsSection("File explorer") {
+                SettingsCard {
+                    SettingsRow("Bottom-left hot corner") {
+                        SwitchToggle("Bottom-left hot corner", isOn: $model.fileExplorerHotCornerEnabled)
+                    }
+                    Divider()
+                    SettingsRow("Require notch hover") {
+                        SwitchToggle("Require notch hover", isOn: $model.fileExplorerRequiresNotchHover)
+                    }
+                }
+            } footer: {
+                Text("When hover is required, use the shortcut with the pointer at the top center of the display. The ⌃⌥ bottom-left hot corner works independently.")
+            }
+
+            SettingsSection("Gestures") {
+                SettingsCard {
+                    SettingsRow {
+                        HStack(spacing: 6) {
+                            Text("Gesture navigation")
+                            Button {
+                                showingGestureHelp = true
+                            } label: {
+                                IconButtonLabel(symbol: .info, iconSide: 13, hitSide: 20)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Gesture navigation help")
+                            .help("Gesture navigation help")
+                            .popover(isPresented: $showingGestureHelp, arrowEdge: .bottom) {
+                                Text("Three-finger swipes move between windows and spaces. Set macOS trackpad gestures to four fingers, and Swipe between pages to two fingers or off, to avoid conflicts.")
+                                    .frame(width: 280, alignment: .leading)
+                                    .padding(12)
+                            }
+                        }
+                    } trailing: {
+                        SwitchToggle("Gesture navigation", isOn: $model.gesturesEnabled)
+                    }
+                    Divider()
+                    SettingsRow("Arrow shortcut swipes") {
+                        SwitchToggle("Arrow shortcut swipes", isOn: $model.shortcutSwipesEnabled)
+                            .help("A three-finger swipe triggers an enabled arrow shortcut. The direction is set below.")
+                    }
+                    Divider()
+                    SettingsRow("Reverse shortcut swipe direction") {
+                        SwitchToggle("Reverse shortcut swipe direction", isOn: $model.reverseShortcutSwipeDirection)
+                            .disabled(!model.shortcutSwipesEnabled)
+                            .help("When on, swiping left acts like the right arrow, and swiping up acts like the down arrow. Turn off to match the arrow direction.")
+                    }
+                    Divider()
+                    SettingsRow("Trackpad settings") {
+                        Button("Open…") { SystemSettingsPane.open(SystemSettingsPane.trackpad) }
+                            .settingsButtonStyle()
+                    }
+                }
+            }
+
+            if model.warning != nil || !model.inputIssues.isEmpty {
+                SettingsSection("Needs attention") {
+                    SettingsCard {
+                        if let warning = model.warning {
+                            warningRow(warning, dismissible: true)
+                        }
+                        ForEach(Array(model.inputIssues.enumerated()), id: \.offset) { index, issue in
+                            if model.warning != nil || index > 0 { Divider() }
+                            warningRow(issue, dismissible: false)
+                        }
+                    }
+                }
+            }
+
+            SettingsSection("Diagnostics") {
+                SettingsCard {
+                    SettingsRow("Diagnostic logging") {
+                        SwitchToggle("Diagnostic logging", isOn: $model.diagnosticLoggingEnabled)
+                    }
+                    Divider()
+                    HStack(spacing: 0) {
+                        SettingsActionButton("Show in Finder") { model.revealDiagnosticLog() }
+                            .disabled(!model.diagnosticLoggingEnabled)
+                        Divider()
+                        SettingsActionButton("Clear Log", role: .destructive) { model.clearDiagnosticLog() }
+                            .foregroundStyle(.red)
+                    }
+                    .frame(height: 40)
+                }
+            }
+        }
+    }
+
+    private func warningRow(_ message: String, dismissible: Bool) -> some View {
+        SettingsRow {
+            HStack(spacing: 7) {
+                PhosphorIcon(.warning)
+                    .frame(width: 16, height: 16)
+                Text(message)
+            }
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        } trailing: {
+            if dismissible {
+                Button { model.dismissWarning() } label: {
+                    IconButtonLabel(symbol: .xCircle, iconSide: 12)
+                }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss warning")
+            }
+        }
+    }
+}

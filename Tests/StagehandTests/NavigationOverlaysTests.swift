@@ -70,7 +70,7 @@ import StagehandCore
 func resolvedCornerRadiusUsesGlassAlertRadiusForZeroRadiusSheetsAndDialogs(
     native: CGFloat?, window: CGRect, isSheetOrDialog: Bool, majorOSVersion: Int, expected: CGFloat
 ) {
-    #expect(BorderView.resolvedCornerRadius(
+    #expect(WindowCornerRadius.displayedRadius(
         native, window: window, isSheetOrDialog: isSheetOrDialog, majorOSVersion: majorOSVersion
     ) == expected)
 }
