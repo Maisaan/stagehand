@@ -76,7 +76,7 @@ What macOS does that shapes the model, motion, app and diagnostic code, each anc
 - `DiagnosticLogger`: rotates at 5 MiB; `O_APPEND` keeps appends safe against prunes; older logs were world-readable; a crash leaves a partial last line; wall time can step back.
 - `DiagnosticLogger.entries(since:)`: a rotation mid-run moves earlier lines to the archive, so the acceptance and hang summaries read both files.
 - `PrivateFile.replace`: a write then chmod left the file world-readable for a moment; the temporary file is created 0600 and renamed over the target.
-- `MainThreadWatchdog`, `MainThreadLatencyMonitor`: `mach_thread_self()` adds a send right on every call; `pthread_mach_thread_np` does not.
+- `MainThreadWatchdog`, `MainThreadLatencyMonitor`: `mach_thread_self()` adds a send right on every call; `pthread_mach_thread_np` does not. `CFRunLoopGetMain()` fires `.afterWaiting` before servicing sources, timers, or `DispatchQueue.main` blocks and `.beforeWaiting` before sleeping, so `MainThreadWatchdog` parks while the main run loop sleeps without missing stalls.
 - `ResourceSampler.currentUsage`: rusage CPU times are in Mach time units.
 - `StagehandModel.measureRapidPhase`: a busy probe spins 150 ms on activation, longer than the 100 ms Accessibility timeout, so focus is read after 300 ms.
 - `StagehandModel.frontmostPoll`: polling the window list every 4 ms froze the main thread for about 500 ms (476fd8e).
