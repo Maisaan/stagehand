@@ -108,9 +108,9 @@ public final class WindowSystem {
         started = true
         observeApplicationNotifications()
         observeSessionAndDisplayNotifications()
-        let records = scanWindows()
-        startApplicationInventory()
-        return records
+        let scan = scanWindowsForStart()
+        startApplicationInventory(initialEligible: scan.eligible, initialVisibleWindows: scan.visibleWindows)
+        return scan.records
     }
 
     func applicationTerminated(pid: pid_t) {
@@ -148,6 +148,7 @@ public final class WindowSystem {
         for id in Array(windows.keys) {
             windows[id]?.isAdmitted = false
             windows[id]?.observationComplete = false
+            windows[id]?.observationInFlight = false
         }
         ownedWindows.removeAll()
         let center = NSWorkspace.shared.notificationCenter

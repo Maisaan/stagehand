@@ -12,6 +12,7 @@ extension WindowSystem {
         var isAdmitted = true
         var missedScans = 0
         var observationComplete = false
+        var observationInFlight = false
         var parkCheck: ParkCheck?
         var parkReadDisplayGeneration: Int?
         var sheet: AttachedSheet?

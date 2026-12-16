@@ -3,11 +3,16 @@ import AppKit
 
 extension WindowSystem {
     public func scanWindows() -> [WindowRecord] {
+        scanWindowsForStart().records
+    }
+
+    func scanWindowsForStart() -> (records: [WindowRecord], eligible: [NSRunningApplication], visibleWindows: [VisibleWindow]) {
         guard isAccessibilityTrusted else {
-            return withManagedNativeWindows(windows.values.filter(\.isAdmitted).map(\.record))
+            return (withManagedNativeWindows(windows.values.filter(\.isAdmitted).map(\.record)), [], [])
         }
-        let plan = beginScan(visibleWindows: VisibleWindowList.read(includingModalPanels: true))
-        return applyScan(plan, reads: plan.reads.readAll())
+        let visibleWindows = VisibleWindowList.read(includingModalPanels: true)
+        let plan = beginScan(visibleWindows: visibleWindows)
+        return (applyScan(plan, reads: plan.reads.readAll()), plan.apps, visibleWindows.filter { !$0.isModalPanel })
     }
 
     public func scanWindowsOffMain() async -> [WindowRecord]? {
@@ -264,10 +269,11 @@ extension WindowSystem {
             var replacedElement = false
             if let currentElement = windows[id]?.element, !CFEqual(currentElement, element) {
                 if let observer = observers[appPID] {
-                    unobserveWindow(currentElement, observer: observer)
+                    unobserveWindowOffMain(currentElement, observer: observer, pid: appPID)
                 }
                 windows[id]?.element = element
                 windows[id]?.observationComplete = false
+                windows[id]?.observationInFlight = false
                 replacedElement = true
             }
             if windows[id]?.windowNumber == nil {
@@ -279,7 +285,7 @@ extension WindowSystem {
             windows[id]?.isDialog = candidate.metadata.subrole == kAXDialogSubrole
             if let observer = observers[appPID],
                replacedElement || windows[id]?.observationComplete == false {
-                windows[id]?.observationComplete = observeWindow(element, observer: observer)
+                observeWindowOffMain(windowID: id, element: element, observer: observer, pid: appPID)
             }
         } else {
             windows[id] = TrackedWindow(
@@ -289,7 +295,7 @@ extension WindowSystem {
                 isDialog: candidate.metadata.subrole == kAXDialogSubrole
             )
             if let observer = observers[appPID] {
-                windows[id]?.observationComplete = observeWindow(element, observer: observer)
+                observeWindowOffMain(windowID: id, element: element, observer: observer, pid: appPID)
             }
         }
     }

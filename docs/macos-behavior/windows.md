@@ -6,7 +6,7 @@ What macOS does that the window system in `Sources/StagehandPlatform` (Windows/,
 
 - `AccessibilityWindowNumber`: `_AXUIElementGetWindow` is private. It is resolved lazily so Stagehand still launches if the symbol disappears; without it every identity lookup is nil, which `RecoverySearch.identityAvailable` must not read as "every window closed".
 - `WindowTuning.accessibilityMessagingTimeoutSeconds`: setting the timeout on the system-wide element sets it for every element.
-- `observationQueue(pid:)`: a launching app answers each `AXObserverAddNotification` with cannotComplete only at the messaging timeout; four on the main thread blocked it for about 400 ms. Registration runs on the app's own queue (cd459be).
+- `observationQueue(pid:)`: a launching or busy app answers each `AXObserverAddNotification` with cannotComplete only at the messaging timeout; four on the main thread blocked it for about 400 ms. Both application-level (cd459be) and window-level notification registration and unregistration run on the app's own serial queue.
 - `AccessibilityValues.batchedStatus`, `WindowScanMetadata.read`: some apps reject batched reads, and a busy app answers a batch with a timeout per attribute inside a successful reply.
 - `AccessibilityClient.readFrame`: one batched read returns position and size from the same run-loop turn; two separate reads can straddle a move.
 - `ApplicationWindowReader.readAll`: each slow app waits out the timeout, so apps are read in parallel; three slow apps read in turn made a 330 ms scan (2026-11-21).

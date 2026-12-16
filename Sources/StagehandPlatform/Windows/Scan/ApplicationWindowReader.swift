@@ -26,10 +26,16 @@ struct ApplicationWindowReader: Sendable {
             return ApplicationWindowRead(windowsStatus: windowList.error, candidates: nil)
         }
         let basics = elements.map { (element: $0, windowNumber: accessibility.windowNumber($0), metadata: WindowScanMetadata.read($0, accessibility: accessibility)) }
-        let appMain = accessibility.elementAttribute(appElement, kAXMainWindowAttribute)
+        var cachedAppMain: AXUIElement??
+        func readAppMain() -> AXUIElement? {
+            if let cachedAppMain { return cachedAppMain }
+            let main = accessibility.elementAttribute(appElement, kAXMainWindowAttribute)
+            cachedAppMain = .some(main)
+            return main
+        }
         let owners = basics.map { candidate -> AXUIElement? in
             guard let owner = accessibility.explicitOwner(of: candidate.element, candidates: candidate.metadata.ownerCandidates,
-                                            application: appElement) ?? (candidate.metadata.modal ? appMain : nil),
+                                            application: appElement) ?? (candidate.metadata.modal ? readAppMain() : nil),
                   !accessibility.sameWindow(candidate.element, owner) else { return nil }
             return owner
         }
