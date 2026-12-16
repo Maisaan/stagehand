@@ -2,8 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-let traceGestures = ProcessInfo.processInfo.arguments.contains("--trace-gestures")
-
 enum RibbonTransitionSource: Equatable {
     case managed
     case observedFocus

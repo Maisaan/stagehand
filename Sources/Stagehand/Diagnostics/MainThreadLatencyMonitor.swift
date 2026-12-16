@@ -59,7 +59,7 @@ final class MainThreadLatencyMonitor: @unchecked Sendable {
     }
 
     private static func measureMainThreadWait(mainThreadPort: thread_act_t) -> Wait {
-        let cpuBefore = MainThreadWatchdog.cpuMicroseconds(mainThreadPort)
+        let cpuBefore = MainThreadSampling.cpuMicroseconds(mainThreadPort)
         let posted = CACurrentMediaTime()
         let answer = MainThreadAnswer()
         DispatchQueue.main.async {
@@ -73,11 +73,10 @@ final class MainThreadLatencyMonitor: @unchecked Sendable {
         let label = seen.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key
         var wait = Wait(postedUptime: posted, milliseconds: (answer.uptime - posted) * 1_000, label: label ?? "unlabeled")
         guard wait.milliseconds > stallMilliseconds else { return wait }
-        if let cpuBefore, let cpuAfter = MainThreadWatchdog.cpuMicroseconds(mainThreadPort) {
+        if let cpuBefore, let cpuAfter = MainThreadSampling.cpuMicroseconds(mainThreadPort) {
             wait.mainThreadCPUMilliseconds = Double(cpuAfter - cpuBefore) / 1_000
         }
-        var load = [Double](repeating: 0, count: 1)
-        if getloadavg(&load, 1) == 1 { wait.loadAverage = load[0] }
+        wait.loadAverage = MainThreadSampling.oneMinuteLoadAverage()
         return wait
     }
 }

@@ -106,7 +106,6 @@ extension SettingsView {
         }
     }
 
-
     private func windowRow(_ window: WindowRecord, inSpace spaceIndex: Int) -> some View {
         HStack(spacing: 10) {
             PhosphorIcon(.dotsSixVertical)

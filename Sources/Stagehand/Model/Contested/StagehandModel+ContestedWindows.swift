@@ -130,7 +130,7 @@ extension StagehandModel {
         for (windowID, holder) in holders {
             guard let previous = contestedHolders[windowID], previous != holder,
                   let target = placeholderFrames[holder]?[windowID],
-                  let vacated = previous == focusedDisplay ? knownFrames[windowID] : otherDisplayFrames[previous]?[windowID]
+                  let vacated = previous == focusedDisplay ? frameMemory.known[windowID] : frameMemory.otherDisplays[previous]?[windowID]
             else {
                 holders[windowID] = contestedHolders[windowID]
                 continue
@@ -139,11 +139,11 @@ extension StagehandModel {
             moved = true
             placeholderFrames[holder]?[windowID] = nil
             placeholderFrames[previous, default: [:]][windowID] = vacated
-            otherDisplayFrames[previous]?[windowID] = nil
+            frameMemory.otherDisplays[previous]?[windowID] = nil
             if holder == focusedDisplay {
                 movedOntoFocusedDisplay = true
             } else {
-                otherDisplayFrames[holder, default: [:]][windowID] = target
+                frameMemory.otherDisplays[holder, default: [:]][windowID] = target
             }
         }
         placeholderFrames = placeholderFrames.filter { !$0.value.isEmpty }
@@ -194,7 +194,7 @@ extension StagehandModel {
                          besides focusedDisplayWindowIDs: Set<String>, in arrangement: DisplayArrangement) {
         let leaving = heldElsewhere.filter { windowID in
             !windowSystem.isParked(windowID: windowID)
-                && knownFrames[windowID].flatMap { managedDisplay(holding: $0, in: arrangement) } == display.id
+                && frameMemory.known[windowID].flatMap { managedDisplay(holding: $0, in: arrangement) } == display.id
         }
         guard !leaving.isEmpty else { return }
         for (_, targets) in otherDisplayTargets(layouts, besides: focusedDisplayWindowIDs) {

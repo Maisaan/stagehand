@@ -38,7 +38,7 @@ final class MainThreadWatchdog: @unchecked Sendable {
                     continue
                 }
                 let posted = CACurrentMediaTime()
-                let cpuBefore = Self.cpuMicroseconds(self.mainThreadPort)
+                let cpuBefore = MainThreadSampling.cpuMicroseconds(self.mainThreadPort)
                 let answered = DispatchSemaphore(value: 0)
                 self.lock.withLock { self.samples.removeAll() }
                 DispatchQueue.main.async {
@@ -46,11 +46,12 @@ final class MainThreadWatchdog: @unchecked Sendable {
                     if waited >= Self.thresholdMilliseconds {
                         let activity = Self.summary(self.lock.withLock { self.samples })
                         var details = ["postedUptimeMs": ChangeTrace.milliseconds(posted)]
-                        if let cpuBefore, let cpuAfter = Self.cpuMicroseconds(self.mainThreadPort) {
+                        if let cpuBefore, let cpuAfter = MainThreadSampling.cpuMicroseconds(self.mainThreadPort) {
                             details["mainThreadCPUMilliseconds"] = String((cpuAfter - cpuBefore) / 1_000)
                         }
-                        var load = [Double](repeating: 0, count: 1)
-                        if getloadavg(&load, 1) == 1 { details["loadAverage"] = String(format: "%.1f", load[0]) }
+                        if let load = MainThreadSampling.oneMinuteLoadAverage() {
+                            details["loadAverage"] = String(format: "%.1f", load)
+                        }
                         MainActor.assumeIsolated { self.report(waited, activity, details) }
                     }
                     answered.signal()
@@ -67,21 +68,6 @@ final class MainThreadWatchdog: @unchecked Sendable {
     func setEnabled(_ value: Bool) {
         lock.withLock { enabled = value }
         MainThreadActivity.setEnabled(value)
-    }
-
-    /// User plus system CPU time a thread has used, or nil if the kernel does not answer.
-    static func cpuMicroseconds(_ thread: thread_act_t) -> Int64? {
-        guard thread != 0 else { return nil }
-        var info = thread_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return nil }
-        return Int64(info.user_time.seconds + info.system_time.seconds) * 1_000_000
-            + Int64(info.user_time.microseconds + info.system_time.microseconds)
     }
 
     /// Most-sampled labels first, each with its share of the samples, e.g.

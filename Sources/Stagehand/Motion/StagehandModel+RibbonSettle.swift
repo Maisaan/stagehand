@@ -62,10 +62,7 @@ extension StagehandModel {
                 "windowCount": String(snapped.count)
             ])
         }
-        motionBackingScaleFactor = display?.backingScaleFactor ?? 1
-        motionWrittenPositions = slide.from.mapValues {
-            RibbonMotion.pixelAligned($0.origin, backingScaleFactor: motionBackingScaleFactor)
-        }
+        prepareMotionWrites(from: slide.from, on: display)
         var animationConfiguration = ribbonAnimationConfiguration
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { animationConfiguration.duration = 0 }
         // A follow this settle replaces ends inside animate(), after the reset below.
@@ -102,7 +99,46 @@ extension StagehandModel {
         guard isManaging, !Task.isCancelled, desktopScope.refresh() == .home else { return false }
         let windowTargets = movePlaceholders(in: to)
         let visibleIDs = windowTargets.count == to.count ? visibleIDs : visibleIDs.filter { windowTargets[$0] != nil || to[$0] == nil }
-        var visibleFrames = windowTargets.filter { visibleIDs.contains($0.key) }
+        switch await commitSettledPositions(windowTargets.filter { visibleIDs.contains($0.key) }) {
+        case .interrupted: return false
+        case .failed(let failure, let attempts):
+            recordWindowGeometry(
+                event: "ribbon_position_commit_failed",
+                windowID: failure.windowID,
+                requestedFrame: failure.requestedFrame,
+                actualFrame: failure.actualFrame,
+                details: ["attempts": String(attempts), "frameUnreadable": String(failure.actualFrame == nil)]
+            )
+            // Motion ends here without pausing. Rewrite the ribbon with verified frame
+            // writes and parking so no window stays outside its place in the ribbon.
+            enqueue(.refresh)
+            return false
+        case .committed: break
+        }
+        if diagnostics.isEnabled {
+            recordRibbonAnimationCompleted(since: animationStart, operation: operation, windowCount: to.count, trace: trace)
+        }
+        switch await parkHiddenWindows(keeping: visibleIDs, layoutFrames: to) {
+        case .interrupted: return false
+        case .failed(let details):
+            stop(reason: "ribbon_parking_failed", automatic: true, details: details)
+            return false
+        case .completed: break
+        }
+        // The commit verified each position; sizes were written and verified by the layout pass.
+        for id in visibleIDs { noteAppliedFrame(to[id], windowID: id) }
+        lastTransition = Date()
+        return true
+    }
+
+    private enum SettleCommit {
+        case committed
+        case interrupted
+        case failed(RibbonPositionWriteFailure, attempts: Int)
+    }
+
+    private func commitSettledPositions(_ frames: [String: CGRect]) async -> SettleCommit {
+        var visibleFrames = frames
         var commitFailures = commitRibbonPositions(
             frames: visibleFrames,
             backingScaleFactor: motionBackingScaleFactor,
@@ -117,9 +153,9 @@ extension StagehandModel {
         commitFailures.removeAll { $0.actualFrame == nil }
         for delay in windowWriteRetryDelays where !commitFailures.isEmpty {
             do { try await Task.sleep(for: delay) }
-            catch { return false }
+            catch { return .interrupted }
             guard isManaging, !Task.isCancelled,
-                  desktopScope.refresh() == .home else { return false }
+                  desktopScope.refresh() == .home else { return .interrupted }
             let failedIDs = Set(commitFailures.map(\.windowID))
             visibleFrames = visibleFrames.filter { failedIDs.contains($0.key) }
             commitFailures = commitRibbonPositions(
@@ -133,38 +169,27 @@ extension StagehandModel {
             commitFailures.removeAll { $0.actualFrame == nil }
         }
         if let failure = commitFailures.first ?? unreadable.first {
-            recordWindowGeometry(
-                event: "ribbon_position_commit_failed",
-                windowID: failure.windowID,
-                requestedFrame: failure.requestedFrame,
-                actualFrame: failure.actualFrame,
-                details: ["attempts": String(attempts), "frameUnreadable": String(failure.actualFrame == nil)]
-            )
-            // Motion ends here without pausing. Rewrite the ribbon with verified frame
-            // writes and parking so no window stays outside its place in the ribbon.
-            enqueue(.refresh)
-            return false
+            return .failed(failure, attempts: attempts)
         }
-        if diagnostics.isEnabled {
-            let elapsedMilliseconds = Int(((ProcessInfo.processInfo.systemUptime - animationStart) * 1_000).rounded())
-            diagnostics.record("ribbon_animation_completed", details: windowSystem.motionWriteStatistics(reset: false, focusedWindowID: state.focusedWindowID).merging([
-                "elapsedMilliseconds": String(elapsedMilliseconds),
-                "focusedWindowID": state.focusedWindowID ?? "none",
-                "observedFocusedWindowID": windowSystem.lastObservedFocusedWindowID ?? "none",
-                "operation": operation,
-                "windowCount": String(to.count)
-            ].merging(trace) { current, _ in current }) { _, new in new })
+        return .committed
+    }
+
+    private func recordRibbonAnimationCompleted(since animationStart: TimeInterval, operation: String,
+                                                windowCount: Int, trace: [String: String]) {
+        let elapsedMilliseconds = Int(((ProcessInfo.processInfo.systemUptime - animationStart) * 1_000).rounded())
+        diagnostics.record("ribbon_animation_completed", details: windowSystem.motionWriteStatistics(reset: false, focusedWindowID: state.focusedWindowID).merging([
+            "elapsedMilliseconds": String(elapsedMilliseconds),
+            "focusedWindowID": state.focusedWindowID ?? "none",
+            "observedFocusedWindowID": windowSystem.lastObservedFocusedWindowID ?? "none",
+            "operation": operation,
+            "windowCount": String(windowCount)
+        ].merging(trace) { current, _ in current }) { _, new in new })
+    }
+
+    func prepareMotionWrites(from frames: [String: CGRect], on display: Display?) {
+        motionBackingScaleFactor = display?.backingScaleFactor ?? 1
+        motionWrittenPositions = frames.mapValues {
+            RibbonMotion.pixelAligned($0.origin, backingScaleFactor: motionBackingScaleFactor)
         }
-        switch await parkHiddenWindows(keeping: visibleIDs, layoutFrames: to) {
-        case .interrupted: return false
-        case .failed(let details):
-            stop(reason: "ribbon_parking_failed", automatic: true, details: details)
-            return false
-        case .completed: break
-        }
-        // The commit verified each position; sizes were written and verified by the layout pass.
-        for id in visibleIDs { noteAppliedFrame(to[id], windowID: id) }
-        lastTransition = Date()
-        return true
     }
 }

@@ -60,7 +60,7 @@ extension StagehandModel {
         }
         let resizes = paneResize(
             tile: space.tiles[tileIndex], windowID: windowID, previous: previous, observed: observed,
-            frame: { $0 == windowID ? previous : self.knownFrames[$0] },
+            frame: { $0 == windowID ? previous : self.frameMemory.known[$0] },
             minimumSize: { WindowLayout.minimumTileSize($0, paneGap: self.paneGap,
                                                         minimumWidths: self.learnedMinimumWidths,
                                                         minimumHeights: self.learnedMinimumHeights) }

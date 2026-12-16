@@ -115,5 +115,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func quit() { NSApp.terminate(nil) }
-
 }

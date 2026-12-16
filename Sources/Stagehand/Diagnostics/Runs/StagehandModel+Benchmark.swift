@@ -93,17 +93,30 @@ extension StagehandModel {
         try? await Task.sleep(for: .milliseconds(400))
         let scans = Self.measureWindowScans(system)
 
-        lines.append(Self.benchmarkHeading(options: options, windowCount: windowCount, probeWindows: probeWindows,
-                                           switches: switches))
-        if let launchFinishedMilliseconds { lines.append("Launch to didFinishLaunching: \(launchFinishedMilliseconds) ms") }
-        if let modelInitMilliseconds { lines.append("Model init: \(modelInitMilliseconds) ms") }
-        lines.append("Window scan (\(probeWindows.count) apps): " + Self.percentiles(scans, digits: 1))
+        lines += Self.benchmarkOpeningLines(options: options, windowCount: windowCount, probeWindows: probeWindows,
+                                            switches: switches, scans: scans)
         let run = BenchmarkRun(options: options, switches: switches, probes: probes,
                                monitor: MainThreadLatencyMonitor(), frameInterval: 1 / ribbonFramesPerSecond,
                                stallKinds: stallKinds)
+        if let reason = await measureBenchmarkPhases(run, record: &record, lines: &lines) { return fail(reason) }
+    }
+
+    private static func benchmarkOpeningLines(options: BenchmarkOptions, windowCount: Int, probeWindows: [Int],
+                                              switches: Int, scans: [Double]) -> [String] {
+        var lines = [benchmarkHeading(options: options, windowCount: windowCount, probeWindows: probeWindows,
+                                      switches: switches)]
+        if let launchFinishedMilliseconds { lines.append("Launch to didFinishLaunching: \(launchFinishedMilliseconds) ms") }
+        if let modelInitMilliseconds { lines.append("Model init: \(modelInitMilliseconds) ms") }
+        lines.append("Window scan (\(probeWindows.count) apps): " + percentiles(scans, digits: 1))
+        return lines
+    }
+
+    private func measureBenchmarkPhases(_ run: BenchmarkRun, record: inout BenchmarkRecord,
+                                        lines: inout [String]) async -> String? {
+        let options = run.options
         await measureStartPhase(run, record: &record, lines: &lines)
-        guard isRunning else { return fail("Stagehand did not start. Warning: \(warning ?? "none")") }
-        if options.arrangesTile, let reason = await arrangeBenchmarkTile() { return fail(reason) }
+        guard isRunning else { return "Stagehand did not start. Warning: \(warning ?? "none")" }
+        if options.arrangesTile, let reason = await arrangeBenchmarkTile() { return reason }
         await measureSequentialPhase(run, record: &record, lines: &lines)
         await measureRapidPhase(run, record: &record, lines: &lines)
         if options.drivesGestures { await measureGestures(run, record: &record, lines: &lines) }
@@ -114,6 +127,7 @@ extension StagehandModel {
         await measureInterfacePhase(record: &record, lines: &lines)
         await measureIdlePhase(record: &record, lines: &lines)
         measurePausePhase(record: &record, lines: &lines)
+        return nil
     }
 
     private func recordBenchmarkSettings(screen: NSScreen, options: BenchmarkOptions, switches: Int,
@@ -270,12 +284,9 @@ extension StagehandModel {
     nonisolated private static func timeUntilFrontmost(_ number: UInt32, since: Double,
                                                        pids: Set<pid_t>) async -> (front: Double?, reorders: Int) {
         func order() -> [UInt32] {
-            let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] ?? []
-            return info.compactMap { window in
-                guard (window[kCGWindowOwnerPID as String] as? Int32).map(pids.contains) == true,
-                      (window[kCGWindowLayer as String] as? Int) == 0 else { return nil }
-                return window[kCGWindowNumber as String] as? UInt32
+            onScreenWindowsFrontToBack().compactMap { window in
+                guard window.ownerPID.map(pids.contains) == true, window.layer == 0 else { return nil }
+                return window.number.flatMap(UInt32.init(exactly:))
             }
         }
         var front: Double?
@@ -331,5 +342,4 @@ extension StagehandModel {
     func benchmarkWaitUntilIdle() async -> Bool {
         await waitUntilIdle(timeout: .seconds(8), polling: .milliseconds(2))
     }
-
 }

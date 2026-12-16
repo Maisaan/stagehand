@@ -7,26 +7,6 @@ import StagehandPlatform
 /// at the end of the home space's ribbon and the other in space 2, so ribbon motion
 /// parks and moves them while the healthy probes are navigated.
 extension StagehandModel {
-    struct HangStageReport {
-        var lines: [String] = []
-        var failures = 0
-        var outcomes: [String] = []
-
-        var summary: String { outcomes.joined(separator: ", ") }
-
-        mutating func record(_ check: String, failures found: [String], detail: String) {
-            if found.isEmpty {
-                lines.append("\(check): ok (\(detail))")
-                outcomes.append("\(check.lowercased()) ok")
-            } else {
-                lines += found.map { "FAIL: \(check.lowercased()): \($0)" }
-                lines.append("  \(check) measured: \(detail)")
-                failures += found.count
-                outcomes.append("\(check.lowercased()) FAIL")
-            }
-        }
-    }
-
     static let hangStallLimitMilliseconds = 500
     /// A freshly hung app costs about 1.5 s of waits before it is marked.
     static let hangEpisodeLimitMilliseconds = 2_000
@@ -37,7 +17,7 @@ extension StagehandModel {
         let probe: NSRunningApplication
         let pid: pid_t
         let stalls = StallCollector()
-        var report = HangStageReport()
+        var report = StageReport()
         var titles: [String: String] = [:]
         var neighborID = ""
         var parkedID = ""
@@ -58,8 +38,8 @@ extension StagehandModel {
         func mark() -> (String, ContinuousClock.Instant) { (StagehandModel.acceptanceTimestamp(), .now) }
     }
 
-    func acceptanceHangStage(system: WindowSystem, probeURL: URL, reports: URL) async -> HangStageReport {
-        var setupReport = HangStageReport()
+    func acceptanceHangStage(system: WindowSystem, probeURL: URL, reports: URL) async -> StageReport {
+        var setupReport = StageReport()
         guard let probe = await Self.launchProbe(probeURL, label: "h", windows: 2, reports: reports,
                                                  extraArguments: ["--hangable"]) else {
             setupReport.record("Hang setup", failures: ["could not launch the hang probe"], detail: "none")

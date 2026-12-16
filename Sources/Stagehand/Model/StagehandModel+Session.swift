@@ -24,9 +24,7 @@ extension StagehandModel {
         workspaceRestoration.rollBack(state: &state, windowIDs: windows.map(\.id),
                                       trackedWindowIDs: windowSystem.trackedWindowIDs)
         pointerInteraction = nil
-        lastAppliedFrames.removeAll()
-        knownFrames.removeAll()
-        otherDisplayFrames.removeAll()
+        frameMemory.forgetAll()
         preferencesNeedLayout = true
         onStateChange?()
     }
@@ -238,9 +236,7 @@ extension StagehandModel {
             ])
             armRecoveryWatch()
         }
-        lastAppliedFrames.removeAll()
-        knownFrames.removeAll()
-        otherDisplayFrames.removeAll()
+        frameMemory.forgetAll()
         recoveryInProgress = false
         if automatic {
             resumeAfterAutomaticPause(reason: reason)
