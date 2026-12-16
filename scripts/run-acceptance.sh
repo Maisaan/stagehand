@@ -9,7 +9,8 @@ set -euo pipefail
 # Desktop switch (see docs/ACCEPTANCE.md). The screen flickers during it.
 # ACCEPTANCE_HANG=1 adds the hang stage: a third probe app stops answering while the
 # others are navigated, then answers again (see docs/ACCEPTANCE.md).
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/live-run.sh"
+root="$stagehand_root"
 if [[ -n "${STAGEHAND_APP:-}" ]]; then
     app="$STAGEHAND_APP"
 elif [[ -d "$root/dist/Stagehand.app" ]]; then
@@ -18,18 +19,9 @@ else
     app="/Applications/Stagehand.app"
 fi
 timeout_seconds="${STAGEHAND_ACCEPTANCE_TIMEOUT:-$([[ "${ACCEPTANCE_HANG:-}" == 1 ]] && echo 300 || echo 180)}"
-if [[ ! -d "$app" ]]; then
-    echo "Stagehand build not found at $app. Set STAGEHAND_APP or run scripts/build-app.sh." >&2
-    exit 1
-fi
-if pgrep -f "Stagehand.app/Contents/MacOS/Stagehand" >/dev/null; then
-    echo "Quit Stagehand first so only one controller manages windows." >&2
-    exit 1
-fi
-probe_binary="$root/dist/AcceptanceProbe.app/Contents/MacOS/AcceptanceProbe"
-if [[ ! -x "$probe_binary" || "$root/scripts/probes/AcceptanceProbe.swift" -nt "$probe_binary" ]]; then
-    "$root/scripts/build-probe.sh" Acceptance >/dev/null
-fi
+require_app_bundle "$app"
+require_stagehand_not_running
+build_acceptance_probe_if_stale
 report="$(mktemp -t stagehand-acceptance)"
 stage_arguments=()
 stage_note=""
@@ -46,22 +38,18 @@ echo "Running acceptance with $app (timeout ${timeout_seconds}s)$stage_note"
 # Launch through LaunchServices: running the binary from a shell would make
 # macOS check the terminal's Accessibility permission instead of Stagehand's.
 # `open -W` has no timeout of its own, so run it in the background and watch it.
-open -W -n "$app" --args --acceptance "$root/dist/AcceptanceProbe.app" --acceptance-output "$report" \
-    ${stage_arguments[@]+"${stage_arguments[@]}"} &
+launch_through_launch_services "$app" --acceptance "$acceptance_probe_bundle" --acceptance-output "$report" \
+    ${stage_arguments[@]+"${stage_arguments[@]}"}
 open_pid=$!
-deadline=$((SECONDS + timeout_seconds))
-while kill -0 "$open_pid" 2>/dev/null; do
-    if (( SECONDS >= deadline )); then
-        echo "FAIL: the acceptance run did not finish within ${timeout_seconds}s; stopping Stagehand." >&2
-        pkill -f "$app/Contents/MacOS/Stagehand" 2>/dev/null || true
-        pkill -f "AcceptanceProbe.app/Contents/MacOS/AcceptanceProbe" 2>/dev/null || true
-        sleep 1
-        kill "$open_pid" 2>/dev/null || true
-        [[ -s "$report" ]] && cat "$report"
-        exit 1
-    fi
+if ! wait_for_exit_or_deadline "$open_pid" "$timeout_seconds"; then
+    echo "FAIL: the acceptance run did not finish within ${timeout_seconds}s; stopping Stagehand." >&2
+    stop_processes_matching "$app/Contents/MacOS/Stagehand"
+    stop_processes_matching "AcceptanceProbe.app/Contents/MacOS/AcceptanceProbe"
     sleep 1
-done
+    kill "$open_pid" 2>/dev/null || true
+    [[ -s "$report" ]] && cat "$report"
+    exit 1
+fi
 wait "$open_pid" || true
 if [[ ! -s "$report" ]]; then
     echo "FAIL: Stagehand wrote no acceptance report. Check Accessibility permission and ~/Library/Logs/Stagehand/stagehand.log." >&2

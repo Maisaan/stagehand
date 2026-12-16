@@ -25,7 +25,8 @@ set -euo pipefail
 # BENCHMARK_LAUNCH=direct runs the app's executable without LaunchServices. It is
 # for the tests' stub app only: macOS would then check the terminal's
 # Accessibility permission, not Stagehand's.
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/live-run.sh"
+root="$stagehand_root"
 app="${STAGEHAND_APP:-$root/dist/Stagehand.app}"
 # Not under ~/Library/Logs: cleaners such as Mole delete that folder, and saved baselines with it.
 results_root="${BENCHMARK_RESULTS_DIR:-$HOME/Library/Application Support/Stagehand/Benchmarks}"
@@ -34,7 +35,7 @@ repeats="${BENCHMARK_REPEAT:-3}"
 timeout_seconds="${BENCHMARK_TIMEOUT:-240}"
 launch="${BENCHMARK_LAUNCH:-open}"
 probe_windows="${BENCHMARK_WINDOWS:-}"
-probe="$root/dist/AcceptanceProbe.app"
+probe="$acceptance_probe_bundle"
 
 if ! [[ "$repeats" =~ ^[1-9][0-9]*$ ]]; then
     echo "BENCHMARK_REPEAT must be a positive whole number, not '$repeats'." >&2
@@ -52,16 +53,10 @@ if [[ "$launch" != open && "$launch" != direct ]]; then
     echo "BENCHMARK_LAUNCH must be 'open' or 'direct', not '$launch'." >&2
     exit 1
 fi
-if [[ ! -d "$app" ]]; then
-    echo "Stagehand build not found at $app. Set STAGEHAND_APP or run scripts/build-app.sh." >&2
-    exit 1
-fi
+require_app_bundle "$app"
 if [[ "$launch" == open ]]; then
-    if pgrep -f "Stagehand.app/Contents/MacOS/Stagehand" >/dev/null; then
-        echo "Quit Stagehand first so only one controller manages windows." >&2
-        exit 1
-    fi
-    "$root/scripts/build-probe.sh" Acceptance >/dev/null
+    require_stagehand_not_running
+    build_acceptance_probe
 fi
 
 executable="$app/Contents/MacOS/Stagehand"
@@ -124,8 +119,8 @@ with open(e["META_PATH"], "w") as f:
 }
 
 stop_run() {
-    pkill -f "$executable" 2>/dev/null || true
-    pkill -f "$probe/Contents/MacOS/AcceptanceProbe" 2>/dev/null || true
+    stop_processes_matching "$executable"
+    stop_processes_matching "$acceptance_probe_executable"
     kill "$launch_pid" 2>/dev/null || true
 }
 
@@ -156,19 +151,14 @@ for mode in ${BENCHMARK_MODES:-responsive busy}; do
         if [[ "$launch" == direct ]]; then
             "$executable" "${app_arguments[@]}" &
         else
-            open -W -n "$app" --args "${app_arguments[@]}" &
+            launch_through_launch_services "$app" "${app_arguments[@]}"
         fi
         launch_pid=$!
-        deadline=$((SECONDS + timeout_seconds))
         timed_out=false
-        while kill -0 "$launch_pid" 2>/dev/null; do
-            if (( SECONDS >= deadline )); then
-                timed_out=true
-                stop_run
-                break
-            fi
-            sleep 1
-        done
+        if ! wait_for_exit_or_deadline "$launch_pid" "$timeout_seconds"; then
+            timed_out=true
+            stop_run
+        fi
         if wait "$launch_pid"; then launch_status=0; else launch_status=$?; fi
 
         report="$dir/report.txt"
