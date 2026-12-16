@@ -44,7 +44,6 @@ struct SettingsView: View {
     @ObservedObject var model: StagehandModel
     let showOnboarding: () -> Void
     let expandAboutDetails: Bool
-    @Environment(\.controlActiveState) private var controlActiveState
     @State private var page: SettingsPage
     @State private var gapInput: Double
     @State private var paneGapInput: Double
@@ -88,7 +87,7 @@ struct SettingsView: View {
             .frame(width: 224)
             .background(Color.clear)
 
-            Color.white.opacity(0.08)
+            StagehandStyle.hairline
                 .frame(width: 1)
 
             ScrollView {
@@ -108,19 +107,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(minWidth: 700, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
-        .background {
-            ZStack {
-                Rectangle().fill(.thickMaterial)
-                if controlActiveState == .inactive {
-                    Color.black.opacity(0.64)
-                }
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: SettingsWindow.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: SettingsWindow.cornerRadius, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1)
-        }
+        .stagehandSurface(cornerRadius: StagehandStyle.Corner.window)
         .ignoresSafeArea(.container, edges: .top)
         .tint(.blue)
         // Settings stays alive while hidden and other controls can change the gap.
@@ -164,8 +151,8 @@ struct SettingsView: View {
             }
             .padding(.vertical, 8)
             .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(item == page ? Color.white.opacity(0.08) : Color.clear)
+                RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous)
+                    .fill(item == page ? StagehandStyle.selectedFill : Color.clear)
                     .padding(.leading, -8)
                     .padding(.trailing, -4)
             }
@@ -832,11 +819,11 @@ struct SettingsCard<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(StagehandStyle.cardFill)
+        .clipShape(RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous)
+                .stroke(StagehandStyle.hairline, lineWidth: 1)
         }
     }
 }
@@ -968,7 +955,7 @@ private struct SettingsSidebarIcon: View {
             .foregroundStyle(.white)
             .frame(width: 14, height: 14)
             .frame(width: 22, height: 22)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: StagehandStyle.Corner.iconTile, style: .continuous))
             .accessibilityHidden(true)
     }
 }

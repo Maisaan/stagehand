@@ -2,13 +2,10 @@ import AppKit
 import SwiftUI
 
 struct QuickControlsView: View {
-    private static let cornerRadius: CGFloat = 20
-
     @ObservedObject var model: StagehandModel
     let openSettings: () -> Void
     let quit: () -> Void
     let requestAccessibility: () -> Void
-    @Environment(\.controlActiveState) private var controlActiveState
     @State private var gapInput: Double
 
     init(
@@ -123,21 +120,7 @@ struct QuickControlsView: View {
         }
         .padding(14)
         .frame(width: 340)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .fill(.thickMaterial)
-                if controlActiveState == .inactive {
-                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                        .fill(Color.black.opacity(0.64))
-                }
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
-        }
+        .stagehandSurface(cornerRadius: StagehandStyle.Corner.panel)
         .tint(.blue)
         .onChange(of: model.gap) { _, value in
             gapInput = GapInput.clamped(value)
@@ -188,7 +171,7 @@ struct QuickControlsView: View {
 
 private struct QuickDivider: View {
     var body: some View {
-        Color.white.opacity(0.08)
+        StagehandStyle.hairline
             .frame(height: 1)
     }
 }
@@ -215,11 +198,11 @@ private struct QuickRow<Trailing: View>: View {
 
 private extension View {
     func footerButtonChrome() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous)
         return font(.callout.weight(.medium))
             .padding(.vertical, 9)
-            .background(Color.white.opacity(0.05), in: shape)
-            .overlay { shape.stroke(Color.white.opacity(0.08), lineWidth: 1) }
+            .background(StagehandStyle.cardFill, in: shape)
+            .overlay { shape.stroke(StagehandStyle.hairline, lineWidth: 1) }
             .contentShape(shape)
     }
 }

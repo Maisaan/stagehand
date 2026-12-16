@@ -5,7 +5,6 @@ import SwiftUI
 
 @MainActor
 enum SettingsWindow {
-    static let cornerRadius: CGFloat = 26
 
     static func make(model: StagehandModel, showOnboarding: @escaping () -> Void = {}) -> NSWindow {
         let window = SettingsPanelWindow(
@@ -49,7 +48,7 @@ private final class SettingsPanelWindow: NSWindow, FocusBorderCornerRadiusProvid
     private var isDismissing = false
     private var isTransitioning = false
     private var dormantContentView: NSView?
-    var focusBorderCornerRadius: CGFloat { SettingsWindow.cornerRadius }
+    var focusBorderCornerRadius: CGFloat { StagehandStyle.Corner.window }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
         let wasVisible = isVisible
