@@ -125,7 +125,7 @@ extension StagehandModel {
                                    preferredHeights: preferredHeights, at: now())
         windows = current
         // The scan read every frame off the main thread; the next slide starts from them.
-        for window in current { knownFrames[window.id] = window.frame }
+        for window in current { frameMemory.known[window.id] = window.frame }
         // The active space before this scan, renumbered for spaces a relaunch reopened.
         var unchangedActiveSpaceIndex = oldState.activeSpaceIndex
         if state.currentSpace.windowIDs.isEmpty {
@@ -204,7 +204,7 @@ extension StagehandModel {
             ])
         }
         if let focused = focusedWindow,
-           let previous = lastAppliedFrames[focused.id],
+           let previous = frameMemory.lastApplied[focused.id],
            let frame = availableFrame {
             let resized = abs(focused.frame.width - previous.width) > 3 ||
                 abs(focused.frame.height - previous.height) > 3

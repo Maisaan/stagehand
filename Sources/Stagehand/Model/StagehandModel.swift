@@ -148,8 +148,6 @@ final class StagehandModel: ObservableObject {
     var gestureUnwritable: Set<String> = []
     /// Windows the preview held back from an edge shared with another display, logged once each.
     var gestureSharedEdgeSnaps: Set<String> = []
-    /// The frames last written for each other display's shown space, by display.
-    var otherDisplayFrames: [DisplayID: [String: CGRect]] = [:]
     let placeholders: any ContestedPlaceholderPresenting
     /// The display each window shown on two displays is on, as the last layout picked it.
     var contestedHolders: [String: DisplayID] = [:]
@@ -203,11 +201,7 @@ final class StagehandModel: ObservableObject {
     var savedLayoutConsidered = false
     var observedFocusTask: Task<Void, Never>?
     let changes = ChangeQueue<PendingChange>()
-    var lastAppliedFrames: [String: CGRect] = [:]
-    /// Where each window is as far as Stagehand knows: the frame its last layout
-    /// wrote and verified, or the last scan reported. A slide starts from these
-    /// instead of reading every window's frame again from its app.
-    var knownFrames: [String: CGRect] = [:]
+    var frameMemory = FrameMemory()
     var preferredHeights: [String: CGFloat] = [:] {
         didSet { if isRunning, preferredHeights != oldValue { scheduleLayoutSave() } }
     }

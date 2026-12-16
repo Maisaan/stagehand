@@ -109,15 +109,15 @@ extension StagehandModel {
 
     /// Records a frame a layout wrote and verified, or accepted as matching.
     func noteAppliedFrame(_ frame: CGRect?, windowID: String) {
-        lastAppliedFrames[windowID] = frame
-        if let frame { knownFrames[windowID] = frame }
+        frameMemory.lastApplied[windowID] = frame
+        if let frame { frameMemory.known[windowID] = frame }
     }
 
     /// The frame Stagehand last wrote or scanned; a parked window's logical frame.
     /// Reads from the app only for a window it has never placed or scanned.
     func knownFrame(windowID: String) -> CGRect? {
         if windowSystem.isParked(windowID: windowID) { return windowSystem.frame(windowID: windowID) }
-        return knownFrames[windowID] ?? windowSystem.frame(windowID: windowID)
+        return frameMemory.known[windowID] ?? windowSystem.frame(windowID: windowID)
     }
 
     func navigationFrames() -> [String: CGRect] {

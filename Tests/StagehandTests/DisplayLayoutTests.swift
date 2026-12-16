@@ -247,6 +247,6 @@ struct DisplayLayoutTests {
             }
         }
         #expect(harness.model.otherDisplayLayouts(in: harness.model.displayArrangement).isEmpty)
-        #expect(harness.model.otherDisplayFrames.isEmpty)
+        #expect(harness.model.frameMemory.otherDisplays.isEmpty)
     }
 }

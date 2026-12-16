@@ -164,8 +164,7 @@ extension StagehandModel {
         preferredHeights = preferredHeights.filter { !removedIDs.contains($0.key) }
         learnedMinimumWidths = learnedMinimumWidths.filter { !removedIDs.contains($0.key) }
         learnedMinimumHeights = learnedMinimumHeights.filter { !removedIDs.contains($0.key) }
-        lastAppliedFrames = lastAppliedFrames.filter { !removedIDs.contains($0.key) }
-        knownFrames = knownFrames.filter { !removedIDs.contains($0.key) }
+        frameMemory.forget(removedIDs)
         motionWrittenPositions = motionWrittenPositions.filter { !removedIDs.contains($0.key) }
         presentationFrames = presentationFrames?.filter { !removedIDs.contains($0.key) }
         gestureBase = gestureBase?.filter { !removedIDs.contains($0.key) }
