@@ -74,8 +74,7 @@ struct WorkspaceLayoutStore {
                         preferredHeights: preferredHeights.filter { launchDates[$0.key] != nil }
                             .mapValues(Double.init))
         )
-        try data.write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try PrivateFile.replace(url, with: data, temporarySuffix: "save")
     }
 
     enum LoadResult: Equatable {
