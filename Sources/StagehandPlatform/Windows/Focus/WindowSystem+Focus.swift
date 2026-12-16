@@ -133,10 +133,7 @@ extension WindowSystem {
         guard let tracked = windows[windowID],
               let app = NSRunningApplication(processIdentifier: tracked.record.pid),
               ProcessLiveness.isLive(app) else {
-            if focusDiagnosticsEnabled { lastFocusReport = WindowFocusReport(targetPID: windows[windowID]?.record.pid,
-                                                outcome: .unavailable, elapsedMilliseconds: 0,
-                                                operations: [.init("resolveTarget", accepted: false)],
-                                                initialObservation: nil, observations: []) }
+            recordUnavailableFocus(pid: windows[windowID]?.record.pid, [.init("resolveTarget", accepted: false)])
             return false
         }
         // Only a confirmed minimize or a destroyed element stops the focus here, so
@@ -149,17 +146,8 @@ extension WindowSystem {
         guard !Task.isCancelled else { return false }
         let targetGone = !ProcessLiveness.isLive(app) || windows[windowID] == nil
         guard !targetGone, availability == .available || availability == .unknown else {
-            if focusDiagnosticsEnabled {
-                let operation = (targetGone || availability == .closed) ? "targetClosed" : "targetMinimized"
-                lastFocusReport = WindowFocusReport(
-                    targetPID: tracked.record.pid,
-                    outcome: .unavailable,
-                    elapsedMilliseconds: 0,
-                    operations: [.init(operation, accepted: false)],
-                    initialObservation: nil,
-                    observations: []
-                )
-            }
+            let operation = targetGone || availability == .closed ? "targetClosed" : "targetMinimized"
+            recordUnavailableFocus(pid: tracked.record.pid, [.init(operation, accepted: false)])
             return false
         }
         guard !Task.isCancelled else { return false }
@@ -170,24 +158,13 @@ extension WindowSystem {
         )
         guard !Task.isCancelled else { return false }
         guard restoration.restored else {
-            if focusDiagnosticsEnabled {
-                let elapsed = restoreBegan.duration(to: .now)
-                lastFocusReport = WindowFocusReport(targetPID: tracked.record.pid, outcome: .unavailable,
-                                                    elapsedMilliseconds: elapsed.wholeMilliseconds,
-                                                    operations: Array(repeating: .init("restoreTarget", accepted: false),
-                                                                      count: restoration.attempts),
-                                                    initialObservation: nil, observations: [])
-            }
+            recordUnavailableFocus(pid: tracked.record.pid,
+                                   Array(repeating: .init("restoreTarget", accepted: false), count: restoration.attempts),
+                                   since: restoreBegan)
             return false
         }
         guard ProcessLiveness.isLive(app), windows[windowID] != nil else {
-            if focusDiagnosticsEnabled {
-                let elapsed = restoreBegan.duration(to: .now)
-                lastFocusReport = WindowFocusReport(targetPID: tracked.record.pid, outcome: .unavailable,
-                                                    elapsedMilliseconds: elapsed.wholeMilliseconds,
-                                                    operations: [.init("targetClosed", accepted: false)],
-                                                    initialObservation: nil, observations: [])
-            }
+            recordUnavailableFocus(pid: tracked.record.pid, [.init("targetClosed", accepted: false)], since: restoreBegan)
             return false
         }
         let targetID = tracked.record.id
@@ -198,6 +175,14 @@ extension WindowSystem {
         if focusDiagnosticsEnabled { lastFocusReport = report }
         if report.outcome == .focused { lastObservedFocusedWindowID = windowID }
         return report.outcome == .focused
+    }
+
+    private func recordUnavailableFocus(pid: pid_t?, _ operations: @autoclosure () -> [WindowFocusReport.Operation],
+                                        since began: ContinuousClock.Instant? = nil) {
+        guard focusDiagnosticsEnabled else { return }
+        let elapsed = began.map { $0.duration(to: .now).wholeMilliseconds } ?? 0
+        lastFocusReport = WindowFocusReport(targetPID: pid, outcome: .unavailable, elapsedMilliseconds: elapsed,
+                                            operations: operations(), initialObservation: nil, observations: [])
     }
 
     /// A busy app can let the unparking write or its readback time out. Retry for
