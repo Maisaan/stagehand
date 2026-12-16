@@ -10,6 +10,8 @@ struct ContestedPlaceholder: Equatable {
     var frame: CGRect
     let color: NSColor
     let bundleIdentifier: String
+    let windowNumber: CGWindowID?
+    let isDialog: Bool
 }
 
 @MainActor
@@ -45,6 +47,7 @@ final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
             let panel = panels[key] ?? makePanel(for: key)
             panel.placeholderView.configure(color: placeholder.color,
                                             icon: AppIconCache.icon(for: placeholder.bundleIdentifier))
+            panel.readCorner(windowNumber: placeholder.windowNumber, isDialog: placeholder.isDialog)
             setFrame(placeholder.frame, of: panel)
             // Behind every window: with a negative Tile gap a pane overlaps its neighbours, and
             // a placeholder in front would cover the focused window and take its clicks.
@@ -74,13 +77,40 @@ final class ContestedWindowPlaceholders: ContestedPlaceholderPresenting {
     private func setFrame(_ frame: CGRect, of panel: PlaceholderPanel) {
         guard let primary = NSScreen.screens.first else { return }
         let converted = CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+        panel.placeholderView.setCornerRadius(panel.corner.displayedRadius(for: frame))
         guard panel.frame != converted else { return }
         MainThreadActivity.during("placeholder setFrame") { panel.setFrame(converted, display: true) }
     }
 }
 
+/// The corner of the window a placeholder stands for, read once per window.
+@MainActor
+struct PlaceholderCorner {
+    private var windowNumber: CGWindowID?
+    private var isRead = false
+    private var native: CGFloat?
+    private var isDialog = false
+
+    mutating func read(windowNumber: CGWindowID?, isDialog: Bool) {
+        self.isDialog = isDialog
+        guard !isRead || windowNumber != self.windowNumber else { return }
+        isRead = true
+        self.windowNumber = windowNumber
+        native = windowNumber.flatMap { WindowCornerRadius.cornerRadius(windowNumber: $0) }
+    }
+
+    func displayedRadius(for frame: CGRect) -> CGFloat {
+        WindowCornerRadius.displayedRadius(native, window: frame, isSheetOrDialog: isDialog)
+    }
+}
+
 private final class PlaceholderPanel: NSPanel {
     let placeholderView = PlaceholderView()
+    private(set) var corner = PlaceholderCorner()
+
+    func readCorner(windowNumber: CGWindowID?, isDialog: Bool) {
+        corner.read(windowNumber: windowNumber, isDialog: isDialog)
+    }
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -106,6 +136,7 @@ private final class PlaceholderView: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
+        layer?.cornerCurve = .continuous
         layer?.cornerRadius = WindowCornerRadius.fallback
         iconView.imageScaling = .scaleProportionallyUpOrDown
         addSubview(iconView)
@@ -113,6 +144,10 @@ private final class PlaceholderView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    func setCornerRadius(_ radius: CGFloat) {
+        if layer?.cornerRadius != radius { layer?.cornerRadius = radius }
+    }
 
     func configure(color: NSColor, icon: NSImage?) {
         layer?.backgroundColor = color.withAlphaComponent(0.25).cgColor
