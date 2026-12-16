@@ -241,4 +241,24 @@ struct WorkspaceLayoutStoreTests {
             try store.save(WorkspaceState(), windows: [storedRecord("a", pid: 1)])
         }
     }
+
+    @Test func backgroundSavesCoalesceAndYieldToSynchronousSave() throws {
+        let fixture = StoreFixture()
+        defer { fixture.remove() }
+        let launchDate = Date(timeIntervalSinceReferenceDate: 1)
+        let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate })
+        let windows = [storedRecord("a", pid: 1), storedRecord("b", pid: 2)]
+        let first = WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")])
+        let second = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b")])
+        let final = WorkspaceState(spaces: [SpaceState(windowIDs: ["b"], focusedWindowID: "b")])
+
+        store.saveInBackground(first, windows: windows)
+        store.saveInBackground(second, windows: windows)
+        #expect(store.load(windows: windows) == .restored(second))
+
+        store.saveInBackground(first, windows: windows)
+        try store.save(final, windows: windows)
+        store.flush()
+        #expect(store.load(windows: windows) == .restored(final))
+    }
 }

@@ -287,7 +287,20 @@ extension StagehandModel {
             guard let self else { return }
             self.layoutSaveTask = nil
             guard self.isRunning else { return }
-            self.saveLayout()
+            self.saveLayoutInBackground()
+        }
+    }
+
+    func saveLayoutInBackground() {
+        guard let layoutStore else { return }
+        layoutStore.saveInBackground(state, windows: windows, preferredHeights: preferredHeights) { [weak self] error in
+            let message = error.localizedDescription
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.diagnostics.record("layout_save_failed", details: ["error": message])
+                    NSLog("Stagehand layout save failed: %@", message)
+                }
+            }
         }
     }
 
