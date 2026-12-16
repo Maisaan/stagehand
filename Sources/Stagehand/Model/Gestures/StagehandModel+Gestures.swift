@@ -214,52 +214,70 @@ extension StagehandModel {
                                && !isBeyondSharedEdge(shifted, displayFrame: display.frame, sharedEdges: sharedEdges)),
                   !gestureUnwritable.contains(id) else { continue }
             if !prepared {
-                let parkedBefore = diagnostics.isEnabled ? windowSystem.isParked(windowID: id) : false
-                let frameWritten = windowSystem.setFrame(windowID: id, frame: shifted)
-                let refusedFrame = frameWritten ? nil : windowSystem.observedFrame(windowID: id)
-                if diagnostics.isEnabled {
-                    // The frame the gesture started from, and the written frame, which
-                    // setFrame verified to within a point. Only a refused write is read back.
-                    recordWindowGeometry(
-                        event: "gesture_window_frame_applied",
-                        windowID: id,
-                        requestedFrame: shifted,
-                        beforeFrame: base[id],
-                        actualFrame: frameWritten ? shifted : refusedFrame,
-                        details: [
-                            "displacement": String(displacement),
-                            "frameWriteAccepted": String(frameWritten),
-                            "gestureID": String(lastGestureID),
-                            "isLogicalFocused": String(state.focusedWindowID == id),
-                            "membershipCount": String(state.spaces.membershipCount(of: id)),
-                            "parkedAfter": String(windowSystem.isParked(windowID: id)),
-                            "parkedBefore": String(parkedBefore)
-                        ]
-                    )
-                }
-                guard frameWritten else {
-                    // Retry this window's first move on the next tick, unless it cannot be
-                    // read: it is closing or its app is not answering, and each try would be
-                    // another main-thread round trip to that app.
-                    if refusedFrame == nil {
-                        gestureUnwritable.insert(id)
-                    } else {
-                        complete = false
-                    }
+                switch prepareGestureWindow(id, at: shifted, base: base, displacement: displacement) {
+                case .prepared: break
+                case .retryNextTick:
+                    complete = false
+                    continue
+                case .unwritable:
                     continue
                 }
-                gesturePrepared.insert(id)
-                // setFrame verified the position to within a point; no readback.
-                motionWrittenPositions[id] = RibbonMotion.pixelAligned(
-                    shifted.origin,
-                    backingScaleFactor: motionBackingScaleFactor
-                )
             }
             frames[id] = shifted
         }
         presentationFrames = frames
         gesturePreviewCache = complete ? (displacement, frames) : nil
         return frames
+    }
+
+    private enum GestureWindowPreparation {
+        case prepared
+        case retryNextTick
+        case unwritable
+    }
+
+    private func prepareGestureWindow(_ id: String, at shifted: CGRect, base: [String: CGRect],
+                                      displacement: Double) -> GestureWindowPreparation {
+        let parkedBefore = diagnostics.isEnabled ? windowSystem.isParked(windowID: id) : false
+        let frameWritten = windowSystem.setFrame(windowID: id, frame: shifted)
+        let refusedFrame = frameWritten ? nil : windowSystem.observedFrame(windowID: id)
+        if diagnostics.isEnabled {
+            // The frame the gesture started from, and the written frame, which
+            // setFrame verified to within a point. Only a refused write is read back.
+            recordWindowGeometry(
+                event: "gesture_window_frame_applied",
+                windowID: id,
+                requestedFrame: shifted,
+                beforeFrame: base[id],
+                actualFrame: frameWritten ? shifted : refusedFrame,
+                details: [
+                    "displacement": String(displacement),
+                    "frameWriteAccepted": String(frameWritten),
+                    "gestureID": String(lastGestureID),
+                    "isLogicalFocused": String(state.focusedWindowID == id),
+                    "membershipCount": String(state.spaces.membershipCount(of: id)),
+                    "parkedAfter": String(windowSystem.isParked(windowID: id)),
+                    "parkedBefore": String(parkedBefore)
+                ]
+            )
+        }
+        guard frameWritten else {
+            // Retry this window's first move on the next tick, unless it cannot be
+            // read: it is closing or its app is not answering, and each try would be
+            // another main-thread round trip to that app.
+            if refusedFrame == nil {
+                gestureUnwritable.insert(id)
+                return .unwritable
+            }
+            return .retryNextTick
+        }
+        gesturePrepared.insert(id)
+        // setFrame verified the position to within a point; no readback.
+        motionWrittenPositions[id] = RibbonMotion.pixelAligned(
+            shifted.origin,
+            backingScaleFactor: motionBackingScaleFactor
+        )
+        return .prepared
     }
 
     func restoreGesturePreview() {
