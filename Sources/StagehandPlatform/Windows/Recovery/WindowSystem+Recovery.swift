@@ -5,11 +5,7 @@ extension WindowSystem {
     /// Nil for a record another live Stagehand owns: this process may not take its window.
     public func recoveryPID(windowID: String) -> pid_t? {
         guard let record = recovery.journal.records[windowID] else { return nil }
-        if record.ownerPID != ProcessInfo.processInfo.processIdentifier,
-           let owner = NSRunningApplication(processIdentifier: record.ownerPID),
-           ProcessLiveness.isLive(owner),
-           record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
-                                   launchDate: ProcessLaunchDate.launchDate(for: owner)) {
+        if record.ownerPID != ProcessInfo.processInfo.processIdentifier, Self.ownerIsLive(record) {
             return nil
         }
         return record.pid
@@ -28,10 +24,7 @@ extension WindowSystem {
         var foundInterruptedWindow = false
         for id in recovery.interrupted {
             guard let record = recovery.journal.records[id] else { continue }
-            if let owner = NSRunningApplication(processIdentifier: record.ownerPID),
-               ProcessLiveness.isLive(owner),
-               record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
-                                       launchDate: ProcessLaunchDate.launchDate(for: owner)) {
+            if Self.ownerIsLive(record) {
                 // Another live Stagehand owns the window, or this one is still
                 // managing it. Once this process has stopped, its own leftovers
                 // from a failed restoreAll are retried like any other record.
@@ -41,11 +34,7 @@ extension WindowSystem {
                     continue
                 }
             }
-            guard let app = NSRunningApplication(processIdentifier: record.pid),
-                  ProcessLiveness.isLive(app),
-                  record.matchesProcess(bundleIdentifier: app.bundleIdentifier,
-                                        pid: app.resolvedProcessIdentifier,
-                                        launchDate: ProcessLaunchDate.launchDate(for: app)) else {
+            guard Self.applicationIsLive(record) else {
                 try? recovery.journal.remove(windowID: record.windowID)
                 continue
             }
@@ -86,8 +75,7 @@ extension WindowSystem {
                 forgetRecovery(windowID: record.windowID)
                 continue
             }
-            if let current = accessibility.readFrame(element), sameBounds(current, record.frame) ||
-                returnToRecordedFrame(element, windowID: id, frame: record.frame) {
+            if isAtOrReturnedTo(record.frame, element, windowID: id) {
                 forgetRecovery(windowID: record.windowID)
             } else if minimized {
                 // The Dock tile hides a parked position. Keep the record so the
@@ -120,10 +108,7 @@ extension WindowSystem {
                 recovery.deferred.remove(id)
                 continue
             }
-            guard let app = NSRunningApplication(processIdentifier: record.pid), ProcessLiveness.isLive(app),
-                  record.matchesProcess(bundleIdentifier: app.bundleIdentifier,
-                                        pid: app.resolvedProcessIdentifier,
-                                        launchDate: ProcessLaunchDate.launchDate(for: app)) else {
+            guard Self.applicationIsLive(record) else {
                 forgetRecovery(windowID: id)
                 continue
             }
@@ -143,8 +128,7 @@ extension WindowSystem {
                 forgetRecovery(windowID: id)
                 continue
             }
-            if let current = accessibility.readFrame(element), sameBounds(current, record.frame) ||
-                returnToRecordedFrame(element, windowID: id, frame: record.frame) {
+            if isAtOrReturnedTo(record.frame, element, windowID: id) {
                 forgetRecovery(windowID: id)
                 if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery deferred=\(id, privacy: .public) restored=true") }
             }
@@ -159,8 +143,7 @@ extension WindowSystem {
             $0.windowID == id || $0.pid == tracked.record.pid && $0.windowNumber == tracked.windowNumber
         }
         guard let deferred else { return }
-        if let current = accessibility.readFrame(tracked.element), sameBounds(current, deferred.frame) ||
-            returnToRecordedFrame(tracked.element, windowID: deferred.windowID, frame: deferred.frame) {
+        if isAtOrReturnedTo(deferred.frame, tracked.element, windowID: deferred.windowID) {
             forgetRecovery(windowID: deferred.windowID)
             forgetRecovery(windowID: id)
         }
@@ -333,6 +316,28 @@ extension WindowSystem {
         }
         recovery.interrupted.remove(id)
         return .restored
+    }
+
+    private static func ownerIsLive(_ record: WindowRecoveryRecord) -> Bool {
+        guard let owner = NSRunningApplication(processIdentifier: record.ownerPID), ProcessLiveness.isLive(owner) else {
+            return false
+        }
+        return record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
+                                       launchDate: ProcessLaunchDate.launchDate(for: owner))
+    }
+
+    private static func applicationIsLive(_ record: WindowRecoveryRecord) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: record.pid), ProcessLiveness.isLive(app) else {
+            return false
+        }
+        return record.matchesProcess(bundleIdentifier: app.bundleIdentifier,
+                                     pid: app.resolvedProcessIdentifier,
+                                     launchDate: ProcessLaunchDate.launchDate(for: app))
+    }
+
+    private func isAtOrReturnedTo(_ frame: CGRect, _ element: AXUIElement, windowID: String) -> Bool {
+        guard let current = accessibility.readFrame(element) else { return false }
+        return sameBounds(current, frame) || returnToRecordedFrame(element, windowID: windowID, frame: frame)
     }
 
     /// An app may clamp an AX resize at the screen edge, so a frame it placed past the edge cannot be written back.
