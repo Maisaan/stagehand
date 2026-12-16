@@ -264,10 +264,7 @@ extension StagehandModel {
     nonisolated private static func timeUntilFrontmost(_ number: UInt32, since: Double,
                                                        pids: Set<pid_t>) async -> (front: Double?, reorders: Int) {
         func order() -> [UInt32] {
-            onScreenWindowsFrontToBack().compactMap { window in
-                guard window.ownerPID.map(pids.contains) == true, window.layer == 0 else { return nil }
-                return window.number.flatMap(UInt32.init(exactly:))
-            }
+            WindowServerWindows.onScreenFrontToBack().filter { $0.level == 0 && pids.contains($0.ownerPID) }.map(\.number)
         }
         var front: Double?
         var last: [UInt32] = []

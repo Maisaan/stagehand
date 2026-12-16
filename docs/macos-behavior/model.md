@@ -79,7 +79,7 @@ What macOS does that shapes the model, motion, app and diagnostic code, each anc
 - `MainThreadWatchdog`, `MainThreadLatencyMonitor`: `mach_thread_self()` adds a send right on every call; `pthread_mach_thread_np` does not. `CFRunLoopGetMain()` fires `.afterWaiting` before servicing sources, timers, or `DispatchQueue.main` blocks and `.beforeWaiting` before sleeping, so `MainThreadWatchdog` parks while the main run loop sleeps. Core Animation commits from a `.beforeWaiting` observer of order 2,000,000 (checked on 27.2.1); the watchdog's has the last order, so a slow commit still counts as awake.
 - `ResourceSampler.currentUsage`: rusage CPU times are in Mach time units.
 - `StagehandModel.measureRapidPhase`: a busy probe spins 150 ms on activation, longer than the 100 ms Accessibility timeout, so focus is read after 300 ms.
-- `StagehandModel.frontmostPoll`: polling the window list every 4 ms froze the main thread for about 500 ms (476fd8e).
+- `StagehandModel.frontmostPoll`: polling the public window list every 4 ms froze the main thread for about 500 ms (476fd8e); `WindowServerWindows.separateConnection` in windows.md has the cause.
 - `StagehandModel.arrangeBenchmarkTile`: three 640-point tiles at a -140 gap fit an 1800-point screen, so the benchmark widens them to make every switch scroll.
 
 ## State

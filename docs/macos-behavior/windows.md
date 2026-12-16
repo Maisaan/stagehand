@@ -24,6 +24,8 @@ What macOS does that the window system in `Sources/StagehandPlatform` (Windows/,
 - `awaitVisibility`: AX reports a new window before WindowServer shows it; a new Terminal window waited 155 ms and System Settings 891 ms (2026-11-21).
 - `reportedMissingMetadata`: Finder lists one window permanently without the metadata a scan needs.
 - `VisibleWindowList.readOffMain`: with WindowServer loaded, one main-thread window-list read waited 9 s (2026-10-25).
+- `WindowServerWindows.separateConnection`: every public window-list call (`CGWindowListCopyWindowInfo`, `CGWindowListCreate`, `CGWindowListCreateDescriptionFromArray`) first waits for the last Core Animation transaction on the process's main WindowServer connection, up to 500 ms, and holds that connection's lock while it waits (`SLSConnectionSynchronizeSLSCATransaction`, macOS 27.2.1). The main thread takes the same lock to register each transaction it commits, so a background read that lands between two transactions of one commit leaves both waiting until the 500 ms run out (sampled in a benchmark run, 2026-12-16). A connection that draws nothing has no transaction to wait for. In a probe that moved three windows while a background thread read the list, five launches gave 26 such freezes with the public call and none with a separate connection. The main connection must exist first: the first connection a process opens becomes its main one.
+- `WindowServerQuery.window`: the public list reports the window as drawn, so a window WindowServer scales (Stage Manager's strip) needs `SLSWindowIteratorGetScreenRect`; `GetBounds` is its unscaled frame.
 
 ## Minimize, close and parking
 
