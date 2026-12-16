@@ -1,9 +1,6 @@
 import Testing
 @testable import StagehandCore
-
-private func space(_ ids: [String], focused: String, anchor: DisplayID? = nil) -> SpaceState {
-    SpaceState(tiles: SpaceState(windowIDs: ids).tiles, focusedWindowID: focused, displayAnchor: anchor)
-}
+import StagehandTestSupport
 
 private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
     state.spaces.prefix(2).map(\.focusedTileIndex)
@@ -11,8 +8,8 @@ private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
 
 @Test func linkedRibbonsStepTogetherAndEachStopsAtItsOwnEnd() {
     var state = WorkspaceState(spaces: [
-        space(["a0", "a1", "a2", "a3"], focused: "a3"),
-        space(["b0", "b1", "b2"], focused: "b2")
+        .lone(["a0", "a1", "a2", "a3"], focused: "a3"),
+        .lone(["b0", "b1", "b2"], focused: "b2")
     ])
     for expected in [[2, 1], [1, 0], [0, 0]] as [[Int?]] {
         let stepped = state.stepRibbon(by: -1, linked: true)
@@ -25,8 +22,8 @@ private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
 
 @Test func atTheActiveRibbonsEndTheOtherRibbonsStillStep() {
     var state = WorkspaceState(spaces: [
-        space(["a0", "a1", "a2"], focused: "a1"),
-        space(["b0", "b1", "b2", "b3"], focused: "b3")
+        .lone(["a0", "a1", "a2"], focused: "a1"),
+        .lone(["b0", "b1", "b2", "b3"], focused: "b3")
     ])
     for expected in [[0, 2], [0, 1], [0, 0]] as [[Int?]] {
         let stepped = state.stepRibbon(by: -1, linked: true)
@@ -37,7 +34,7 @@ private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
 }
 
 @Test func unlinkedRibbonsStepAlone() {
-    var state = WorkspaceState(spaces: [space(["a0", "a1"], focused: "a1"), space(["b0", "b1"], focused: "b1")])
+    var state = WorkspaceState(spaces: [.lone(["a0", "a1"], focused: "a1"), .lone(["b0", "b1"], focused: "b1")])
     let stepped = state.stepRibbon(by: -1, linked: false)
     #expect(stepped)
     #expect(focusedTiles(state) == [0, 1])
@@ -50,7 +47,7 @@ private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
                                   weights: [1, 1]))
     var state = WorkspaceState(spaces: [
         SpaceState(tiles: [tile, Tile(windowID: "c")], focusedWindowID: "a"),
-        space(["d0", "d1"], focused: "d0")
+        .lone(["d0", "d1"], focused: "d0")
     ])
     let stepped = state.stepRibbon(by: 1, linked: true)
     #expect(stepped)
@@ -62,8 +59,8 @@ private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
     let builtIn = DisplayID(rawValue: "BUILT-IN")
     let external = DisplayID(rawValue: "EXTERNAL")
     var state = WorkspaceState(spaces: [
-        space(["a0", "a1"], focused: "a1"),
-        space(["b0", "b1"], focused: "b1", anchor: external)
+        .lone(["a0", "a1"], focused: "a1"),
+        .lone(["b0", "b1"], focused: "b1", anchor: external)
     ])
     state.setDisplays([builtIn, external], fallback: builtIn)
     let crossed = state.stepRibbon(by: 1, linked: true, crossingDisplays: { _ in nil })
@@ -76,7 +73,7 @@ private func focusedTiles(_ state: WorkspaceState) -> [Int?] {
     let tile = Tile(panes: .split(axis: .vertical, children: [.pane(windowID: "b1"), .pane(windowID: "b2")],
                                   weights: [1, 1]), activeWindowID: "b2")
     var state = WorkspaceState(spaces: [
-        space(["a0", "a1"], focused: "a0"),
+        .lone(["a0", "a1"], focused: "a0"),
         SpaceState(tiles: [Tile(windowID: "b0"), tile], focusedWindowID: "b0")
     ])
     let stepped = state.stepRibbon(by: 1, linked: true)

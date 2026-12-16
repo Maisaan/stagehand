@@ -2,6 +2,7 @@ import AppKit
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// The frame reads after a layout's focus or motion go to the app that was just
 /// activated, while it is busiest; on the main thread each waited up to the 100 ms

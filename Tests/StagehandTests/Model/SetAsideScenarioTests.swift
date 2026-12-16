@@ -3,6 +3,7 @@ import Testing
 import StagehandCore
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// An app that stops answering Accessibility (Terminal, 2026-11-18) paused Stagehand
 /// and blocked Start until it answered, leaving every other app unmanaged.

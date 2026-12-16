@@ -3,6 +3,7 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// Slice M6: the model manages every display of the arrangement.
 @MainActor
@@ -21,11 +22,7 @@ struct MultiDisplayModelTests {
         harness.model.start()
         await harness.settle()
         let externalID = try external(arrangement).id
-        func space(_ ids: [String], anchor: DisplayID? = nil) -> SpaceState {
-            SpaceState(tiles: ids.map { Tile(windowID: $0, widthFraction: 0.4) }, focusedWindowID: ids.first,
-                       displayAnchor: anchor)
-        }
-        var state = WorkspaceState(spaces: [space(["a"]), space(["b", "c"], anchor: externalID)],
+        var state = WorkspaceState(spaces: [.lone(["a"], widthFraction: 0.4), .lone(["b", "c"], anchor: externalID, widthFraction: 0.4)],
                                    shownSpaceIndices: [externalID: 1])
         state.setDisplays(arrangement.ids, fallback: arrangement.fallback)
         harness.model.state = state
@@ -97,11 +94,7 @@ struct MultiDisplayModelTests {
         harness.model.start()
         await harness.settle()
         let externalID = try external(arrangement).id
-        func space(_ ids: [String], anchor: DisplayID? = nil) -> SpaceState {
-            SpaceState(tiles: ids.map { Tile(windowID: $0, widthFraction: 0.4) }, focusedWindowID: ids.first,
-                       displayAnchor: anchor)
-        }
-        var state = WorkspaceState(spaces: [space(["a", "a2"]), space(["b", "c"], anchor: externalID)],
+        var state = WorkspaceState(spaces: [.lone(["a", "a2"], widthFraction: 0.4), .lone(["b", "c"], anchor: externalID, widthFraction: 0.4)],
                                    shownSpaceIndices: [externalID: 1])
         state.setDisplays(arrangement.ids, fallback: arrangement.fallback)
         harness.model.state = state

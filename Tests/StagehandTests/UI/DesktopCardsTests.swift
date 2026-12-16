@@ -1,6 +1,7 @@
 import Testing
 @testable import Stagehand
 import StagehandCore
+import StagehandTestSupport
 
 @Test func onlyAnEmptySpaceGetsADesktopCard() {
     let space = SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a")

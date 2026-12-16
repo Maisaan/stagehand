@@ -2,26 +2,14 @@ import CoreGraphics
 import Foundation
 import Testing
 @testable import StagehandCore
+import StagehandTestSupport
 
 // The paths that must keep a multi-pane tile intact.
-
-private func stackedSpace(_ tiles: [[String]], focus: String? = nil, widths: [Double]? = nil,
-                          weights: [[Double]]? = nil) -> SpaceState {
-    SpaceState(tiles: tiles.enumerated().map { index, members in
-        Tile(stacking: members, widthFraction: widths?[index] ?? SpaceState.defaultWidthFraction,
-             weights: weights?[index] ?? [])
-    }, focusedWindowID: focus)
-}
-
-private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]? = nil,
-                     weights: [[Double]]? = nil) -> WorkspaceState {
-    WorkspaceState(spaces: [stackedSpace(tiles, focus: focus, widths: widths, weights: weights)])
-}
 
 // MARK: - Returning windows keep their stacks
 
 @Test func aReturningStackedWindowRejoinsItsTileBetweenTheSameNeighbors() {
-    let saved = stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c", widths: [0.5, 0.6, 0.7],
+    let saved = WorkspaceState.stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c", widths: [0.5, 0.6, 0.7],
                         weights: [[1], [1, 2.5, 1], [1]])
     var state = saved
     // c leaves (minimized, a busy app) and returns.
@@ -36,7 +24,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func aReturningTopMemberJoinsAboveItsRemainingMate() {
-    let saved = stacked([["a", "b"], ["c"]], focus: "c")
+    let saved = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "c")
     var state = saved
     state.reconcile(windowIDs: ["b", "c"])
     state.restoreMemberships(windowIDs: ["a"], from: saved)
@@ -45,7 +33,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func aWholeStackReturningTogetherIsRebuilt() {
-    let saved = stacked([["a"], ["b", "c"], ["d"]], focus: "a", widths: [0.5, 0.6, 0.7])
+    let saved = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "a", widths: [0.5, 0.6, 0.7])
     var state = saved
     state.reconcile(windowIDs: ["a", "d"])
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["d"]])
@@ -57,7 +45,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func aStackedWindowWhoseMatesAreGoneReturnsAsItsOwnTile() {
-    let saved = stacked([["a"], ["b", "c"], ["d"]], focus: "a")
+    let saved = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "a")
     var state = saved
     state.reconcile(windowIDs: ["a", "d"])
     state.restoreMemberships(windowIDs: ["c"], from: saved)
@@ -65,7 +53,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func rejoinRestoresTheSavedTreeWhenTheRestIsUnchanged() {
-    var state = stacked([["a"], ["b", "d"]], focus: "a", widths: [0.5, 0.6])
+    var state = WorkspaceState.stacked([["a"], ["b", "d"]], focus: "a", widths: [0.5, 0.6])
     #expect(state.rejoin(windowID: "new", savedTile: Tile(stacking: ["b", "new", "d"], weights: [1, 3, 1]),
                          inSpace: 0) == true)
     #expect(state.currentSpace.tiles[1].panes == .stack(["b", "new", "d"], weights: [1, 3, 1]))
@@ -157,23 +145,23 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 // MARK: - Drops and resizes
 
 @Test func aStackedWindowDroppedOutsideItsTileBecomesItsOwnTileThere() {
-    var state = stacked([["a"], ["b", "c"], ["d"]], focus: "c", widths: [0.5, 0.6, 0.7])
+    var state = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "c", widths: [0.5, 0.6, 0.7])
     #expect(state.expel(windowID: "c", toTileAt: 3, inSpace: 0) == true)
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["b"], ["d"], ["c"]])
     #expect(state.focusedWindowID == "c")
     #expect(state.currentSpace.tileWidthFraction(containing: "c") == 0.6)
 
-    var front = stacked([["a"], ["b", "c"]], focus: "b")
+    var front = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "b")
     #expect(front.expel(windowID: "b", toTileAt: -4, inSpace: 0) == true)
     #expect(front.currentSpace.tiles.map(\.windowIDs) == [["b"], ["a"], ["c"]])
     #expect(front.focusedWindowID == "b")
 
-    var lone = stacked([["a"], ["b"]], focus: "a")
+    var lone = WorkspaceState.stacked([["a"], ["b"]], focus: "a")
     #expect(lone.expel(windowID: "a", toTileAt: 1, inSpace: 0) == false)
 }
 
 @Test func splitSharesTradeBetweenTheTwoSidesOnlyWithinOneTile() {
-    var state = stacked([["a"], ["b", "c", "d"]], focus: "a")
+    var state = WorkspaceState.stacked([["a"], ["b", "c", "d"]], focus: "a")
     #expect(state.setSplitShares(windowID: "b", neighborID: "c", fraction: 0.75) == true)
     #expect(state.currentSpace.tiles[1].panes == .stack(["b", "c", "d"], weights: [1.5, 0.5, 1]))
     #expect(state.setSplitShares(windowID: "b", neighborID: "c", fraction: 0.75) == false)
@@ -196,7 +184,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
     let pool = (0..<6).map { "w\($0)" }
     var generator = SystemRandomNumberGenerator()
     for _ in 0..<200 {
-        var state = stacked([["w0", "w1"], ["w2"], ["w3", "w4", "w5"]], focus: "w4")
+        var state = WorkspaceState.stacked([["w0", "w1"], ["w2"], ["w3", "w4", "w5"]], focus: "w4")
         let saved = state
         for _ in 0..<30 {
             let id = pool.randomElement(using: &generator)!
@@ -235,40 +223,36 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 
 private let screen = CGRect(x: 0, y: 0, width: 1_000, height: 700)
 
-private func frame(_ placements: [WindowPlacement], _ id: String) throws -> CGRect {
-    try #require(placements.first { $0.windowID == id }).frame
-}
-
 @Test func aStackMemberNeverFallsBelowItsLearnedMinimumHeight() throws {
-    let state = stacked([["a", "b", "c"]], focus: "a")
+    let state = WorkspaceState.stacked([["a", "b", "c"]], focus: "a")
     // Equal shares would be 228; b needs 400, so a and c share the other 284.
     let placements = WindowLayout.placements(for: state, availableFrame: screen, gap: 8,
                                              minimumHeights: ["b": 400, "c": 100, "x": 900])
-    #expect(try frame(placements, "b").height == 400)
-    #expect(try frame(placements, "a").height == 142)
-    #expect(try frame(placements, "c").height == 142)
-    #expect(try frame(placements, "a").minY == 0)
-    #expect(try frame(placements, "c").maxY == 700)
+    #expect(try #require(placements.frame(of: "b")).height == 400)
+    #expect(try #require(placements.frame(of: "a")).height == 142)
+    #expect(try #require(placements.frame(of: "c")).height == 142)
+    #expect(try #require(placements.frame(of: "a")).minY == 0)
+    #expect(try #require(placements.frame(of: "c")).maxY == 700)
 }
 
 @Test func minimumsHoldOneAfterAnotherUntilEveryShareFits() throws {
-    let state = stacked([["a", "b", "c"]], focus: "a")
+    let state = WorkspaceState.stacked([["a", "b", "c"]], focus: "a")
     // b's minimum leaves 92 each for a and c; then c's 150 holds, leaving a 34.
     let placements = WindowLayout.placements(for: state, availableFrame: screen, gap: 8,
                                              minimumHeights: ["b": 500, "c": 150])
-    #expect(try frame(placements, "b").height == 500)
-    #expect(try frame(placements, "c").height == 150)
-    #expect(try frame(placements, "a").height == 34)
+    #expect(try #require(placements.frame(of: "b")).height == 500)
+    #expect(try #require(placements.frame(of: "c")).height == 150)
+    #expect(try #require(placements.frame(of: "a")).height == 34)
 }
 
 @Test func aStackThatCannotFitStartsAtTheTopAtItsMinimumsAndReportsItsSize() throws {
-    let state = stacked([["a", "b"]], focus: "a")
+    let state = WorkspaceState.stacked([["a", "b"]], focus: "a")
     let minimums: [String: CGFloat] = ["a": 500, "b": 400]
     let placements = WindowLayout.placements(for: state, availableFrame: screen, gap: 8, minimumHeights: minimums)
-    #expect(try frame(placements, "a").height == 500)
-    #expect(try frame(placements, "b").height == 400)
-    #expect(try frame(placements, "a").minY == 0)
-    #expect(try frame(placements, "b").minY == 508)
+    #expect(try #require(placements.frame(of: "a")).height == 500)
+    #expect(try #require(placements.frame(of: "b")).height == 400)
+    #expect(try #require(placements.frame(of: "a")).minY == 0)
+    #expect(try #require(placements.frame(of: "b")).minY == 508)
     func size(_ tile: Tile, gap: CGFloat, widths: [String: CGFloat] = [:], heights: [String: CGFloat]) -> CGSize {
         WindowLayout.minimumTileSize(tile, paneGap: gap, minimumWidths: widths, minimumHeights: heights)
     }
@@ -278,20 +262,20 @@ private func frame(_ placements: [WindowPlacement], _ id: String) throws -> CGRe
 }
 
 @Test func minimumHeightsChangeNothingForLoneWindowsOrStacksWithRoom() {
-    let lone = stacked([["a"], ["b"], ["c"]], focus: "b")
+    let lone = WorkspaceState.stacked([["a"], ["b"], ["c"]], focus: "b")
     let minimums: [String: CGFloat] = ["a": 690, "b": 2_000, "c": 10]
     #expect(WindowLayout.placements(for: lone, availableFrame: screen, preferredHeights: ["a": 300],
                                     minimumHeights: minimums)
         == WindowLayout.placements(for: lone, availableFrame: screen, preferredHeights: ["a": 300]))
-    let roomy = stacked([["a", "b"]], focus: "a")
+    let roomy = WorkspaceState.stacked([["a", "b"]], focus: "a")
     #expect(WindowLayout.placements(for: roomy, availableFrame: screen, minimumHeights: ["a": 100])
         == WindowLayout.placements(for: roomy, availableFrame: screen))
 }
 
 @Test func aMinimumHoldsThePaneWhileASmallerObservedWindowIsCenteredInIt() throws {
-    let state = stacked([["a", "b"]], focus: "a")
+    let state = WorkspaceState.stacked([["a", "b"]], focus: "a")
     let placements = WindowLayout.placements(for: state, availableFrame: screen, gap: 0, paneGap: 0,
                                              observedHeights: ["a": 200], minimumHeights: ["a": 600])
-    #expect(try frame(placements, "a") == CGRect(x: 25, y: 200, width: 950, height: 200))
-    #expect(try frame(placements, "b") == CGRect(x: 25, y: 600, width: 950, height: 100))
+    #expect(try #require(placements.frame(of: "a")) == CGRect(x: 25, y: 200, width: 950, height: 200))
+    #expect(try #require(placements.frame(of: "b")) == CGRect(x: 25, y: 600, width: 950, height: 100))
 }

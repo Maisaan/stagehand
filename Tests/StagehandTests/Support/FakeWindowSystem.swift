@@ -2,6 +2,7 @@ import AppKit
 import StagehandCore
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// In-memory windows that follow `WindowSystem`'s contracts: logical frames while
 /// parked, refusals for minimized windows, and original frames restored on stop.

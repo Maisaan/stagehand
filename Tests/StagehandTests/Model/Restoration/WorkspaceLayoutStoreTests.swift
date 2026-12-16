@@ -3,8 +3,9 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
-private func record(_ id: String, pid: Int32) -> WindowRecord {
+private func storedRecord(_ id: String, pid: Int32) -> WindowRecord {
     WindowRecord(id: id, appName: "App", title: id, bundleIdentifier: "test.app", pid: pid,
                  frame: CGRect(x: 0, y: 0, width: 100, height: 100), isResizable: true)
 }
@@ -34,7 +35,7 @@ struct WorkspaceLayoutStoreTests {
         try Data("{not json".utf8).write(to: fixture.url)
         let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in Date(timeIntervalSinceReferenceDate: 1) })
 
-        let result = store.load(windows: [record("a", pid: 1)])
+        let result = store.load(windows: [storedRecord("a", pid: 1)])
 
         guard case .unavailable(let reason) = result else {
             Issue.record("expected unavailable, got \(result)")
@@ -47,9 +48,9 @@ struct WorkspaceLayoutStoreTests {
 
         // A later save writes a fresh file next to the preserved one.
         try store.save(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")]),
-                       windows: [record("a", pid: 1)])
+                       windows: [storedRecord("a", pid: 1)])
         #expect(fixture.files().count == 2)
-        #expect(store.load(windows: [record("a", pid: 1)]) ==
+        #expect(store.load(windows: [storedRecord("a", pid: 1)]) ==
                 .restored(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")])))
     }
 
@@ -59,10 +60,10 @@ struct WorkspaceLayoutStoreTests {
         let launchDate = Date(timeIntervalSinceReferenceDate: 1)
         let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { $0 == 1 ? launchDate : nil })
         let state = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a")])
-        try store.save(state, windows: [record("a", pid: 1), record("b", pid: 2)],
+        try store.save(state, windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)],
                        preferredHeights: ["a": 640, "b": 480])
 
-        let result = store.load(windows: [record("a", pid: 1)])
+        let result = store.load(windows: [storedRecord("a", pid: 1)])
 
         #expect(result == .restored(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")]),
                                     preferredHeights: ["a": 640]))
@@ -74,12 +75,12 @@ struct WorkspaceLayoutStoreTests {
         let launchDate = Date(timeIntervalSinceReferenceDate: 1)
         let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate })
         try store.save(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")]),
-                       windows: [record("a", pid: 1)], preferredHeights: ["a": 640])
+                       windows: [storedRecord("a", pid: 1)], preferredHeights: ["a": 640])
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.url)) as? [String: Any])
         object.removeValue(forKey: "preferredHeights")
         try JSONSerialization.data(withJSONObject: object).write(to: fixture.url)
 
-        #expect(store.load(windows: [record("a", pid: 1)]) ==
+        #expect(store.load(windows: [storedRecord("a", pid: 1)]) ==
                 .restored(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")])))
     }
 
@@ -89,13 +90,13 @@ struct WorkspaceLayoutStoreTests {
         let launchDate = Date(timeIntervalSinceReferenceDate: 1)
         let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate })
         try store.save(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")]),
-                       windows: [record("a", pid: 1)])
+                       windows: [storedRecord("a", pid: 1)])
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.url)) as? [String: Any])
         #expect(object["version"] as? Int == WorkspaceLayoutStore.currentVersion)
         object["version"] = WorkspaceLayoutStore.currentVersion + 1
         try JSONSerialization.data(withJSONObject: object).write(to: fixture.url)
 
-        let result = store.load(windows: [record("a", pid: 1)])
+        let result = store.load(windows: [storedRecord("a", pid: 1)])
 
         #expect(result == .unavailable(reason: "version_\(WorkspaceLayoutStore.currentVersion + 1)_unsupported moved_aside=\(store.unreadableURL().lastPathComponent)"))
         #expect(!FileManager.default.fileExists(atPath: fixture.url.path))
@@ -116,7 +117,7 @@ struct WorkspaceLayoutStoreTests {
         try JSONSerialization.data(withJSONObject: flat).write(to: fixture.url)
         let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate })
 
-        let result = store.load(windows: [record("a", pid: 1)])
+        let result = store.load(windows: [storedRecord("a", pid: 1)])
 
         #expect(result == .unavailable(reason: "version_1_unsupported moved_aside=\(store.unreadableURL().lastPathComponent)"))
         #expect(fixture.files().contains { $0.hasPrefix("workspace-layout.unreadable-") })
@@ -132,10 +133,10 @@ struct WorkspaceLayoutStoreTests {
                  activeWindowID: "b", weights: [2, 1, 1]),
             Tile(stacking: ["d"])
         ], focusedWindowID: "d")])
-        try store.save(state, windows: [record("a", pid: 1), record("b", pid: 2), record("c", pid: 3),
-                                        record("d", pid: 1)])
+        try store.save(state, windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2), storedRecord("c", pid: 3),
+                                        storedRecord("d", pid: 1)])
 
-        let result = store.load(windows: [record("a", pid: 1), record("b", pid: 2), record("d", pid: 1)])
+        let result = store.load(windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2), storedRecord("d", pid: 1)])
 
         #expect(result == .restored(WorkspaceState(spaces: [SpaceState(tiles: [
             Tile(id: "left", stacking: ["a", "b"], widthFraction: 0.6,
@@ -158,7 +159,7 @@ struct WorkspaceLayoutStoreTests {
         try Data(writtenByVersion2.utf8).write(to: fixture.url)
         let store = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in Date(timeIntervalSinceReferenceDate: 1) })
 
-        let result = store.load(windows: [record("a", pid: 1), record("b", pid: 2), record("c", pid: 3)])
+        let result = store.load(windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2), storedRecord("c", pid: 3)])
 
         #expect(result == .unavailable(reason: "version_2_unsupported moved_aside=\(store.unreadableURL().lastPathComponent)"))
         #expect(!FileManager.default.fileExists(atPath: fixture.url.path))
@@ -178,7 +179,7 @@ struct WorkspaceLayoutStoreTests {
             ], focusedWindowID: "c"),
             SpaceState(tiles: [Tile(windowID: "b")], focusedWindowID: "b", displayAnchor: external)
         ], shownSpaceIndices: [external: 1])
-        let windows = ["a", "b", "c", "d", "e"].enumerated().map { record($1, pid: Int32($0 + 1)) }
+        let windows = ["a", "b", "c", "d", "e"].enumerated().map { storedRecord($1, pid: Int32($0 + 1)) }
 
         try store.save(state, windows: windows, preferredHeights: ["e": 640])
 
@@ -198,8 +199,8 @@ struct WorkspaceLayoutStoreTests {
         var paused = WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "b")])
         paused.isPaused = true
 
-        try store.save(paused, windows: [record("a", pid: 1), record("b", pid: 2)])
-        let result = store.load(windows: [record("a", pid: 1), record("b", pid: 2)])
+        try store.save(paused, windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)])
+        let result = store.load(windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)])
 
         guard case .restored(let restored, _) = result else {
             Issue.record("expected restored, got \(result)")
@@ -215,17 +216,17 @@ struct WorkspaceLayoutStoreTests {
         let launchDate = Date(timeIntervalSinceReferenceDate: 1)
         let saving = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate })
         try saving.save(WorkspaceState(spaces: [SpaceState(windowIDs: ["a", "b"], focusedWindowID: "a")]),
-                        windows: [record("a", pid: 1), record("b", pid: 2)])
+                        windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)])
 
         // Process 2 relaunched: same window ID, later launch date.
         let loading = WorkspaceLayoutStore(url: fixture.url, launchDate: {
             $0 == 2 ? launchDate.addingTimeInterval(5) : launchDate
         })
-        #expect(loading.load(windows: [record("a", pid: 1), record("b", pid: 2)]) ==
+        #expect(loading.load(windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)]) ==
                 .restored(WorkspaceState(spaces: [SpaceState(windowIDs: ["a"], focusedWindowID: "a")])))
 
         let allRelaunched = WorkspaceLayoutStore(url: fixture.url, launchDate: { _ in launchDate.addingTimeInterval(5) })
-        #expect(allRelaunched.load(windows: [record("a", pid: 1), record("b", pid: 2)]) ==
+        #expect(allRelaunched.load(windows: [storedRecord("a", pid: 1), storedRecord("b", pid: 2)]) ==
                 .unavailable(reason: "no_surviving_windows saved=2 discovered=2"))
         // The file is intact for a process that is still running.
         #expect(FileManager.default.fileExists(atPath: fixture.url.path))
@@ -240,7 +241,7 @@ struct WorkspaceLayoutStoreTests {
         let store = WorkspaceLayoutStore(url: blocker.appendingPathComponent("workspace-layout.json"),
                                          launchDate: { _ in Date() })
         #expect(throws: (any Error).self) {
-            try store.save(WorkspaceState(), windows: [record("a", pid: 1)])
+            try store.save(WorkspaceState(), windows: [storedRecord("a", pid: 1)])
         }
     }
 }

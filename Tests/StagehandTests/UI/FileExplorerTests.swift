@@ -4,6 +4,7 @@ import Testing
 @testable import Stagehand
 import StagehandCore
 import StagehandPlatform
+import StagehandTestSupport
 
 @MainActor
 @Test func fileExplorerBrowsesAndFiltersWithoutChangingFiles() async throws {

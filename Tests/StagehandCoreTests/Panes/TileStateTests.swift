@@ -2,23 +2,12 @@ import CoreGraphics
 import Foundation
 import Testing
 @testable import StagehandCore
-
-/// Deterministic generator so a failing sequence reproduces from its seed.
-private struct SplitMix64: RandomNumberGenerator {
-    var state: UInt64
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE5_E9B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-}
+import StagehandTestSupport
 
 private let pool = (0..<8).map { "w\($0)" }
 private let widthSamples: [Double] = [0.1, 0.25, 0.3, 0.5, 0.62, 0.75, 0.95, 1, 1.4, .nan, -2]
 
-private func randomSpaces(_ rng: inout SplitMix64) -> (ids: [[String]], focus: [String?], widths: [[String: Double]]) {
+private func randomSpaces(_ rng: inout SeededGenerator) -> (ids: [[String]], focus: [String?], widths: [[String: Double]]) {
     var ids: [[String]] = []
     var focus: [String?] = []
     var widths: [[String: Double]] = []
@@ -38,12 +27,12 @@ private func randomSpaces(_ rng: inout SplitMix64) -> (ids: [[String]], focus: [
 private let displayPool = ["A", "B", "C"].map(DisplayID.init(rawValue:))
 
 /// Up to one connected display, and anchors and shown spaces naming any display.
-private func setRandomDisplays(_ state: inout WorkspaceState, _ rng: inout SplitMix64) {
+private func setRandomDisplays(_ state: inout WorkspaceState, _ rng: inout SeededGenerator) {
     let connected = Array(displayPool.shuffled(using: &rng).prefix(Int.random(in: 0...1, using: &rng)))
     state.setDisplays(connected, fallback: Bool.random(using: &rng) ? displayPool.randomElement(using: &rng) : nil)
 }
 
-private func makeStates(_ rng: inout SplitMix64, withDisplays: Bool = false) -> (WorkspaceState, LegacyWorkspace) {
+private func makeStates(_ rng: inout SeededGenerator, withDisplays: Bool = false) -> (WorkspaceState, LegacyWorkspace) {
     let spaces = randomSpaces(&rng)
     let paused = Int.random(in: 0..<10, using: &rng) == 0
     let active = Int.random(in: -1...9, using: &rng)
@@ -82,7 +71,7 @@ private let displayActions: [NavigationAction] = [.moveSpaceToDisplay(direction:
 /// Applies the same random operation to both models and returns its name and
 /// whether both reported the same result.
 private func applyRandomOperation(_ current: inout WorkspaceState, _ legacy: inout LegacyWorkspace,
-                                  _ rng: inout SplitMix64, withDisplays: Bool = false) -> (String, Bool) {
+                                  _ rng: inout SeededGenerator, withDisplays: Bool = false) -> (String, Bool) {
     let id = pool.randomElement(using: &rng)!
     let space = Int.random(in: -1...9, using: &rng)
     let other = Int.random(in: -1...9, using: &rng)
@@ -247,7 +236,7 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
 
 @Test func singletonTilesBehaveExactlyLikeTheFlatModel() {
     for seed in UInt64(0)..<400 {
-        var rng = SplitMix64(state: seed)
+        var rng = SeededGenerator(seed: seed)
         var (current, legacy) = makeStates(&rng)
         #expect(observablyEqual(current, legacy), "seed \(seed) initial")
         for step in 0..<40 {
@@ -261,7 +250,7 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
 
 @Test func withNoneOrOneDisplaySingletonTilesBehaveExactlyLikeTheFlatModel() {
     for seed in UInt64(0)..<400 {
-        var rng = SplitMix64(state: seed)
+        var rng = SeededGenerator(seed: seed)
         var (current, legacy) = makeStates(&rng, withDisplays: true)
         #expect(observablyEqual(current, legacy), "seed \(seed) initial")
         for step in 0..<40 {
@@ -287,7 +276,7 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
     let gaps: [CGFloat] = [8, 0, 30, -200, -1, .nan, .infinity]
     let sizes: [CGFloat] = [0, -1, .nan, .infinity, 1, 120, 480.5, 900, 1_600]
     for seed in UInt64(0)..<400 {
-        var rng = SplitMix64(state: seed)
+        var rng = SeededGenerator(seed: seed)
         var (state, legacy) = makeStates(&rng)
         for _ in 0..<Int.random(in: 0...6, using: &rng) { _ = applyRandomOperation(&state, &legacy, &rng) }
         let ids = state.currentSpace.windowIDs + ["stranger"]
@@ -326,7 +315,7 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
 
 @Test func tileOperationsKeepTheInvariants() throws {
     for seed in UInt64(0)..<300 {
-        var rng = SplitMix64(state: seed)
+        var rng = SeededGenerator(seed: seed)
         var (state, legacy) = makeStates(&rng)
         for step in 0..<50 {
             let operation: String
@@ -397,21 +386,15 @@ private func invariantViolations(_ state: WorkspaceState) -> [String] {
 
 // MARK: - Tile operations
 
-private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]? = nil) -> WorkspaceState {
-    WorkspaceState(spaces: [SpaceState(tiles: tiles.enumerated().map { index, members in
-        Tile(stacking: members, widthFraction: widths?[index] ?? SpaceState.defaultWidthFraction)
-    }, focusedWindowID: focus)])
-}
-
 @Test func aLoneWindowJoinsTheNeighboringTileAtItsFacingEdgeAndKeepsFocus() {
-    var state = stacked([["a"], ["b", "c"], ["d"]], focus: "d", widths: [0.5, 0.6, 0.3])
+    var state = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "d", widths: [0.5, 0.6, 0.3])
     #expect(state.moveFocusedWindowSideways(by: -1) == true)
     #expect(state.currentSpace.tiles.map(\.panes) == [.p("a"), .h(.v(.p("b"), .p("c")), .p("d"))])
     #expect(state.focusedWindowID == "d")
     #expect(state.currentSpace.tiles[1].activeWindowID == "d")
     #expect(abs(state.currentSpace.tileWidthFraction(containing: "d") - 0.9) < 1e-9)
 
-    var edge = stacked([["a"], ["b"]], focus: "a", widths: [0.7, 0.6])
+    var edge = WorkspaceState.stacked([["a"], ["b"]], focus: "a", widths: [0.7, 0.6])
     #expect(edge.moveFocusedWindowSideways(by: -1) == false)
     #expect(edge.moveFocusedWindowSideways(by: 1) == true)
     #expect(edge.currentSpace.tiles.map(\.panes) == [.h(.p("a"), .p("b"))])
@@ -441,7 +424,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
     #expect(abs(state.currentSpace.tileWidthFraction(containing: "c") - 0.85) < 1e-9)
 
     // A stacked window has no pane beside it, so it leaves with the stack's width.
-    var stack = stacked([["a"], ["b", "c"]], focus: "c", widths: [0.5, 0.6])
+    var stack = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "c", widths: [0.5, 0.6])
     #expect(stack.moveFocusedWindowSideways(by: -1) == true)
     #expect(stack.currentSpace.tiles.map(\.windowIDs) == [["a"], ["c"], ["b"]])
     #expect(stack.currentSpace.tileWidthFraction(containing: "c") == 0.6)
@@ -459,7 +442,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func tileIDsStayWithTheTileAndStayUnique() {
-    var state = stacked([["a"], ["b"]], focus: "b")
+    var state = WorkspaceState.stacked([["a"], ["b"]], focus: "b")
     #expect(state.moveFocusedWindowSideways(by: -1) == true)
     #expect(state.currentSpace.tiles.map(\.id) == ["a"])
     state.focus(windowID: "a")
@@ -470,7 +453,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func memberFocusMovesWithinTheTileWithoutWrapping() {
-    var state = stacked([["a"], ["b", "c", "d"]], focus: "c")
+    var state = WorkspaceState.stacked([["a"], ["b", "c", "d"]], focus: "c")
     #expect(state.focusPane(direction: .up) == true)
     #expect(state.focusedWindowID == "b")
     #expect(state.focusPane(direction: .up) == false)
@@ -478,12 +461,12 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
     #expect(state.focusPane(direction: .down) == true)
     #expect(state.focusedWindowID == "d")
     #expect(state.focusPane(direction: .down) == false)
-    var single = stacked([["a"], ["b"]], focus: "a")
+    var single = WorkspaceState.stacked([["a"], ["b"]], focus: "a")
     #expect(single.focusPane(direction: .down) == false)
 }
 
 @Test func horizontalFocusEntersTheRememberedMemberAndReorderMovesWholeTiles() {
-    var state = stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c")
+    var state = WorkspaceState.stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c")
     state.apply(.focusPrevious)
     #expect(state.focusedWindowID == "a")
     state.apply(.focusNext)
@@ -500,7 +483,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func widthBelongsToTheTile() {
-    var state = stacked([["a", "b"], ["c"]], focus: "b", widths: [0.5, 0.7])
+    var state = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "b", widths: [0.5, 0.7])
     #expect(state.setWidthFraction(0.8, for: "a") == true)
     #expect(state.currentSpace.tileWidthFraction(containing: "b") == 0.8)
     state.apply(.growWidth)
@@ -509,7 +492,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func aClosedFocusedMemberHandsFocusToATileMate() {
-    var state = stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c")
+    var state = WorkspaceState.stacked([["a"], ["b", "c", "d"], ["e"]], focus: "c")
     state.reconcile(windowIDs: ["a", "b", "d", "e"])
     #expect(state.focusedWindowID == "d")
     state.reconcile(windowIDs: ["a", "b", "e"])
@@ -520,7 +503,7 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a"], ["e"]])
 
     // Removing a tile's remembered member moves the memory, not the focus.
-    var remembered = stacked([["a"], ["b", "c"]], focus: "a")
+    var remembered = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "a")
     remembered.focus(windowID: "c")
     remembered.focus(windowID: "a")
     remembered.reconcile(windowIDs: ["a", "b"])
@@ -529,24 +512,24 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 }
 
 @Test func newAndRestoredWindowsBecomeTheirOwnTileAfterTheFocusedTile() {
-    var state = stacked([["a", "b"], ["c"]], focus: "a")
+    var state = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "a")
     state.reconcile(windowIDs: ["a", "b", "c", "new"])
     #expect(state.currentSpace.tiles.map(\.windowIDs) == [["a", "b"], ["new"], ["c"]])
     #expect(state.focusedWindowID == "new")
 
-    var restored = stacked([["a", "b"], ["c"]], focus: "c")
+    var restored = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "c")
     #expect(restored.placeAfterFocused(windowID: "a", inSpace: 0) == true)
     #expect(restored.currentSpace.tiles.map(\.windowIDs) == [["b"], ["c"], ["a"]])
     #expect(restored.focusedWindowID == "a")
 
-    var sameStack = stacked([["a", "b", "c"]], focus: "a")
+    var sameStack = WorkspaceState.stacked([["a", "b", "c"]], focus: "a")
     #expect(sameStack.placeAfterFocused(windowID: "c", inSpace: 0) == true)
     #expect(sameStack.currentSpace.tiles.map(\.windowIDs) == [["a", "b"], ["c"]])
     #expect(sameStack.currentSpace.tiles[0].activeWindowID == "a")
 }
 
 @Test func stackCompositionIsPerSpace() {
-    var state = stacked([["a", "b"]], focus: "a")
+    var state = WorkspaceState.stacked([["a", "b"]], focus: "a")
     #expect(state.apply(.shareToSpace(index: 1)) == true)
     #expect(state.spaces[1].tiles.map(\.windowIDs) == [["a"]])
     #expect(state.apply(.moveToSpace(index: 2, follow: false)) == true)
@@ -598,72 +581,68 @@ private func stacked(_ tiles: [[String]], focus: String? = nil, widths: [Double]
 
 private let viewport = CGRect(x: 0, y: 40, width: 1_000, height: 700)
 
-private func frame(_ placements: [WindowPlacement], _ id: String) throws -> CGRect {
-    try #require(placements.first { $0.windowID == id }).frame
-}
-
 @Test func aStackFillsTheHeightSplitByWeightWithAVerticalGap() throws {
-    let equal = stacked([["a", "b"]], focus: "a", widths: [0.5])
+    let equal = WorkspaceState.stacked([["a", "b"]], focus: "a", widths: [0.5])
     let placements = WindowLayout.placements(for: equal, availableFrame: viewport, gap: 10, paneGap: 10)
-    #expect(try frame(placements, "a") == CGRect(x: 250, y: 40, width: 500, height: 345))
-    #expect(try frame(placements, "b") == CGRect(x: 250, y: 395, width: 500, height: 345))
+    #expect(try #require(placements.frame(of: "a")) == CGRect(x: 250, y: 40, width: 500, height: 345))
+    #expect(try #require(placements.frame(of: "b")) == CGRect(x: 250, y: 395, width: 500, height: 345))
 
     let weighted = WorkspaceState(spaces: [SpaceState(tiles: [
         Tile(stacking: ["a", "b", "c"], widthFraction: 0.5, weights: [2, 1, 1])
     ])])
     let thirds = WindowLayout.placements(for: weighted, availableFrame: viewport, gap: 20, paneGap: 20)
-    #expect(try frame(thirds, "a").height == 330)
-    #expect(try frame(thirds, "b") == CGRect(x: 250, y: 390, width: 500, height: 165))
-    #expect(try frame(thirds, "c").maxY == viewport.maxY)
+    #expect(try #require(thirds.frame(of: "a")).height == 330)
+    #expect(try #require(thirds.frame(of: "b")) == CGRect(x: 250, y: 390, width: 500, height: 165))
+    #expect(try #require(thirds.frame(of: "c")).maxY == viewport.maxY)
 }
 
 @Test func aNegativeGapOverlapsTilesButNotStackMembers() throws {
-    let state = stacked([["a"], ["b", "c"]], focus: "b", widths: [0.5, 0.5])
+    let state = WorkspaceState.stacked([["a"], ["b", "c"]], focus: "b", widths: [0.5, 0.5])
     let placements = WindowLayout.placements(for: state, availableFrame: viewport, gap: -100, paneGap: 0)
-    #expect(try frame(placements, "b").minX == frame(placements, "a").maxX - 100)
-    #expect(try frame(placements, "b").height == 350)
-    #expect(try frame(placements, "c").minY == frame(placements, "b").maxY)
+    #expect(try #require(placements.frame(of: "b")).minX == #require(placements.frame(of: "a")).maxX - 100)
+    #expect(try #require(placements.frame(of: "b")).height == 350)
+    #expect(try #require(placements.frame(of: "c")).minY == #require(placements.frame(of: "b")).maxY)
 }
 
 @Test func anObservedMemberHeightIsKeptAndTheOthersShareTheRest() throws {
-    let state = stacked([["a", "b", "c"]], focus: "a")
+    let state = WorkspaceState.stacked([["a", "b", "c"]], focus: "a")
     let placements = WindowLayout.placements(for: state, availableFrame: viewport, gap: 10, paneGap: 10,
                                              observedHeights: ["b": 380])
-    #expect(try frame(placements, "a").height == 150)
-    #expect(try frame(placements, "b").height == 380)
-    #expect(try frame(placements, "c").maxY == viewport.maxY)
+    #expect(try #require(placements.frame(of: "a")).height == 150)
+    #expect(try #require(placements.frame(of: "b")).height == 380)
+    #expect(try #require(placements.frame(of: "c")).maxY == viewport.maxY)
 
     // Windows shorter than their panes are centered in them.
-    let short = WindowLayout.placements(for: stacked([["a", "b"]]), availableFrame: viewport, gap: 10, paneGap: 10,
+    let short = WindowLayout.placements(for: WorkspaceState.stacked([["a", "b"]]), availableFrame: viewport, gap: 10, paneGap: 10,
                                         observedHeights: ["a": 200, "b": 200])
-    #expect(try frame(short, "a") == CGRect(x: 25, y: viewport.minY + 72.5, width: 950, height: 200))
-    #expect(try frame(short, "b").midY == viewport.maxY - 172.5)
+    #expect(try #require(short.frame(of: "a")) == CGRect(x: 25, y: viewport.minY + 72.5, width: 950, height: 200))
+    #expect(try #require(short.frame(of: "b")).midY == viewport.maxY - 172.5)
 }
 
 @Test func aStackIsAsWideAsItsWidestPaneAndNarrowerWindowsAreCentered() throws {
-    let state = stacked([["a", "b"], ["c"]], focus: "a", widths: [0.5, 0.5])
+    let state = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "a", widths: [0.5, 0.5])
     let placements = WindowLayout.placements(for: state, availableFrame: viewport, gap: 10, paneGap: 10,
                                              observedWidths: ["a": 420, "b": 610])
-    #expect(try frame(placements, "a").midX == frame(placements, "b").midX)
-    #expect(try frame(placements, "a").width == 420)
-    #expect(try frame(placements, "b").minX == 0)
-    #expect(try frame(placements, "c").minX == frame(placements, "b").maxX + 10)
+    #expect(try #require(placements.frame(of: "a")).midX == #require(placements.frame(of: "b")).midX)
+    #expect(try #require(placements.frame(of: "a")).width == 420)
+    #expect(try #require(placements.frame(of: "b")).minX == 0)
+    #expect(try #require(placements.frame(of: "c")).minX == #require(placements.frame(of: "b")).maxX + 10)
 }
 
 @Test func focusInsideATileDoesNotScrollTheRibbon() throws {
-    var state = stacked([["a"], ["b", "c"], ["d"]], focus: "c", widths: [0.8, 0.8, 0.8])
+    var state = WorkspaceState.stacked([["a"], ["b", "c"], ["d"]], focus: "c", widths: [0.8, 0.8, 0.8])
     let lower = WindowLayout.placements(for: state, availableFrame: viewport)
     state.focusPane(direction: .up)
     let upper = WindowLayout.placements(for: state, availableFrame: viewport)
     #expect(lower.map(\.frame) == upper.map(\.frame))
     #expect(upper.filter(\.isFocused).map(\.windowID) == ["b"])
-    #expect(try frame(upper, "b").minX == viewport.minX)
+    #expect(try #require(upper.frame(of: "b")).minX == viewport.minX)
 }
 
 @Test func preferredHeightsApplyOnlyToALoneWindow() throws {
-    let state = stacked([["a", "b"], ["c"]], focus: "a")
+    let state = WorkspaceState.stacked([["a", "b"], ["c"]], focus: "a")
     let placements = WindowLayout.placements(for: state, availableFrame: viewport, gap: 0, paneGap: 0,
                                              preferredHeights: ["a": 300, "c": 300])
-    #expect(try frame(placements, "a").height == 350)
-    #expect(try frame(placements, "c").height == 300)
+    #expect(try #require(placements.frame(of: "a")).height == 350)
+    #expect(try #require(placements.frame(of: "c")).height == 300)
 }

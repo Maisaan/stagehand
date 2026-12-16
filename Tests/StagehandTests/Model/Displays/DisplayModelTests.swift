@@ -3,6 +3,7 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// The fallback display's visible frame (the built-in display, else the menu-bar
 /// display) flipped against the menu-bar display.
@@ -38,8 +39,6 @@ private func builtInLeftOfExternal(builtInScale: CGFloat = 3) -> [ScreenDescript
         number: 2, frame: CGRect(x: size.frame.maxX, y: size.frame.minY, width: 2560, height: 1440))
     return [builtIn, external]
 }
-
-private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
 @MainActor
 @Suite(.serialized)

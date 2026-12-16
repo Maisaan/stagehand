@@ -35,8 +35,8 @@ if [[ "$(printf '%s\n%s\n' "$stagehand_minimum_swift" "$stagehand_swift_version"
     exit 1
 fi
 
-swift build -c release -Xswiftc -Osize
-stagehand_bin="$(swift build -c release -Xswiftc -Osize --show-bin-path)"
+swift build -c release -Xswiftc -Osize --product Stagehand
+stagehand_bin="$(swift build -c release -Xswiftc -Osize --product Stagehand --show-bin-path)"
 stagehand_bundle="$stagehand_root/dist/Stagehand.app"
 rm -rf "$stagehand_bundle"
 mkdir -p "$stagehand_bundle/Contents/MacOS" "$stagehand_bundle/Contents/Resources"

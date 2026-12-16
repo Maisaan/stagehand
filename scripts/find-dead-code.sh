@@ -28,4 +28,4 @@ scan() {
 echo "== unused, tests counted as users"
 scan
 echo "== unused outside tests"
-scan --exclude-tests
+scan --exclude-tests --exclude-targets StagehandTestSupport

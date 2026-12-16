@@ -13,8 +13,12 @@ let package = Package(
             dependencies: ["StagehandCore", "StagehandPlatform"],
             resources: [.copy("Resources/Phosphor")]
         ),
-        .testTarget(name: "StagehandCoreTests", dependencies: ["StagehandCore"]),
-        .testTarget(name: "StagehandPlatformTests", dependencies: ["StagehandPlatform", "StagehandCore"]),
-        .testTarget(name: "StagehandTests", dependencies: ["Stagehand"])
+        .target(name: "StagehandTestSupport", dependencies: ["StagehandCore"], path: "Tests/StagehandTestSupport"),
+        .testTarget(name: "StagehandCoreTests", dependencies: ["StagehandCore", "StagehandTestSupport"]),
+        .testTarget(
+            name: "StagehandPlatformTests",
+            dependencies: ["StagehandPlatform", "StagehandCore", "StagehandTestSupport"]
+        ),
+        .testTarget(name: "StagehandTests", dependencies: ["Stagehand", "StagehandTestSupport"])
     ]
 )

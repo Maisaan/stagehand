@@ -3,24 +3,7 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
-
-private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-/// The built-in display with an external display touching its right edge.
-@MainActor
-private func builtInWithExternalOnTheRight() -> DisplayArrangement {
-    let builtIn = ScreenDescription.testBuiltIn
-    let external = ScreenDescription.external(
-        number: 2,
-        frame: CGRect(x: builtIn.frame.maxX, y: builtIn.frame.minY, width: 1920, height: 1080),
-        visibleFrame: CGRect(x: builtIn.frame.maxX, y: builtIn.frame.minY, width: 1920, height: 1055))
-    return DisplayArrangement(screens: [builtIn, external])
-}
-
-private func space(_ ids: [String], anchor: DisplayID? = nil, widths: Double = SpaceState.defaultWidthFraction) -> SpaceState {
-    SpaceState(tiles: ids.map { Tile(windowID: $0, widthFraction: widths) }, focusedWindowID: ids.first,
-               displayAnchor: anchor)
-}
+import StagehandTestSupport
 
 @Test func aWindowRestingAcrossASharedEdgeIsHiddenUnlessFocused() {
     let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -43,15 +26,15 @@ struct DisplayLayoutTests {
     /// The built-in display shows space 0 (focused). The external display, to its right,
     /// shows space 3; space 1 is also on it. "s" is shared by space 2 (built-in) and 3.
     private func twoDisplayHarness() async -> (ModelHarness, DisplayArrangement) {
-        let arrangement = builtInWithExternalOnTheRight()
+        let arrangement = DisplayArrangement.builtInBesideExternal
         let harness = ModelHarness(windowIDs: ["a", "b", "c", "d", "s", "f"], focused: "a")
         harness.windows.scansReportLiveFrames = true
         harness.model.displayArrangementProvider = { arrangement }
         harness.model.start()
         await harness.settle()
         let external = arrangement.displays[1].id
-        var state = WorkspaceState(spaces: [space(["a", "b", "c"], widths: 0.4), space(["d"], anchor: external),
-                                            space(["s"]), space(["s", "f"], anchor: external, widths: 0.4)],
+        var state = WorkspaceState(spaces: [.lone(["a", "b", "c"], widthFraction: 0.4), .lone(["d"], anchor: external),
+                                            .lone(["s"]), .lone(["s", "f"], anchor: external, widthFraction: 0.4)],
                                    shownSpaceIndices: [external: 3])
         state.setDisplays(arrangement.ids, fallback: arrangement.fallback)
         harness.model.state = state

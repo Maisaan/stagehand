@@ -3,6 +3,7 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 @MainActor
 private final class TestRibbonFrameDriver: RibbonFrameDriving {
@@ -29,7 +30,6 @@ private final class TestRibbonFrameDriver: RibbonFrameDriving {
 }
 
 private let testDisplay: CGDirectDisplayID = 1
-private var reduceMotionIsOff: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
 @Test func externalFocusChangesDoNotAnimateTheRibbon() {
     let previous = WorkspaceState(spaces: [

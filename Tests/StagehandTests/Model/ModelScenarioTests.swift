@@ -4,6 +4,7 @@ import Testing
 import StagehandCore
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// End-to-end model behavior against in-memory windows. Each test names the
 /// production failure it guards. Real Accessibility behavior still needs the

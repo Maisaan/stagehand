@@ -4,6 +4,7 @@ import os
 import StagehandCore
 import Testing
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// Scroll phases the input tap sees, named for the tests.
 extension SuppressibleInputEvent {

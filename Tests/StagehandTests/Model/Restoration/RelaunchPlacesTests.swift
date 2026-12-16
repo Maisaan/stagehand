@@ -8,26 +8,7 @@ import Testing
 /// A relaunched app (an update, a crash restart, a quit and reopen) used to join
 /// the active space after the focused window, losing the place it had.
 struct RelaunchPlacesTests {
-    private func record(_ id: String, app: String, pid: Int32, title: String = "") -> WindowRecord {
-        WindowRecord(id: id, appName: app, title: title, bundleIdentifier: "test.\(app)", pid: pid,
-                     frame: CGRect(x: 0, y: 0, width: 100, height: 100), isResizable: true)
-    }
-
     private let start = Date(timeIntervalSince1970: 1_000)
-
-    /// Removes the windows as the ribbon does, recording them first.
-    private func quit(_ records: [WindowRecord], pid: Int32, windows: inout [WindowRecord],
-                      state: inout WorkspaceState, restoration: inout WorkspaceRestoration,
-                      places: inout RelaunchPlaces, heights: [String: CGFloat] = [:], at time: Date) {
-        for window in records {
-            let before = state
-            _ = removeDestroyedWindow(windowID: window.id, windows: &windows, state: &state,
-                                      restoration: &restoration,
-                                      trackedWindowIDs: Set(windows.map(\.id)).subtracting([window.id]))
-            places.windowsLeft([window], layout: before, preferredHeights: heights, at: time)
-        }
-        places.applicationTerminated(pid: pid, at: time)
-    }
 
     @Test func relaunchedWindowReturnsBetweenItsNeighbors() {
         let left = record("left", app: "left", pid: 1)

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 @testable import StagehandCore
+import StagehandTestSupport
 
 private func space(_ tiles: [Tile], focus: String? = nil) -> WorkspaceState {
     WorkspaceState(spaces: [SpaceState(tiles: tiles, focusedWindowID: focus)])

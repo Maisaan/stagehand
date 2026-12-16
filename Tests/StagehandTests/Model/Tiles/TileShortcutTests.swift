@@ -3,23 +3,13 @@ import AppKit
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 // Slice T4 of tiles: the shortcuts, the refusal notes, the pane gap, the app bar
 // and the shortcut ribbon that make tiles reachable.
 
 private func tiles(_ members: [[String]], focus: String? = nil, width: Double = 0.25) -> WorkspaceState {
-    WorkspaceState(spaces: [SpaceState(tiles: members.map {
-        Tile(stacking: $0, widthFraction: width)
-    }, focusedWindowID: focus)])
-}
-
-private func layout(_ state: WorkspaceState) -> [[String]] {
-    state.currentSpace.tiles.map(\.windowIDs)
-}
-
-private func record(_ id: String) -> WindowRecord {
-    WindowRecord(id: id, appName: id, title: "", bundleIdentifier: "test.\(id)", pid: 1,
-                 frame: CGRect(x: 0, y: 0, width: 100, height: 100), isResizable: true)
+    .stacked(members, focus: focus, widths: members.map { _ in width })
 }
 
 private func panes(_ state: WorkspaceState) -> [PaneTree] {
@@ -33,7 +23,7 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
     #expect(state.apply(.moveWindowRightInTile) == true)
     #expect(panes(state) == [.p("a"), .h(.p("c"), .p("b"))])
     #expect(state.apply(.moveWindowRightInTile) == true)
-    #expect(layout(state) == [["a"], ["c"], ["b"]])
+    #expect(state.currentTileWindowIDs == [["a"], ["c"], ["b"]])
     #expect(state.apply(.moveWindowRightInTile) == false)
     #expect(state.apply(.moveWindowLeftInTile) == true)
     #expect(panes(state) == [.p("a"), .h(.p("c"), .p("b"))])
@@ -55,7 +45,7 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
 
     #expect(state.apply(.arrangeTile(.grid)) == false)
     #expect(state.apply(.arrangeTile(.single)) == true)
-    #expect(layout(state) == [["a"], ["c"], ["b"]])
+    #expect(state.currentTileWindowIDs == [["a"], ["c"], ["b"]])
     #expect(state.apply(.arrangeTile(.single)) == false)
     #expect(state.focusedWindowID == "b")
 }
@@ -172,7 +162,7 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
     #expect(widened.currentSpace.tiles.allSatisfy {
         $0.widthFraction == StagehandModel.tileBenchmarkWidthFraction
     })
-    #expect(layout(widened) == layout(probes))
+    #expect(widened.currentTileWindowIDs == probes.currentTileWindowIDs)
     #expect(widened.focusedWindowID == "c")
     for width in [1024.0, 1280, 1440, 1512, 1728, 1800, 2056, 3008] {
         for gap in stride(from: GapInput.tileGapBounds.lowerBound, through: GapInput.tileGapBounds.upperBound, by: 4) {
@@ -189,38 +179,8 @@ private func panes(_ state: WorkspaceState) -> [PaneTree] {
 @MainActor
 @Suite(.serialized)
 struct TileShortcutScenarioTests {
-    private func harness(_ members: [[String]], focus: String, width: Double = 0.25) async -> ModelHarness {
-        let harness = ModelHarness(windowIDs: members.flatMap { $0 }, focused: focus)
-        harness.windows.scansReportLiveFrames = true
-        harness.model.start()
-        await harness.settle()
-        harness.model.state = tiles(members, focus: focus, width: width)
-        harness.model.enqueue(.refresh)
-        await harness.settle()
-        return harness
-    }
-
-    private func frame(_ harness: ModelHarness, _ id: String) -> CGRect {
-        harness.windows.windows[id]!.frame
-    }
-
-    private func noPause(_ harness: ModelHarness) -> Bool {
-        harness.model.isRunning && harness.events("automatic_pause").isEmpty
-    }
-
-    private func harness(_ tiles: [Tile], focus: String) async -> ModelHarness {
-        let harness = ModelHarness(windowIDs: tiles.flatMap(\.windowIDs), focused: focus)
-        harness.windows.scansReportLiveFrames = true
-        harness.model.start()
-        await harness.settle()
-        harness.model.state = WorkspaceState(spaces: [SpaceState(tiles: tiles, focusedWindowID: focus)])
-        harness.model.enqueue(.refresh)
-        await harness.settle()
-        return harness
-    }
-
     @Test func theShortcutsArrangeAGridAndTheBorderFollowsTheFocusedPane() async {
-        let harness = await harness([["a"], ["b"], ["c"], ["d"], ["e"]], focus: "a", width: 0.3)
+        let harness = await ModelHarness.laidOut([["a"], ["b"], ["c"], ["d"], ["e"]], focus: "a", width: 0.3)
         defer { harness.cleanUp() }
 
         harness.model.navigate(.arrangeTile(.grid))
@@ -229,11 +189,11 @@ struct TileShortcutScenarioTests {
             == [.v(.h(.p("a"), .p("b")), .h(.p("c"), .p("d"))), .p("e")])
         #expect(harness.model.state.focusedWindowID == "a")
         #expect(harness.windows.focusedWindowID() == "a")
-        #expect(harness.overlays.borderFrame == frame(harness, "a"))
-        let a = frame(harness, "a")
-        let b = frame(harness, "b")
-        let c = frame(harness, "c")
-        let d = frame(harness, "d")
+        #expect(harness.overlays.borderFrame == harness.frame(of: "a"))
+        let a = harness.frame(of: "a")
+        let b = harness.frame(of: "b")
+        let c = harness.frame(of: "c")
+        let d = harness.frame(of: "d")
         let paneGap = CGFloat(harness.model.paneGap)
         #expect(a.minY == b.minY && c.minY == d.minY && a.maxY == b.maxY && c.maxY == d.maxY)
         #expect(a.minX == c.minX && b.maxX == d.maxX)
@@ -247,10 +207,10 @@ struct TileShortcutScenarioTests {
             await harness.settle()
             #expect(harness.model.state.focusedWindowID == focus)
             #expect(harness.windows.focusedWindowID() == focus)
-            #expect(harness.overlays.borderFrame == frame(harness, focus))
+            #expect(harness.overlays.borderFrame == harness.frame(of: focus))
         }
         #expect(harness.windows.motionPositionWrites == writes)
-        #expect(frame(harness, "a") == a)
+        #expect(harness.frame(of: "a") == a)
 
         // Into the next tile and back to the pane it left.
         harness.model.navigate(.focusPaneBelow)
@@ -263,48 +223,48 @@ struct TileShortcutScenarioTests {
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "d")
         #expect(harness.events("tile_change_refused").isEmpty)
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func swapsAndLeavingWorkFromTheKeyboard() async {
-        let harness = await harness([["a"], ["b"]], focus: "a")
+        let harness = await ModelHarness.laidOut([["a"], ["b"]], focus: "a")
         defer { harness.cleanUp() }
 
         harness.model.navigate(.moveWindowRightInTile)
         await harness.settle()
         #expect(harness.model.state.currentSpace.tiles.map(\.panes) == [.h(.p("a"), .p("b"))])
-        #expect(frame(harness, "a").maxX <= frame(harness, "b").minX)
+        #expect(harness.frame(of: "a").maxX <= harness.frame(of: "b").minX)
 
         harness.model.navigate(.moveWindowRightInTile)
         await harness.settle()
         #expect(harness.model.state.currentSpace.tiles.map(\.panes) == [.h(.p("b"), .p("a"))])
-        #expect(frame(harness, "b").maxX <= frame(harness, "a").minX)
-        #expect(harness.overlays.borderFrame == frame(harness, "a"))
+        #expect(harness.frame(of: "b").maxX <= harness.frame(of: "a").minX)
+        #expect(harness.overlays.borderFrame == harness.frame(of: "a"))
 
         harness.model.navigate(.moveWindowRightInTile)
         await harness.settle()
-        #expect(layout(harness.model.state) == [["b"], ["a"]])
+        #expect(harness.model.state.currentTileWindowIDs == [["b"], ["a"]])
         #expect(harness.model.state.focusedWindowID == "a")
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func closingAPaneCollapsesTheTreeAndFocusGoesToTheSiblingThatGrew() async {
-        let harness = await harness([Tile(panes: .v(.h(.p("a"), .p("b")), .h(.p("c"), .p("d"))))], focus: "a")
+        let harness = await ModelHarness.laidOut([Tile(panes: .v(.h(.p("a"), .p("b")), .h(.p("c"), .p("d"))))], focus: "a")
         defer { harness.cleanUp() }
-        let c = frame(harness, "c")
-        let d = frame(harness, "d")
+        let c = harness.frame(of: "c")
+        let d = harness.frame(of: "d")
 
         harness.windows.close("a")
         await harness.settle()
 
         #expect(harness.model.state.currentSpace.tiles.map(\.panes) == [.v(.p("b"), .h(.p("c"), .p("d")))])
         #expect(harness.model.state.focusedWindowID == "b")
-        #expect(frame(harness, "b").minX == c.minX && frame(harness, "b").maxX == d.maxX)
-        #expect(noPause(harness))
+        #expect(harness.frame(of: "b").minX == c.minX && harness.frame(of: "b").maxX == d.maxX)
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func tooFewWindowsForALayoutShowsANoteAndKeepsRunning() async {
-        let harness = await harness([["a"], ["b"]], focus: "a")
+        let harness = await ModelHarness.laidOut([["a"], ["b"]], focus: "a")
         defer { harness.cleanUp() }
         let before = harness.model.state
         let writes = harness.windows.setFrameCalls.count
@@ -317,25 +277,25 @@ struct TileShortcutScenarioTests {
         #expect(harness.windows.setFrameCalls.count == writes)
         #expect((harness.events("tile_change_refused").first?["details"] as? [String: String])?["reason"]
             == "not_enough_windows")
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func thePaneGapSeparatesPanesAndZeroMakesThemTouch() async {
-        let harness = await harness([Tile(panes: .h(.p("a"), .p("b")), widthFraction: 1)], focus: "a")
+        let harness = await ModelHarness.laidOut([Tile(panes: .h(.p("a"), .p("b")), widthFraction: 1)], focus: "a")
         defer { harness.cleanUp() }
         harness.model.gap = -140
         harness.model.paneGap = 20
         await harness.settle()
-        #expect(frame(harness, "b").minX - frame(harness, "a").maxX == 20)
+        #expect(harness.frame(of: "b").minX - harness.frame(of: "a").maxX == 20)
 
         harness.model.paneGap = -5
         await harness.settle()
-        #expect(frame(harness, "b").minX == frame(harness, "a").maxX)
-        #expect(noPause(harness))
+        #expect(harness.frame(of: "b").minX == harness.frame(of: "a").maxX)
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func aRefusedTileShowsANoteAndKeepsRunning() async throws {
-        let harness = await harness([["a"], ["b"]], focus: "a")
+        let harness = await ModelHarness.laidOut([["a"], ["b"]], focus: "a")
         defer { harness.cleanUp() }
         let available = try #require(harness.model.availableFrame)
         harness.model.learnedMinimumHeights = ["a": available.height * 0.6, "b": available.height * 0.6]
@@ -349,17 +309,17 @@ struct TileShortcutScenarioTests {
             windowIDs: [], required: .zero, available: .zero))])
         #expect(harness.overlays.warnings.isEmpty)
         #expect(harness.model.warning == nil)
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
 
         // The next shortcut works as usual.
         harness.model.navigate(.focusNext)
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "b")
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func aStackedTileSlidesInAndOutOfARibbonWiderThanTheScreen() async throws {
-        let harness = await harness([["a"], ["b", "c"], ["d"]], focus: "a", width: 0.75)
+        let harness = await ModelHarness.laidOut([["a"], ["b", "c"], ["d"]], focus: "a", width: 0.75)
         defer { harness.cleanUp() }
         let available = try #require(harness.model.availableFrame)
 
@@ -369,9 +329,9 @@ struct TileShortcutScenarioTests {
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "b")
         #expect(harness.windows.motionPositionWrites > writes)
-        #expect(frame(harness, "b").minX == frame(harness, "c").minX)
-        #expect(frame(harness, "b").intersects(available) && frame(harness, "c").intersects(available))
-        #expect(frame(harness, "b").maxY <= frame(harness, "c").minY)
+        #expect(harness.frame(of: "b").minX == harness.frame(of: "c").minX)
+        #expect(harness.frame(of: "b").intersects(available) && harness.frame(of: "c").intersects(available))
+        #expect(harness.frame(of: "b").maxY <= harness.frame(of: "c").minY)
 
         // Inside the stack: no slide.
         writes = harness.windows.motionPositionWrites
@@ -385,11 +345,11 @@ struct TileShortcutScenarioTests {
         await harness.settle()
         #expect(harness.model.state.focusedWindowID == "d")
         #expect(harness.windows.motionPositionWrites > writes)
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func paneFocusAboveTheTopOfTheFirstSpaceDoesNothing() async {
-        let harness = await harness([["a", "b"]], focus: "a")
+        let harness = await ModelHarness.laidOut([["a", "b"]], focus: "a")
         defer { harness.cleanUp() }
         let writes = harness.windows.setFrameCalls.count
 
@@ -399,11 +359,11 @@ struct TileShortcutScenarioTests {
         #expect(harness.model.state.focusedWindowID == "a")
         #expect(harness.windows.setFrameCalls.count == writes)
         #expect(harness.overlays.notices.isEmpty)
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func paneFocusPastTheBottomOfTheLastSpaceOpensTheEmptySpaceBelow() async {
-        let harness = await harness([["a", "b"]], focus: "b")
+        let harness = await ModelHarness.laidOut([["a", "b"]], focus: "b")
         defer { harness.cleanUp() }
 
         harness.model.navigate(.focusPaneBelow)
@@ -420,7 +380,7 @@ struct TileShortcutScenarioTests {
         await harness.settle()
         #expect(harness.model.state.activeSpaceIndex == 0)
         #expect(harness.model.state.focusedWindowID == "b")
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func upAndDownPastATilesEdgeCrossIntoTheNeighboringSpace() async {
@@ -467,7 +427,7 @@ struct TileShortcutScenarioTests {
         let crossings = harness.events("tile_edge_crossed").compactMap { $0["details"] as? [String: String] }
         #expect(crossings.map { $0["action"] } == ["nextSpace", "previousSpace", "moveWindowDownSpace"])
         #expect(harness.overlays.notices.isEmpty)
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 
     @Test func aPlainVerticalSwipeVisitsPanesBeforeSwitchingSpace() async {
@@ -495,6 +455,6 @@ struct TileShortcutScenarioTests {
         await harness.settle()
         #expect(harness.model.state.activeSpaceIndex == 1)
         #expect(harness.model.state.focusedWindowID == "c")
-        #expect(noPause(harness))
+        #expect(harness.ranWithoutPausing)
     }
 }

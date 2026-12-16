@@ -4,6 +4,7 @@ import QuartzCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 @MainActor
 @Suite(.serialized)
@@ -368,7 +369,7 @@ struct BenchmarkGestureTests {
         #expect(abs((cut.follow?.startedAfterTouchMs ?? 0) - 10) < 1e-9)
     }
 
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion turns off the preview"))
+    @Test(.enabled(if: reduceMotionIsOff, "Reduce Motion turns off the preview"))
     func theGesturePhaseCommitsFlicksAndDragsAndRestoresAReversal() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c", "d"], focused: "a", motionDriver: RunningFrameDriver())
         defer { harness.cleanUp() }

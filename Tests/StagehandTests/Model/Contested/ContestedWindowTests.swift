@@ -3,6 +3,7 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 @MainActor
 private final class PointerFixture {
@@ -31,11 +32,7 @@ struct ContestedWindowTests {
         harness.model.start()
         await harness.settle()
         let external = arrangement.displays[1].id
-        func space(_ ids: [String], anchor: DisplayID? = nil) -> SpaceState {
-            SpaceState(tiles: ids.map { Tile(windowID: $0, widthFraction: 0.4) }, focusedWindowID: ids.first,
-                       displayAnchor: anchor)
-        }
-        var state = WorkspaceState(spaces: [space(["a", "s"]), space(["s", "f"], anchor: external)],
+        var state = WorkspaceState(spaces: [.lone(["a", "s"], widthFraction: 0.4), .lone(["s", "f"], anchor: external, widthFraction: 0.4)],
                                    shownSpaceIndices: [external: 1])
         state.setDisplays(arrangement.ids, fallback: arrangement.fallback)
         harness.model.state = state

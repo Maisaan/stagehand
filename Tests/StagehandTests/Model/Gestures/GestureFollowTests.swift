@@ -3,6 +3,7 @@ import QuartzCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// Ticks on demand at the given target times, with the cadence a display link would report.
 @MainActor
@@ -124,10 +125,6 @@ struct GestureFollowTests {
         #expect(events == 0)
     }
 
-    private func details(_ event: [String: Any]) -> [String: String] {
-        event["details"] as? [String: String] ?? [:]
-    }
-
     private func waitFor(_ condition: () -> Bool) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while !condition(), ContinuousClock.now < deadline {
@@ -148,12 +145,12 @@ struct GestureFollowTests {
     }
 
     private func followEnded(_ harness: ModelHarness) -> [[String: String]] {
-        harness.events("gesture_follow_ended").map(details)
+        harness.events("gesture_follow_ended").map(ModelHarness.eventDetails)
     }
 
     /// An app adjusting its window right after a layout deferred a refresh 450 ms out;
     /// that refresh ran mid-swipe and cut the follow (found by the gesture benchmark).
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion turns off the preview"))
+    @Test(.enabled(if: reduceMotionIsOff, "Reduce Motion turns off the preview"))
     func aRefreshDeferredRightAfterALayoutWaitsForASwipeInProgress() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a", motionDriver: RunningFrameDriver())
         defer { harness.cleanUp() }
@@ -175,7 +172,7 @@ struct GestureFollowTests {
         #expect(followEnded(harness).first?["handoff"] == "change")
     }
 
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion turns off the preview"))
+    @Test(.enabled(if: reduceMotionIsOff, "Reduce Motion turns off the preview"))
     func aSwipeThatNavigatesHandsItsFollowToTheChangeItQueued() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a", motionDriver: RunningFrameDriver())
         defer { harness.cleanUp() }
@@ -189,7 +186,7 @@ struct GestureFollowTests {
 
         let ended = try #require(followEnded(harness).first)
         #expect(followEnded(harness).count == 1)
-        let queued = try #require(harness.events("change_queued").map(details).first { $0["gestureID"] != nil })
+        let queued = try #require(harness.events("change_queued").map(ModelHarness.eventDetails).first { $0["gestureID"] != nil })
         #expect(ended["gestureID"] == queued["gestureID"])
         #expect(ended["handoff"] == "change")
         #expect(ended["handoffChangeID"] == queued["changeID"])
@@ -202,7 +199,7 @@ struct GestureFollowTests {
         #expect(try #require(ended["followStartedAfterTouchMilliseconds"].flatMap(Int.init)) <= afterTouch)
     }
 
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion turns off the preview"))
+    @Test(.enabled(if: reduceMotionIsOff, "Reduce Motion turns off the preview"))
     func aShortSwipeHandsItsFollowToTheRestore() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a", motionDriver: RunningFrameDriver())
         defer { harness.cleanUp() }
@@ -221,7 +218,7 @@ struct GestureFollowTests {
         #expect(Int(ended["motionWritesSent"] ?? "") ?? 0 > 0)
     }
 
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion turns off the preview"))
+    @Test(.enabled(if: reduceMotionIsOff, "Reduce Motion turns off the preview"))
     func aFollowCutByAPauseEndsCancelled() async throws {
         let harness = ModelHarness(windowIDs: ["a", "b", "c"], focused: "a", motionDriver: RunningFrameDriver())
         defer { harness.cleanUp() }

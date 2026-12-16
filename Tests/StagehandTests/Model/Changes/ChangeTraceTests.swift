@@ -4,6 +4,7 @@ import StagehandCore
 import Testing
 @testable import Stagehand
 @testable import StagehandPlatform
+import StagehandTestSupport
 
 /// Every queued change ends in exactly one terminal event, change_completed or
 /// change_ended, so scripts/analyze-log.py can tell a merged, cancelled or
@@ -12,27 +13,23 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct ChangeTraceTests {
-    private func details(_ event: [String: Any]) -> [String: String] {
-        event["details"] as? [String: String] ?? [:]
-    }
-
     private func terminals(_ harness: ModelHarness) -> [String: [String]] {
         var terminals: [String: [String]] = [:]
         for event in harness.events("change_completed") {
-            terminals[details(event)["changeID"] ?? "?", default: []].append("completed")
+            terminals[ModelHarness.eventDetails(event)["changeID"] ?? "?", default: []].append("completed")
         }
         for event in harness.events("change_ended") {
-            terminals[details(event)["changeID"] ?? "?", default: []].append(details(event)["outcome"] ?? "?")
+            terminals[ModelHarness.eventDetails(event)["changeID"] ?? "?", default: []].append(ModelHarness.eventDetails(event)["outcome"] ?? "?")
         }
         return terminals
     }
 
     private func ended(_ harness: ModelHarness, outcome: String) -> [[String: String]] {
-        harness.events("change_ended").map(details).filter { $0["outcome"] == outcome }
+        harness.events("change_ended").map(ModelHarness.eventDetails).filter { $0["outcome"] == outcome }
     }
 
     private func queuedIDs(_ harness: ModelHarness) -> [String] {
-        harness.events("change_queued").compactMap { details($0)["changeID"] }
+        harness.events("change_queued").compactMap { ModelHarness.eventDetails($0)["changeID"] }
     }
 
     private func expectOneTerminalPerQueuedChange(_ harness: ModelHarness,
@@ -63,7 +60,7 @@ struct ChangeTraceTests {
         harness.model.navigate(.focusNext)
         await harness.settle()
 
-        let queued = try #require(harness.events("change_queued").map(details).last {
+        let queued = try #require(harness.events("change_queued").map(ModelHarness.eventDetails).last {
             $0["operation"] == "action.focusNext"
         })
         let id = try #require(queued["changeID"])
@@ -72,9 +69,9 @@ struct ChangeTraceTests {
         #expect(terminals(harness)[id] == ["completed"])
         for name in ["navigation_motion_planned", "ribbon_animation_started", "ribbon_animation_completed",
                      "navigation_focus_confirmed"] {
-            #expect(harness.events(name).map(details).last?["changeID"] == id, "\(name)")
+            #expect(harness.events(name).map(ModelHarness.eventDetails).last?["changeID"] == id, "\(name)")
         }
-        #expect(harness.events("change_queued").map(details).contains { $0["origin"] == "system" })
+        #expect(harness.events("change_queued").map(ModelHarness.eventDetails).contains { $0["origin"] == "system" })
         expectOneTerminalPerQueuedChange(harness)
     }
 
@@ -127,7 +124,7 @@ struct ChangeTraceTests {
         await harness.settle()
 
         let ids = queuedIDs(harness).filter { id in
-            harness.events("change_queued").map(details).contains {
+            harness.events("change_queued").map(ModelHarness.eventDetails).contains {
                 $0["changeID"] == id && $0["operation"] == "action.focusNext"
             }
         }
@@ -150,7 +147,7 @@ struct ChangeTraceTests {
 
         harness.model.navigate(.focusNext)
         await waitFor {
-            harness.events("change_started").contains { details($0)["operation"] == "action.focusNext" }
+            harness.events("change_started").contains { ModelHarness.eventDetails($0)["operation"] == "action.focusNext" }
         }
         harness.model.navigate(.focusNext)
         let ids = queuedIDs(harness).suffix(2)
@@ -183,7 +180,7 @@ struct ChangeTraceTests {
 
         harness.model.navigate(.focusNext)
         await waitFor {
-            harness.events("change_started").contains { details($0)["operation"] == "action.focusNext" }
+            harness.events("change_started").contains { ModelHarness.eventDetails($0)["operation"] == "action.focusNext" }
         }
         harness.model.enqueue(.refresh)
         harness.model.pause()
@@ -254,16 +251,16 @@ struct ChangeTraceTests {
         harness.model.handleGesture(.ended(displacement: 0, velocity: 0, action: nil, mode: .plain))
         await harness.settle()
 
-        let started = harness.events("gesture_motion_started").map { details($0)["gestureID"] }
+        let started = harness.events("gesture_motion_started").map { ModelHarness.eventDetails($0)["gestureID"] }
         #expect(started == ["1", "2"])
-        let releases = harness.events("gesture_motion_resolved").map(details)
+        let releases = harness.events("gesture_motion_resolved").map(ModelHarness.eventDetails)
         #expect(releases.map { $0["gestureID"] } == ["1", "2"])
         #expect(releases.map { $0["resolution"] } == ["navigate", "noAction"])
-        let fromSwipe = harness.events("change_queued").map(details).filter { $0["gestureID"] != nil }
+        let fromSwipe = harness.events("change_queued").map(ModelHarness.eventDetails).filter { $0["gestureID"] != nil }
         #expect(fromSwipe.map { $0["gestureID"] } == ["1"])
         #expect(fromSwipe.first?["origin"] == "gesture")
         #expect(fromSwipe.first?["operation"] == "action.focusNext")
-        let restore = try #require(harness.events("ribbon_animation_started").map(details).last {
+        let restore = try #require(harness.events("ribbon_animation_started").map(ModelHarness.eventDetails).last {
             $0["operation"] == "gesture.preview.restore"
         })
         #expect(restore["gestureID"] == "2")
@@ -283,14 +280,14 @@ struct ChangeTraceTests {
             await harness.settle()
         }
 
-        let releases = harness.events("gesture_motion_resolved").map(details)
+        let releases = harness.events("gesture_motion_resolved").map(ModelHarness.eventDetails)
         #expect(releases.map { $0["resolution"] } == ["unchanged", "navigate"])
         #expect(releases.last?["axis"] == "vertical")
         #expect(releases.last?["originSurface"] == "window")
-        let queued = harness.events("change_queued").map(details).last
+        let queued = harness.events("change_queued").map(ModelHarness.eventDetails).last
         #expect(queued?["origin"] == "gesture")
         #expect(queued?["gestureID"] == "2")
-        #expect(harness.events("navigation_motion_planned").map(details).last?["destinationSurface"] == "emptySpace")
+        #expect(harness.events("navigation_motion_planned").map(ModelHarness.eventDetails).last?["destinationSurface"] == "emptySpace")
     }
 
     private func uptime(_ details: [String: String], _ key: String,
@@ -316,7 +313,7 @@ struct ChangeTraceTests {
         #expect(harness.model.focusGate.processKeyboardEvent(type: .keyDown, event: typed))
         await harness.settle()
 
-        let completed = try #require(harness.events("change_completed").map(details).last {
+        let completed = try #require(harness.events("change_completed").map(ModelHarness.eventDetails).last {
             $0["operation"] == "action.focusNext"
         })
         #expect(completed["inputSource"] == "keyboardTap")
@@ -356,7 +353,7 @@ struct ChangeTraceTests {
         #expect(trace.firstAcknowledgedWrite != nil)
         #expect(trace.focusConfirmed != nil)
         #expect(trace.ended != nil)
-        #expect(harness.events("change_completed").allSatisfy { details($0)["operation"] != "action.focusNext" })
+        #expect(harness.events("change_completed").allSatisfy { ModelHarness.eventDetails($0)["operation"] != "action.focusNext" })
     }
 
     @Test func aSwipeChangeCarriesTheArrivalOfItsReleaseFrame() async throws {
@@ -373,7 +370,7 @@ struct ChangeTraceTests {
         }
         await harness.settle()
 
-        let completed = try #require(harness.events("change_completed").map(details).last {
+        let completed = try #require(harness.events("change_completed").map(ModelHarness.eventDetails).last {
             $0["operation"] == "action.focusNext"
         })
         #expect(completed["inputSource"] == "trackpad")
@@ -393,15 +390,15 @@ struct ChangeTraceTests {
         #expect(harness.model.focusGate.processKeyboardEvent(type: .keyDown, event: chord))
         await harness.settle()
 
-        let completed = try #require(harness.events("change_completed").map(details).last {
+        let completed = try #require(harness.events("change_completed").map(ModelHarness.eventDetails).last {
             $0["operation"] == "action.focusNext"
         })
         #expect(completed["inputSource"] == "keyboardTap")
         #expect(try uptime(completed, "inputReceivedUptimeMs") <= uptime(completed, "queuedUptimeMs"))
         // A change Stagehand queues itself carries no input.
-        let systemIDs = Set(harness.events("change_queued").map(details).filter { $0["origin"] == "system" }
+        let systemIDs = Set(harness.events("change_queued").map(ModelHarness.eventDetails).filter { $0["origin"] == "system" }
             .compactMap { $0["changeID"] })
-        let systemTerminals = (harness.events("change_completed") + harness.events("change_ended")).map(details)
+        let systemTerminals = (harness.events("change_completed") + harness.events("change_ended")).map(ModelHarness.eventDetails)
             .filter { systemIDs.contains($0["changeID"] ?? "") }
         #expect(!systemTerminals.isEmpty)
         #expect(systemTerminals.allSatisfy { $0["inputSource"] == nil && $0["queuedUptimeMs"] != nil })
