@@ -106,7 +106,7 @@ private final class PlaceholderView: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = BorderView.fallbackCornerRadius
+        layer?.cornerRadius = WindowCornerRadius.fallback
         iconView.imageScaling = .scaleProportionallyUpOrDown
         addSubview(iconView)
     }

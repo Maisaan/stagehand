@@ -846,14 +846,6 @@ final class BorderView: NSView {
     static let defaultColor = NSColor(srgbRed: 0.44, green: 0.85, blue: 0.71, alpha: 0.95)
     static let glassAlertCornerRadius: CGFloat = 26
 
-    static func fallbackCornerRadius(majorOSVersion: Int) -> CGFloat {
-        majorOSVersion >= 26 ? 16 : 9
-    }
-
-    static var fallbackCornerRadius: CGFloat {
-        fallbackCornerRadius(majorOSVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
-    }
-
     static func resolvedCornerRadius(
         _ native: CGFloat?,
         window: CGRect,
@@ -867,12 +859,12 @@ final class BorderView: NSView {
                 // clear window whose SkyLight corner radius reads as 0 instead of 26 pt.
                 raw = majorOSVersion >= 26
                     ? glassAlertCornerRadius
-                    : fallbackCornerRadius(majorOSVersion: majorOSVersion)
+                    : WindowCornerRadius.fallback(majorOSVersion: majorOSVersion)
             } else {
                 raw = native
             }
         } else {
-            raw = fallbackCornerRadius(majorOSVersion: majorOSVersion)
+            raw = WindowCornerRadius.fallback(majorOSVersion: majorOSVersion)
         }
         return min(raw, max(0, min(window.width, window.height) / 2))
     }

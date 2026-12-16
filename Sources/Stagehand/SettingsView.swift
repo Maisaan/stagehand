@@ -43,6 +43,7 @@ private enum ShortcutPage: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @ObservedObject var model: StagehandModel
     let showOnboarding: () -> Void
+    @Environment(\.windowCornerRadius) private var windowCornerRadius
     let expandAboutDetails: Bool
     @State private var page: SettingsPage
     @State private var gapInput: Double
@@ -85,8 +86,8 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .padding(.top, 37)
             .frame(width: 216)
-            .stagehandGlass(cornerRadius: StagehandStyle.Corner.insetPanel)
-            .padding(8)
+            .stagehandGlass(cornerRadius: max(0, windowCornerRadius - StagehandStyle.insetPanelMargin))
+            .padding(StagehandStyle.insetPanelMargin)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
@@ -105,7 +106,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(minWidth: 700, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
-        .stagehandSurface(cornerRadius: StagehandStyle.Corner.window)
+        .stagehandSurface(cornerRadius: windowCornerRadius)
         .ignoresSafeArea(.container, edges: .top)
         .tint(.blue)
         // Settings stays alive while hidden and other controls can change the gap.

@@ -111,13 +111,17 @@ func quickControlsPanelTakesFocusWhenPresentedWithoutPopoverChrome() async {
 }
 
 @MainActor
-@Test func settingsWindowFocusBorderUsesItsVisibleCornerRadius() throws {
+/// 2026-12-16: Settings drew 26 pt corners inside a frame macOS draws at 16 pt, and the
+/// border followed the 26. Content, frame and border must share the window's corner.
+@Test func settingsWindowFocusBorderUsesTheCornerMacOSDrawsItsFrameWith() throws {
     let window = SettingsWindow.make(model: testModel())
     window.orderFrontRegardless()
     defer { window.close() }
 
+    let native = try #require(window.nativeCornerRadius)
     let windowNumber = try #require(CGWindowID(exactly: window.windowNumber))
-    #expect(WindowCornerRadius.cornerRadius(windowNumber: windowNumber) == StagehandStyle.Corner.window)
+    #expect(WindowCornerRadius.cornerRadius(windowNumber: windowNumber) == native)
+    #expect(window.contentCornerRadius == native)
 }
 
 @MainActor

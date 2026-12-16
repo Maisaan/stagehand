@@ -31,6 +31,7 @@ enum OnboardingWindow {
         window.standardWindowButton(.zoomButton)?.isHidden = true
         window.contentView = NSHostingView(
             rootView: OnboardingView(model: model, onComplete: onComplete, onClose: onClose)
+                .environment(\.windowCornerRadius, window.contentCornerRadius)
         )
         window.center()
         return window
@@ -57,6 +58,7 @@ struct OnboardingView: View {
     let onClose: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.windowCornerRadius) private var windowCornerRadius
     @State private var step: OnboardingStep
     @State private var direction = 1
     @State private var hasCompleted = false
@@ -93,9 +95,9 @@ struct OnboardingView: View {
             .padding(.bottom, 28)
         }
         .frame(minWidth: 520, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: windowCornerRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: windowCornerRadius, style: .continuous)
                 .stroke(.white.opacity(0.12), lineWidth: 1)
         }
         .ignoresSafeArea()

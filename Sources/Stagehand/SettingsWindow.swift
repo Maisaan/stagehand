@@ -28,7 +28,8 @@ enum SettingsWindow {
         // Settings belongs to Stage Manager as a utility window, but must never
         // join another app's native full-screen Space.
         window.collectionBehavior = [.auxiliary, .fullScreenNone]
-        window.contentView = NSHostingView(rootView: SettingsView(model: model, showOnboarding: showOnboarding))
+        window.contentView = NSHostingView(rootView: SettingsView(model: model, showOnboarding: showOnboarding)
+            .environment(\.windowCornerRadius, window.contentCornerRadius))
         window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.alignWindowControls()
@@ -39,7 +40,7 @@ enum SettingsWindow {
 }
 
 @MainActor
-private final class SettingsPanelWindow: NSWindow, FocusBorderCornerRadiusProviding {
+private final class SettingsPanelWindow: NSWindow {
     private static let windowControlInset: CGFloat = 26
     private static let transitionDuration = 0.25
     private static let reducedMotionDuration = 0.15
@@ -48,7 +49,6 @@ private final class SettingsPanelWindow: NSWindow, FocusBorderCornerRadiusProvid
     private var isDismissing = false
     private var isTransitioning = false
     private var dormantContentView: NSView?
-    var focusBorderCornerRadius: CGFloat { StagehandStyle.Corner.window }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
         let wasVisible = isVisible

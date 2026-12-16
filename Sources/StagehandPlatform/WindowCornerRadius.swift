@@ -1,23 +1,28 @@
 import AppKit
 import Darwin
 
-@MainActor
-public protocol FocusBorderCornerRadiusProviding: AnyObject {
-    var focusBorderCornerRadius: CGFloat { get }
-}
-
 /// Reads a window's native corner metadata using its exact WindowServer identity.
 @MainActor
 public enum WindowCornerRadius {
     public static func cornerRadius(windowNumber: CGWindowID) -> CGFloat? {
         guard windowNumber != kCGNullWindowID else { return nil }
+        // WindowServer reads 0 for a window with a clear background, though AppKit still
+        // draws its frame with rounded corners. Stagehand's own windows ask AppKit.
         if let window = NSApp?.windows.first(where: {
             CGWindowID(exactly: $0.windowNumber) == windowNumber
-        }), let provider = window as? FocusBorderCornerRadiusProviding {
-            let radius = provider.focusBorderCornerRadius
-            if radius.isFinite, radius >= 0 { return radius }
+        }), let radius = window.nativeCornerRadius {
+            return radius
         }
         return MainThreadActivity.during("windowCornerRadius") { nativeRadius(windowNumber) }
+    }
+
+    /// The usual titled-window corner when none can be read.
+    public nonisolated static func fallback(majorOSVersion: Int) -> CGFloat {
+        majorOSVersion >= 26 ? 16 : 9
+    }
+
+    public nonisolated static var fallback: CGFloat {
+        fallback(majorOSVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     }
 
     // Native window corners are a few dozen points; larger values come from an app, not macOS.
@@ -34,6 +39,11 @@ public enum WindowCornerRadius {
             return candidate.isFinite && candidate >= 0 && abs(candidate - radius) <= 0.25
         }) else { return nil }
         return radius
+    }
+
+    static func validatedRadius(appKitValue value: Any?) -> CGFloat? {
+        guard let number = value as? NSNumber else { return nil }
+        return validatedRadius([number])
     }
 
     // ABI and ownership reference:
@@ -75,4 +85,16 @@ public enum WindowCornerRadius {
             }
         }
     }()
+}
+
+extension NSWindow {
+    private static let cornerRadiusSelector = NSSelectorFromString("_cornerRadius")
+
+    /// The corner AppKit draws this window's frame with. Private API: nil if a macOS
+    /// release removes it or returns something that is not a native corner.
+    @MainActor
+    public var nativeCornerRadius: CGFloat? {
+        guard responds(to: Self.cornerRadiusSelector) else { return nil }
+        return WindowCornerRadius.validatedRadius(appKitValue: value(forKey: "_cornerRadius"))
+    }
 }
