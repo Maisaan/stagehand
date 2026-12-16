@@ -98,12 +98,7 @@ extension StagehandModel {
                 noteAppliedFrame(current, windowID: placement.windowID)
                 continue
             }
-            let frameWritten = MainThreadActivity.during("layout frame write") {
-                windowSystem.setFrame(windowID: placement.windowID, frame: preparedFrame)
-            }
-            // setFrame verified an accepted write to within a point; read back a refusal.
-            let actualFrame: CGRect? = frameWritten ? preparedFrame
-                : MainThreadActivity.during("layout refused write readback") { windowSystem.frame(windowID: placement.windowID) }
+            let (frameWritten, actualFrame) = writeLayoutFrame(preparedFrame, windowID: placement.windowID)
             if let actualFrame { layout.acceptedFrames[placement.windowID] = actualFrame }
             if !frameWritten, placement.isFocused {
                 recordWindowGeometry(
@@ -212,5 +207,16 @@ extension StagehandModel {
             "constraintObservationCount": String(layout.constraintObservations.count),
             "layoutPasses": String(pass + 1)
         ])
+    }
+
+    func writeLayoutFrame(_ target: CGRect, windowID: String) -> (written: Bool, actual: CGRect?) {
+        let written = MainThreadActivity.during("layout frame write") {
+            windowSystem.setFrame(windowID: windowID, frame: target)
+        }
+        // setFrame verified an accepted write to within a point; read back a refusal.
+        let actual: CGRect? = written ? target : MainThreadActivity.during("layout refused write readback") {
+            windowSystem.frame(windowID: windowID)
+        }
+        return (written, actual)
     }
 }

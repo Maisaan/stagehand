@@ -144,12 +144,7 @@ extension StagehandModel {
         guard isManaging, !Task.isCancelled else { return .interrupted }
         if let target = placements.first(where: { $0.windowID == focusedID })?.frame,
            let actual = frame, !framesMatch(observed: actual, target: target) {
-            let written = MainThreadActivity.during("layout frame write") {
-                windowSystem.setFrame(windowID: focusedID, frame: target)
-            }
-            frame = written ? target : MainThreadActivity.during("layout refused write readback") {
-                windowSystem.frame(windowID: focusedID)
-            }
+            frame = writeLayoutFrame(target, windowID: focusedID).actual
         }
         if let frame {
             noteAppliedFrame(frame, windowID: focusedID)
