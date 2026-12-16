@@ -206,7 +206,7 @@ public final class FocusInputGate {
 
     /// Test seam. Secure Input defaults to off so synthetic routing does not depend on
     /// whether a password field happens to be focused on the machine running the tests.
-    init(transferTimeoutMilliseconds: Int = defaultTransferTimeoutMilliseconds, installsEventTap: Bool = true,
+    init(transferTimeoutMilliseconds: Int = defaultTransferTimeoutMilliseconds, installsEventTap: Bool = false,
          secureInputEnabled: @escaping @Sendable () -> Bool = { false },
          frontmostProcessIdentifier: @escaping () -> Int32? = { nil },
          postEvent: @escaping (CGEvent, Int32) -> Void) {
