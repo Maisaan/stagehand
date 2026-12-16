@@ -37,6 +37,7 @@ final class MainThreadWatchdog: @unchecked Sendable {
             condition.lock()
             enabled = value
             if value {
+                mainRunLoopAwake = true
                 lastActivity = CACurrentMediaTime()
                 parked = false
                 condition.signal()
@@ -138,7 +139,7 @@ final class MainThreadWatchdog: @unchecked Sendable {
     }
 
     private let state: State
-    private let observer: CFRunLoopObserver?
+    private let observers: [CFRunLoopObserver]
 
     init(
         idleParkDelay: TimeInterval = MainThreadWatchdog.defaultIdleParkDelay,
@@ -148,18 +149,10 @@ final class MainThreadWatchdog: @unchecked Sendable {
         let port: thread_act_t = Thread.isMainThread ? pthread_mach_thread_np(pthread_self()) : 0
         let state = State(idleParkDelay: idleParkDelay, mainThreadPort: port, report: report)
         self.state = state
-        if observesMainRunLoop {
-            let activities = CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue
-            let observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activities, true, 0) { [weak state] _, activity in
-                state?.runLoopActivityChanged(activity)
-            }
-            self.observer = observer
-            if let observer {
-                CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-            }
-        } else {
-            self.observer = nil
-        }
+        observers = observesMainRunLoop ? [
+            Self.runLoopObserver(of: .afterWaiting, order: .min, state: state),
+            Self.runLoopObserver(of: .beforeWaiting, order: .max, state: state)
+        ].compactMap { $0 } : []
         Thread.detachNewThread {
             Thread.current.name = "app.stagehand.main-thread-watchdog"
             state.run()
@@ -167,11 +160,22 @@ final class MainThreadWatchdog: @unchecked Sendable {
     }
 
     deinit {
-        if let observer { CFRunLoopObserverInvalidate(observer) }
+        for observer in observers { CFRunLoopObserverInvalidate(observer) }
         state.stop()
     }
 
+    private static func runLoopObserver(of activity: CFRunLoopActivity, order: CFIndex,
+                                        state: State) -> CFRunLoopObserver? {
+        CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity.rawValue, true, order) { [weak state] _, activity in
+            state?.runLoopActivityChanged(activity)
+        }
+    }
+
     func setEnabled(_ value: Bool) {
+        for observer in observers {
+            if value { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+            else { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        }
         state.setEnabled(value)
         MainThreadActivity.setEnabled(value)
     }
