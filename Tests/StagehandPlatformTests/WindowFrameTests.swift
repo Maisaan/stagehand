@@ -27,7 +27,7 @@ struct WindowFrameTests {
     }
 
     @Test func aSheetStaysCenteredBelowTheTitleBarWhenItsWindowMovesOrResizes() {
-        let placement = WindowSystem.SheetPlacement(
+        let placement = SheetPlacement(
             sheet: CGRect(x: 150, y: 128, width: 400, height: 700),
             owner: CGRect(x: 100, y: 100, width: 500, height: 300)
         )
@@ -326,7 +326,7 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
 
 @Test func sheetWindowNumberResolutionSkipsOwnerAndAmbiguousMatches() {
     let sheetFrame = CGRect(x: 370, y: 128, width: 260, height: 254)
-    #expect(WindowSystem.matchingSheetWindowNumber(
+    #expect(SheetReader.matchingSheetWindowNumber(
         pid: 42,
         ownerNumber: 10,
         frame: sheetFrame,
@@ -336,13 +336,13 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
             (pid: 99, windowNumber: 12, frame: sheetFrame),
         ]
     ) == 11)
-    #expect(WindowSystem.matchingSheetWindowNumber(
+    #expect(SheetReader.matchingSheetWindowNumber(
         pid: 42,
         ownerNumber: 10,
         frame: sheetFrame,
         windows: [(pid: 42, windowNumber: 10, frame: sheetFrame)]
     ) == nil)
-    #expect(WindowSystem.matchingSheetWindowNumber(
+    #expect(SheetReader.matchingSheetWindowNumber(
         pid: 42,
         ownerNumber: 10,
         frame: sheetFrame,
@@ -354,20 +354,20 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
 }
 
 @Test func protectedPaymentExtensionPathsMatchOnlyPaymentAuthorizationUIExtension() {
-    #expect(WindowSystem.isProtectedPaymentExecutablePath(
+    #expect(PaymentSheetGuard.isProtectedPaymentExecutablePath(
         "/System/Library/Frameworks/PassKit.framework/PlugIns/com.apple.PassKit.PaymentAuthorizationUIExtension.appex/Contents/MacOS/com.apple.PassKit.PaymentAuthorizationUIExtension"
     ))
-    #expect(!WindowSystem.isProtectedPaymentExecutablePath("/Applications/Xcode.app/Contents/MacOS/Xcode"))
+    #expect(!PaymentSheetGuard.isProtectedPaymentExecutablePath("/Applications/Xcode.app/Contents/MacOS/Xcode"))
 }
 
 @Test func paymentSheetProtectionRequiresEvidenceBeforeOutliningAnotherSheet() {
     let sheet = CGRect(x: 100, y: 100, width: 300, height: 250)
     let elsewhere = (pid: pid_t(42), windowNumber: CGWindowID(8), frame: sheet.offsetBy(dx: 600, dy: 0))
     let overlap = (pid: pid_t(42), windowNumber: CGWindowID(9), frame: sheet.insetBy(dx: 20, dy: 20))
-    #expect(!WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [], windows: []))
-    #expect(!WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42], windows: [elsewhere]))
-    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 42, frame: sheet, paymentPIDs: [42], windows: [elsewhere]))
-    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42], windows: [elsewhere, overlap]))
-    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42, 56], windows: [elsewhere]))
-    #expect(WindowSystem.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: nil, windows: []))
+    #expect(!PaymentSheetGuard.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [], windows: []))
+    #expect(!PaymentSheetGuard.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42], windows: [elsewhere]))
+    #expect(PaymentSheetGuard.avoidsSheetOverlay(sheetPID: 42, frame: sheet, paymentPIDs: [42], windows: [elsewhere]))
+    #expect(PaymentSheetGuard.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42], windows: [elsewhere, overlap]))
+    #expect(PaymentSheetGuard.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: [42, 56], windows: [elsewhere]))
+    #expect(PaymentSheetGuard.avoidsSheetOverlay(sheetPID: 7, frame: sheet, paymentPIDs: nil, windows: []))
 }

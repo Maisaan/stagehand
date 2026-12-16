@@ -245,4 +245,11 @@ extension WindowSystem {
             AXObserverRemoveNotification(observer, element, name as CFString)
         }
     }
+
+    func observationQueue(pid: pid_t) -> DispatchQueue {
+        if let queue = observationQueues[pid] { return queue }
+        let queue = DispatchQueue(label: "app.stagehand.observation.\(pid)", qos: .userInitiated)
+        observationQueues[pid] = queue
+        return queue
+    }
 }

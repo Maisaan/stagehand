@@ -109,7 +109,7 @@ extension WindowSystem {
         // A synchronous focus check only needs the owner. Leave an existing
         // sheet intact, and resolve a new one on the same queue as AXSheetCreated.
         if Thread.isMainThread { return .focusedSheet(id, focusedWindow) }
-        return .external(id, sheet: readSheet(focusedWindow, ownerID: id, in: identity.snapshot))
+        return .external(id, sheet: SheetReader(accessibility: identity.accessibility).read(focusedWindow, ownerID: id, in: identity.snapshot))
     }
 
     /// Reports focus changes macOS made, such as a click or Command-Tab. The newly
