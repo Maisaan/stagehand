@@ -9,8 +9,9 @@ struct DiagnosticLogEntry {
 extension DiagnosticLogger {
     func entries(since start: String) -> [DiagnosticLogEntry]? {
         flush()
-        guard let text = try? String(contentsOf: logURL, encoding: .utf8) else { return nil }
-        return Self.entries(in: text, since: start)
+        let texts = [rotatedLogURL, logURL].compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+        guard !texts.isEmpty else { return nil }
+        return texts.flatMap { Self.entries(in: $0, since: start) }
     }
 
     static func entries(in text: String, since start: String) -> [DiagnosticLogEntry] {
