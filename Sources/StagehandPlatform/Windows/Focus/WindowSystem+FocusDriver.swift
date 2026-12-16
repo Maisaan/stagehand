@@ -59,8 +59,8 @@ extension WindowSystem {
             let context = self.context
             let (owned, settable) = await Self.accessibility { () -> (Bool, Step?) in
                 // Focus already inside the target's sheet or dialog needs only activation.
-                if let focused = context.system.elementAttribute(context.appElement, kAXFocusedWindowAttribute) {
-                    let isSheet = context.system.attribute(focused, kAXRoleAttribute) as? String == kAXSheetRole
+                if let focused = context.system.accessibility.elementAttribute(context.appElement, kAXFocusedWindowAttribute) {
+                    let isSheet = context.system.accessibility.attribute(focused, kAXRoleAttribute) as? String == kAXSheetRole
                     let owned = context.system.trackedWindowID(matching: focused, in: context.identities) == context.targetID
                         && (isSheet || context.system.directTrackedWindowID(matching: focused, in: context.identities) == nil)
                     if owned { return (true, nil) }
@@ -150,7 +150,7 @@ extension WindowSystem {
             }
             let context = self.context
             let axFrontmost = await Self.accessibility { () -> (status: Int32, frontmost: Bool) in
-                let result = context.system.copyAttribute(context.appElement, kAXFrontmostAttribute)
+                let result = context.system.accessibility.copyAttribute(context.appElement, kAXFrontmostAttribute)
                 return (result.error.rawValue, (result.value as? Bool) == true)
             }
             var operations = record([Step(name: "axFrontmostCheck", status: axFrontmost.status,
@@ -257,7 +257,7 @@ extension WindowSystem {
             let focus = await Self.accessibility { () -> AccessibilityFocus in
                 let system = context.system
                 let ownPID = ProcessInfo.processInfo.processIdentifier
-                let application = system.copyAttribute(context.systemElement, kAXFocusedApplicationAttribute)
+                let application = system.accessibility.copyAttribute(context.systemElement, kAXFocusedApplicationAttribute)
                 var result = AccessibilityFocus(applicationStatus: application.error.rawValue,
                                                 directStatus: AXError.attributeUnsupported.rawValue)
                 if let value = application.value, CFGetTypeID(value) == AXUIElementGetTypeID() {
@@ -266,7 +266,7 @@ extension WindowSystem {
                     if AXUIElementGetPid(focusedApp, &pid) == .success { result.focusedPID = pid }
                     // Stagehand's own windows are never the target of this driver.
                     if result.focusedPID != ownPID {
-                        let window = system.copyAttribute(focusedApp, kAXFocusedWindowAttribute)
+                        let window = system.accessibility.copyAttribute(focusedApp, kAXFocusedWindowAttribute)
                         result.windowStatus = window.error.rawValue
                         if let focusedWindow = window.value, CFGetTypeID(focusedWindow) == AXUIElementGetTypeID() {
                             result.matches = system.trackedWindowID(
@@ -280,7 +280,7 @@ extension WindowSystem {
                     focusedApplicationPID: result.focusedPID, focusedApplicationStatus: result.applicationStatus,
                     focusedWindowStatus: result.windowStatus, targetPID: context.targetPID
                 ) {
-                    let direct = system.copyAttribute(context.appElement, kAXFocusedWindowAttribute)
+                    let direct = system.accessibility.copyAttribute(context.appElement, kAXFocusedWindowAttribute)
                     result.directStatus = direct.error.rawValue
                     result.directMatches = direct.value.map {
                         CFGetTypeID($0) == AXUIElementGetTypeID() && system.trackedWindowID(

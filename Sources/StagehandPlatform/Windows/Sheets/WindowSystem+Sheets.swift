@@ -109,11 +109,11 @@ extension WindowSystem {
     nonisolated func readSheet(_ element: AXUIElement, ownerID: String,
                                        in snapshot: IdentitySnapshot) -> SheetRead {
         guard let owner = snapshot.windows.first(where: { $0.id == ownerID }),
-              let sheetFrame = readFrame(element), sheetFrame.width > 1, sheetFrame.height > 1,
-              let ownerFrame = readFrame(owner.element) else {
+              let sheetFrame = accessibility.readFrame(element), sheetFrame.width > 1, sheetFrame.height > 1,
+              let ownerFrame = accessibility.readFrame(owner.element) else {
             return SheetRead(element: element, windowNumber: nil, placement: nil, avoidsOverlay: true)
         }
-        let directNumber = windowNumber(element).flatMap { $0 == owner.number ? nil : $0 }
+        let directNumber = accessibility.windowNumber(element).flatMap { $0 == owner.number ? nil : $0 }
         let paymentPIDs = Self.paymentExtensionPIDs()
         let needsWindows = directNumber == nil || paymentPIDs?.isEmpty == false
         let visible = needsWindows ? Self.onScreenWindows(includingModalPanels: true).map {
@@ -129,7 +129,7 @@ extension WindowSystem {
             element: element,
             windowNumber: sheetWindowNumber,
             placement: SheetPlacement(sheet: sheetFrame, owner: ownerFrame),
-            avoidsOverlay: Self.avoidsSheetOverlay(sheetPID: Self.pid(of: element), frame: sheetFrame,
+            avoidsOverlay: Self.avoidsSheetOverlay(sheetPID: AccessibilityClient.pid(of: element), frame: sheetFrame,
                                                   paymentPIDs: paymentPIDs, windows: visible)
         )
     }
@@ -143,8 +143,9 @@ extension WindowSystem {
             return
         }
         let request = TitleReadRequest(element: element)
-        observationQueue(pid: Self.pid(of: element)).async { [weak self] in
-            let title = self?.attribute(request.element, kAXTitleAttribute) as? String
+        let accessibility = self.accessibility
+        observationQueue(pid: AccessibilityClient.pid(of: element)).async { [weak self] in
+            let title = accessibility.attribute(request.element, kAXTitleAttribute) as? String
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.applyTitleRead(title, windowID: id, element: request.element) }
             }
@@ -185,7 +186,7 @@ extension WindowSystem {
     /// The app announced a sheet. Its owner and frame are read on the app's queue,
     /// since the app is busy animating the sheet in.
     func sheetCreated(_ element: AXUIElement) {
-        let pid = Self.pid(of: element)
+        let pid = AccessibilityClient.pid(of: element)
         let request = SheetLookup(system: self, element: element, snapshot: identitySnapshot())
         observationQueue(pid: pid).async {
             let ownerID = request.system.trackedWindowID(matching: request.element, isSheet: true, in: request.snapshot)

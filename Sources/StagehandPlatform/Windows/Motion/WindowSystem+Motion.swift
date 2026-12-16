@@ -17,7 +17,7 @@ extension WindowSystem {
         // Attached dialogs move with their owner, which needs before-and-after reads.
         if ownedWindows.contains(where: { $0.parentID == windowID }) {
             return moveWithOwnedWindows(windowID: windowID) {
-                writePosition(tracked.element, position: position)
+                accessibility.writePosition(tracked.element, position: position)
             }
         }
         motionWriter.write(windowID: windowID, pid: tracked.record.pid, element: tracked.element, position: position)

@@ -58,7 +58,7 @@ struct WindowFrameTests {
         var sizeWrites: [CGSize] = []
         var positionWrites: [CGPoint] = []
         let restored = parking.restore(to: destination, setFrame: { frame in
-            WindowSystem.writeFrame(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
+            FrameWriteResult.writeFrame(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
                 sizeWrites.append(size)
                 actual.size = size
                 return true
@@ -88,7 +88,7 @@ struct WindowFrameTests {
         #expect(destination == original)
         var writes = 0
 
-        #expect(WindowSystem.writeFrame(frame: destination, readFrame: { original },
+        #expect(FrameWriteResult.writeFrame(frame: destination, readFrame: { original },
                                         setSize: { _ in writes += 1; return true },
                                         setPosition: { _ in writes += 1; return true }))
         #expect(writes == 0)
@@ -97,7 +97,7 @@ struct WindowFrameTests {
     @Test func resizingRetriesTheRequestedSizeAfterMoving() {
         var actual = CGRect(x: 0, y: 40, width: 600, height: 400)
         let destination = CGRect(x: 1000, y: 40, width: 1000, height: 700)
-        let success = WindowSystem.writeFrame(frame: destination, readFrame: { actual }, setSize: { size in
+        let success = FrameWriteResult.writeFrame(frame: destination, readFrame: { actual }, setSize: { size in
             // The original display constrains the first size request.
             actual.size = CGSize(width: actual.minX == 0 ? min(size.width, 600) : size.width,
                                  height: size.height)
@@ -125,7 +125,7 @@ struct WindowFrameTests {
         let destination = try #require(WindowLayout.placements(for: state, availableFrame: viewport).first).frame
         var resizePositions: [CGPoint] = []
         let restored = parking.restore(to: destination, setFrame: { frame in
-            WindowSystem.writeFrame(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
+            FrameWriteResult.writeFrame(frame: frame, resizeFirst: false, readFrame: { actual }, setSize: { size in
                 resizePositions.append(actual.origin)
                 actual.size = size
                 return true
@@ -145,7 +145,7 @@ struct WindowFrameTests {
     func aPositionWriteSucceedsOnlyWhenTheWindowIsSeenToMove(setterReportsSuccess: Bool, windowMoves: Bool) {
         var actual = CGRect(x: 1000, y: 692, width: 900, height: 700)
         let destination = CGRect(x: 0, y: 40, width: 900, height: 700)
-        let success = WindowSystem.writeFrame(frame: destination, readFrame: { actual }, setSize: { _ in true },
+        let success = FrameWriteResult.writeFrame(frame: destination, readFrame: { actual }, setSize: { _ in true },
                                               setPosition: { position in
             if windowMoves { actual.origin = position }
             return setterReportsSuccess
@@ -157,7 +157,7 @@ struct WindowFrameTests {
         let original = CGRect(x: 1000, y: 692, width: 600, height: 700)
         let destination = CGRect(x: 0, y: 40, width: 900, height: 700)
         var sizeWrites = 0
-        let success = WindowSystem.writeFrame(frame: destination, resizeFirst: false, readFrame: { original },
+        let success = FrameWriteResult.writeFrame(frame: destination, resizeFirst: false, readFrame: { original },
                                               setSize: { _ in sizeWrites += 1; return true },
                                               setPosition: { _ in false })
         #expect(!success)
@@ -168,7 +168,7 @@ struct WindowFrameTests {
     func aRefusedSizeWriteUsesObservedSize(sizeChanged: Bool, resizeFirst: Bool) {
         var actual = CGRect(x: 1000, y: 692, width: 600, height: 700)
         let destination = CGRect(x: 0, y: 40, width: 900, height: 700)
-        let success = WindowSystem.writeFrame(frame: destination, resizeFirst: resizeFirst, readFrame: { actual }, setSize: { size in
+        let success = FrameWriteResult.writeFrame(frame: destination, resizeFirst: resizeFirst, readFrame: { actual }, setSize: { size in
             if sizeChanged { actual.size = size }
             return false
         }, setPosition: { position in
@@ -194,20 +194,20 @@ struct WindowFrameTests {
         }
         let moveTo: (CGPoint) -> Bool = { actual.origin = $0; return true }
 
-        let result = WindowSystem.frameWriteResult(frame: recorded, readFrame: { actual },
+        let result = FrameWriteResult.write(frame: recorded, readFrame: { actual },
                                                    setSize: clampAtScreenEdge, setPosition: moveTo)
 
         #expect(result == .sizeChosenByApp)
         #expect(result.returnsWindowToOrigin)
         #expect(actual == CGRect(x: 322, y: 123, width: 1478, height: 1130))
-        #expect(!WindowSystem.writeFrame(frame: recorded, readFrame: { actual },
+        #expect(!FrameWriteResult.writeFrame(frame: recorded, readFrame: { actual },
                                          setSize: clampAtScreenEdge, setPosition: moveTo))
     }
 
     @Test func aSizeWriteTheAppDidNotAnswerKeepsTheWindowPendingRecovery() {
         var actual = CGRect(x: 1660, y: 39, width: 900, height: 1130)
         let recorded = CGRect(x: 322, y: 123, width: 1200, height: 900)
-        let result = WindowSystem.frameWriteResult(frame: recorded, readFrame: { actual },
+        let result = FrameWriteResult.write(frame: recorded, readFrame: { actual },
                                                    setSize: { _ in false },
                                                    setPosition: { actual.origin = $0; return true })
 
@@ -219,7 +219,7 @@ struct WindowFrameTests {
     @Test func aWindowLeftAtTheParkingSideIsNeverReturnedWhateverItsSize() {
         var actual = CGRect(x: 1736, y: 123, width: 900, height: 1130)
         let recorded = CGRect(x: 322, y: 123, width: 1200, height: 1130)
-        let result = WindowSystem.frameWriteResult(frame: recorded, readFrame: { actual },
+        let result = FrameWriteResult.write(frame: recorded, readFrame: { actual },
                                                    setSize: { actual.size = $0; return true },
                                                    setPosition: { _ in false })
 
@@ -236,19 +236,19 @@ struct WindowFrameTests {
     let position = try #require(AXValueCreate(.cgPoint, &point))
     let missing = try #require(AXValueCreate(.axError, &error))
 
-    let decoded = try #require(WindowSystem.batchedAttributes(
+    let decoded = try #require(AccessibilityValues.batchedAttributes(
         status: .success, values: [position, missing, NSNull()], count: 3
     ))
-    #expect(WindowSystem.point(decoded[0].value) == point)
+    #expect(AccessibilityValues.point(decoded[0].value) == point)
     #expect(decoded[0].error == .success)
     #expect(decoded[1].value == nil && decoded[1].error == .noValue)
     #expect(decoded[2].value == nil && decoded[2].error == .noValue)
 
-    let busy = try #require(WindowSystem.batchedAttributes(status: .cannotComplete, values: nil, count: 2))
+    let busy = try #require(AccessibilityValues.batchedAttributes(status: .cannotComplete, values: nil, count: 2))
     #expect(busy.allSatisfy { $0.value == nil && $0.error == .cannotComplete })
     // Only an app that rejects batching falls back to individual reads.
-    #expect(WindowSystem.batchedAttributes(status: .attributeUnsupported, values: nil, count: 2) == nil)
-    #expect(WindowSystem.batchedAttributes(status: .success, values: [position], count: 2) == nil)
+    #expect(AccessibilityValues.batchedAttributes(status: .attributeUnsupported, values: nil, count: 2) == nil)
+    #expect(AccessibilityValues.batchedAttributes(status: .success, values: [position], count: 2) == nil)
 }
 
 /// A busy app timed out the single unparking attempt, so navigation paused on a window that was still open.
@@ -308,15 +308,15 @@ func geometryAnotherAppReportsIsRejectedWhenItCannotBeAScreenFrame(bad: CGFloat)
     let position = try #require(AXValueCreate(.cgPoint, &point))
     let extent = try #require(AXValueCreate(.cgSize, &size))
 
-    #expect(WindowSystem.point(position) == nil)
-    #expect(WindowSystem.size(extent) == nil)
+    #expect(AccessibilityValues.point(position) == nil)
+    #expect(AccessibilityValues.size(extent) == nil)
 }
 
 @Test func offscreenParkingCoordinatesStillDecode() throws {
     var point = CGPoint(x: -12_000, y: 4_000)
     let position = try #require(AXValueCreate(.cgPoint, &point))
 
-    #expect(WindowSystem.point(position) == point)
+    #expect(AccessibilityValues.point(position) == point)
 }
 
 @Test @MainActor func aCornerRadiusNoNativeWindowHasIsIgnored() {

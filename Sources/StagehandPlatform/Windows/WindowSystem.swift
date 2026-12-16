@@ -45,6 +45,7 @@ public final class WindowSystem {
     var observers: [pid_t: AXObserver] = [:]
     nonisolated let responsiveness: ApplicationResponsiveness
     let enhancedUserInterface: EnhancedUserInterfaceSuspension
+    nonisolated let accessibility: AccessibilityClient
     lazy var motionWriter = MotionPositionWriter(enhancedUserInterface: enhancedUserInterface,
                                                          responsiveness: responsiveness)
     var focusReportInFlight = false
@@ -101,6 +102,7 @@ public final class WindowSystem {
         let responsiveness = ApplicationResponsiveness()
         self.responsiveness = responsiveness
         enhancedUserInterface = EnhancedUserInterfaceSuspension(responsiveness: responsiveness)
+        accessibility = AccessibilityClient(responsiveness: responsiveness, enhancedUserInterface: enhancedUserInterface)
         interruptedWindowIDs = Set(recoveryJournal.records.keys)
         AXUIElementSetMessagingTimeout(systemElement, WindowTuning.accessibilityMessagingTimeoutSeconds)
         responsiveness.onChange = { [weak self] pid, change, duration in

@@ -17,7 +17,7 @@ extension WindowSystem {
         Self.companionQueue.async { [self] in
             // The panel can be created a moment after its process activates.
             for attempt in 0..<2 {
-                let focused = copyAttribute(appElement, kAXFocusedWindowAttribute)
+                let focused = accessibility.copyAttribute(appElement, kAXFocusedWindowAttribute)
                 if focused.error == .cannotComplete || focused.error == .apiDisabled {
                     if diagnostics { windowSystemLogger.notice("Companion panel pid=\(pid, privacy: .public) unavailable status=\(focused.error.rawValue, privacy: .public)") }
                     return
@@ -28,7 +28,7 @@ extension WindowSystem {
                     return
                 }
                 let panel = unsafeDowncast(value, to: AXUIElement.self)
-                guard let frame = readFrame(panel), frame.width > 1, frame.height > 1 else {
+                guard let frame = accessibility.readFrame(panel), frame.width > 1, frame.height > 1 else {
                     if diagnostics { windowSystemLogger.notice("Companion panel pid=\(pid, privacy: .public) no frame") }
                     return
                 }
@@ -42,7 +42,7 @@ extension WindowSystem {
                 let origin = Self.companionPanelOrigin(size: frame.size, over: anchor, within: bounds)
                 var point = origin
                 var status = AXError.success
-                if !Self.samePosition(origin, frame.origin), let position = AXValueCreate(.cgPoint, &point) {
+                if !FrameWriteResult.samePosition(origin, frame.origin), let position = AXValueCreate(.cgPoint, &point) {
                     enhancedUserInterface.prepareForFrameWrite(pid: pid)
                     status = responsiveness.call(pid: pid, .write) {
                         AXUIElementSetAttributeValue(panel, kAXPositionAttribute as CFString, position)

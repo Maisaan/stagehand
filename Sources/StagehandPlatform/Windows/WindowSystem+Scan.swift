@@ -107,16 +107,16 @@ extension WindowSystem {
         // Read like a busy app's list, so its windows keep their places; the probe asks it instead.
         guard !responsiveness.isNotAnswering(pid) else { return ApplicationRead(windowsStatus: .cannotComplete, candidates: nil) }
         let appElement = AXUIElementCreateApplication(pid)
-        let windowList = copyAttribute(appElement, kAXWindowsAttribute)
+        let windowList = accessibility.copyAttribute(appElement, kAXWindowsAttribute)
         guard let elements = windowList.value as? [AXUIElement] else {
             return ApplicationRead(windowsStatus: windowList.error, candidates: nil)
         }
-        let basics = elements.map { (element: $0, windowNumber: windowNumber($0), metadata: readScanMetadata($0)) }
-        let appMain = elementAttribute(appElement, kAXMainWindowAttribute)
+        let basics = elements.map { (element: $0, windowNumber: accessibility.windowNumber($0), metadata: readScanMetadata($0)) }
+        let appMain = accessibility.elementAttribute(appElement, kAXMainWindowAttribute)
         let owners = basics.map { candidate -> AXUIElement? in
-            guard let owner = explicitOwner(of: candidate.element, candidates: candidate.metadata.ownerCandidates,
+            guard let owner = accessibility.explicitOwner(of: candidate.element, candidates: candidate.metadata.ownerCandidates,
                                             application: appElement) ?? (candidate.metadata.modal ? appMain : nil),
-                  !sameWindow(candidate.element, owner) else { return nil }
+                  !accessibility.sameWindow(candidate.element, owner) else { return nil }
             return owner
         }
         let childFlags = basics.indices.map { index in
@@ -124,7 +124,7 @@ extension WindowSystem {
                 basics.indices.contains { other in
                     other != index &&
                     basics[other].metadata.subrole == kAXStandardWindowSubrole &&
-                    sameWindow(basics[other].element, owner)
+                    accessibility.sameWindow(basics[other].element, owner)
                 } || directTrackedWindowID(matching: owner, in: identities) != nil
             } ?? false
         }
@@ -134,7 +134,7 @@ extension WindowSystem {
             let isChild = childFlags[index]
             let hostsTrackedChild = !isChild &&
                 basics.indices.contains { other in
-                    childFlags[other] && owners[other].map { sameWindow(candidate.element, $0) } == true
+                    childFlags[other] && owners[other].map { accessibility.sameWindow(candidate.element, $0) } == true
                 } && directTrackedWindowID(matching: candidate.element, in: identities) != nil
             var ownerPID: pid_t = 0
             let hasOwnerPID = owner.map { AXUIElementGetPid($0, &ownerPID) == .success } ?? false
@@ -159,7 +159,7 @@ extension WindowSystem {
                 metadata: metadata,
                 owner: owner,
                 ownerPID: hasOwnerPID ? ownerPID : nil,
-                ownerNumber: isChild ? owner.flatMap { windowNumber($0) } : nil,
+                ownerNumber: isChild ? owner.flatMap { accessibility.windowNumber($0) } : nil,
                 isChild: isChild,
                 hostsTrackedChild: hostsTrackedChild,
                 isUnattachedDialog: isUnattachedDialog,
@@ -415,8 +415,8 @@ extension WindowSystem {
                                        minimized: (value: CFTypeRef?, error: AXError)) -> String? {
             var missing: [String] = []
             if subrole.value as? String == nil { missing.append("subrole=\(subrole.error.rawValue)") }
-            if WindowSystem.point(position.value) == nil { missing.append("position=\(position.error.rawValue)") }
-            if WindowSystem.size(size.value) == nil { missing.append("size=\(size.error.rawValue)") }
+            if AccessibilityValues.point(position.value) == nil { missing.append("position=\(position.error.rawValue)") }
+            if AccessibilityValues.size(size.value) == nil { missing.append("size=\(size.error.rawValue)") }
             if minimized.value as? Bool == nil { missing.append("minimized=\(minimized.error.rawValue)") }
             return missing.isEmpty ? nil : missing.joined(separator: " ")
         }
@@ -427,26 +427,26 @@ extension WindowSystem {
     nonisolated func readScanMetadata(_ element: AXUIElement) -> ScanMetadata {
         let names = [kAXPositionAttribute, kAXSizeAttribute, kAXSubroleAttribute, kAXMinimizedAttribute,
                      kAXModalAttribute, "AXFullScreen", kAXTitleAttribute, kAXWindowAttribute, kAXParentAttribute]
-        guard let values = copyAttributes(element, names) else {
-            let subrole = copyAttribute(element, kAXSubroleAttribute)
-            let position = copyAttribute(element, kAXPositionAttribute)
-            let size = copyAttribute(element, kAXSizeAttribute)
-            let minimized = copyAttribute(element, kAXMinimizedAttribute)
+        guard let values = accessibility.copyAttributes(element, names) else {
+            let subrole = accessibility.copyAttribute(element, kAXSubroleAttribute)
+            let position = accessibility.copyAttribute(element, kAXPositionAttribute)
+            let size = accessibility.copyAttribute(element, kAXSizeAttribute)
+            let minimized = accessibility.copyAttribute(element, kAXMinimizedAttribute)
             return ScanMetadata(
-                frame: readFrame(element),
+                frame: accessibility.readFrame(element),
                 subrole: subrole.value as? String,
                 minimized: minimized.value as? Bool,
-                modal: attribute(element, kAXModalAttribute) as? Bool == true,
-                fullscreen: copyAttribute(element, "AXFullScreen"),
-                title: attribute(element, kAXTitleAttribute) as? String,
-                ownerCandidates: [kAXWindowAttribute, kAXParentAttribute].map { elementAttribute(element, $0) },
+                modal: accessibility.attribute(element, kAXModalAttribute) as? Bool == true,
+                fullscreen: accessibility.copyAttribute(element, "AXFullScreen"),
+                title: accessibility.attribute(element, kAXTitleAttribute) as? String,
+                ownerCandidates: [kAXWindowAttribute, kAXParentAttribute].map { accessibility.elementAttribute(element, $0) },
                 missing: ScanMetadata.missingDescription(subrole: subrole, position: position,
                                                          size: size, minimized: minimized)
                     .map { "unbatched " + $0 }
             )
         }
-        let frame = Self.point(values[0].value).flatMap { position in
-            Self.size(values[1].value).map { CGRect(origin: position, size: $0) }
+        let frame = AccessibilityValues.point(values[0].value).flatMap { position in
+            AccessibilityValues.size(values[1].value).map { CGRect(origin: position, size: $0) }
         }
         return ScanMetadata(
             frame: frame,

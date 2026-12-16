@@ -1,23 +1,20 @@
 import AppKit
-@preconcurrency import ApplicationServices
 
-extension WindowSystem {
-    enum FrameWriteResult: Equatable {
-        case matched
-        case sizeChosenByApp
-        case failed
+enum FrameWriteResult: Equatable {
+    case matched
+    case sizeChosenByApp
+    case failed
 
-        var returnsWindowToOrigin: Bool { self != .failed }
-    }
+    var returnsWindowToOrigin: Bool { self != .failed }
 
     static func writeFrame(frame: CGRect, resizeFirst: Bool = true, readFrame: () -> CGRect?,
                            setSize: (CGSize) -> Bool, setPosition: (CGPoint) -> Bool) -> Bool {
-        frameWriteResult(frame: frame, resizeFirst: resizeFirst, readFrame: readFrame,
-                         setSize: setSize, setPosition: setPosition) == .matched
+        write(frame: frame, resizeFirst: resizeFirst, readFrame: readFrame,
+              setSize: setSize, setPosition: setPosition) == .matched
     }
 
-    static func frameWriteResult(frame: CGRect, resizeFirst: Bool = true, readFrame: () -> CGRect?,
-                                 setSize: (CGSize) -> Bool, setPosition: (CGPoint) -> Bool) -> FrameWriteResult {
+    static func write(frame: CGRect, resizeFirst: Bool = true, readFrame: () -> CGRect?,
+                      setSize: (CGSize) -> Bool, setPosition: (CGPoint) -> Bool) -> FrameWriteResult {
         func readBack() -> CGRect? { MainThreadActivity.during("frame write readback") { readFrame() } }
         // Navigation usually changes only position. Avoid native resize animations
         // from the parking side, using layout's one-point size tolerance.
@@ -39,11 +36,11 @@ extension WindowSystem {
         return sizeAccepted ? .sizeChosenByApp : .failed
     }
 
-    nonisolated private static func sameSize(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
+    private static func sameSize(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
         abs(lhs.width - rhs.width) <= 1 && abs(lhs.height - rhs.height) <= 1
     }
 
-    nonisolated static func samePosition(_ lhs: CGPoint, _ rhs: CGPoint) -> Bool {
+    static func samePosition(_ lhs: CGPoint, _ rhs: CGPoint) -> Bool {
         abs(lhs.x - rhs.x) <= 1 && abs(lhs.y - rhs.y) <= 1
     }
 }

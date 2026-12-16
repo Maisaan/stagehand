@@ -14,14 +14,14 @@ extension WindowSystem {
               !tracked.parking.isParked else { return false }
         guard captureOriginalFrame(windowID: windowID) else { return false }
         return moveWithOwnedWindows(windowID: windowID) {
-            writePosition(tracked.element, position: position)
+            accessibility.writePosition(tracked.element, position: position)
         }
     }
 
     public func frame(windowID: String) -> CGRect? {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.frame(windowID: windowID) }
         guard let tracked = windows[windowID] else { return nil }
-        return tracked.logicalFrame ?? readFrame(tracked.element)
+        return tracked.logicalFrame ?? accessibility.readFrame(tracked.element)
     }
 
     /// frame(windowID:) for each window, with the Accessibility reads on a background queue,
@@ -47,7 +47,7 @@ extension WindowSystem {
                 let results = OSAllocatedUnfairLock(initialState: [CGRect?](repeating: nil,
                                                                             count: request.elements.count))
                 DispatchQueue.concurrentPerform(iterations: request.elements.count) { index in
-                    let frame = request.system.readFrame(request.elements[index])
+                    let frame = request.system.accessibility.readFrame(request.elements[index])
                     results.withLock { $0[index] = frame }
                 }
                 continuation.resume(returning: results.withLock { $0 })
@@ -81,7 +81,7 @@ extension WindowSystem {
     public func observedFrame(windowID: String) -> CGRect? {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.observedFrame(windowID: windowID) }
         guard let tracked = windows[windowID] else { return nil }
-        return readFrame(tracked.element)
+        return accessibility.readFrame(tracked.element)
     }
 
     @discardableResult
@@ -93,19 +93,19 @@ extension WindowSystem {
               let tracked = windows[windowID] else { return false }
         guard captureOriginalFrame(windowID: windowID) else { return false }
         if tracked.parking.restoreFrame != nil {
-            guard attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
+            guard accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
             var parking = tracked.parking
             let success = parking.restore(to: frame, setFrame: { requested in
                 self.moveWithOwnedWindows(windowID: windowID) {
-                    self.writeFrame(tracked.element, frame: requested, resizeFirst: false)
+                    self.accessibility.writeFrame(tracked.element, frame: requested, resizeFirst: false)
                 }
             },
-                                          readFrame: { self.readFrame(tracked.element) })
+                                          readFrame: { self.accessibility.readFrame(tracked.element) })
             windows[windowID]?.parking = parking
             return success
         }
         return moveWithOwnedWindows(windowID: windowID) {
-            writeFrame(tracked.element, frame: frame)
+            accessibility.writeFrame(tracked.element, frame: frame)
         }
     }
 
@@ -113,17 +113,17 @@ extension WindowSystem {
         if let pid = windows[windowID]?.record.pid { motionWriter.settle(pid: pid) }
         let children = ownedWindows.filter { $0.parentID == windowID }
         guard !children.isEmpty, let parent = windows[windowID]?.element,
-              let before = readPosition(parent) else { return move() }
-        let childPositions = children.map { readPosition($0.element) }
+              let before = accessibility.readPosition(parent) else { return move() }
+        let childPositions = children.map { accessibility.readPosition($0.element) }
         let success = move()
-        guard let after = readPosition(parent) else { return success }
+        guard let after = accessibility.readPosition(parent) else { return success }
         for (child, childBefore) in zip(children, childPositions) {
             guard let childBefore,
                   let destination = Self.ownedWindowPosition(
                     ownerBefore: before, ownerAfter: after,
-                    childBefore: childBefore, childAfter: readPosition(child.element)
+                    childBefore: childBefore, childAfter: accessibility.readPosition(child.element)
                   ) else { continue }
-            _ = writePosition(child.element, position: destination)
+            _ = accessibility.writePosition(child.element, position: destination)
         }
         return success
     }
@@ -132,30 +132,11 @@ extension WindowSystem {
         ownerBefore: CGPoint, ownerAfter: CGPoint,
         childBefore: CGPoint, childAfter: CGPoint?
     ) -> CGPoint? {
-        guard let childAfter, !samePosition(ownerBefore, ownerAfter) else { return nil }
+        guard let childAfter, !FrameWriteResult.samePosition(ownerBefore, ownerAfter) else { return nil }
         let destination = CGPoint(
             x: childBefore.x + ownerAfter.x - ownerBefore.x,
             y: childBefore.y + ownerAfter.y - ownerBefore.y
         )
-        return samePosition(childAfter, destination) ? nil : destination
+        return FrameWriteResult.samePosition(childAfter, destination) ? nil : destination
     }
-
-    func writeFrame(_ element: AXUIElement, frame: CGRect, resizeFirst: Bool = true) -> Bool {
-        frameWriteResult(element, frame: frame, resizeFirst: resizeFirst) == .matched
-    }
-
-    func frameWriteResult(_ element: AXUIElement, frame: CGRect, resizeFirst: Bool = true) -> FrameWriteResult {
-        Self.frameWriteResult(frame: frame, resizeFirst: resizeFirst, readFrame: { self.readFrame(element) }, setSize: { requested in
-            var size = requested
-            guard let value = AXValueCreate(.cgSize, &size) else { return false }
-            let pid = Self.pid(of: element)
-            return MainThreadActivity.during("write size pid=\(pid)") {
-                self.enhancedUserInterface.prepareForFrameWrite(pid: pid)
-                return self.responsiveness.call(pid: pid, .write) {
-                    AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
-                }
-            } == .success
-        }, setPosition: { self.writePosition(element, position: $0) })
-    }
-
 }

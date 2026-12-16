@@ -12,7 +12,7 @@ extension WindowSystem {
               let app = NSRunningApplication(processIdentifier: tracked.record.pid),
               ProcessLiveness.isLive(app) else { return .closed }
         if responsiveness.isNotAnswering(tracked.record.pid) { return .notResponding }
-        let minimized = copyAttribute(tracked.element, kAXMinimizedAttribute)
+        let minimized = accessibility.copyAttribute(tracked.element, kAXMinimizedAttribute)
         switch Self.availability(minimizedStatus: minimized.error, minimized: minimized.value as? Bool) {
         case .closed: return .closed
         case .minimized: return .minimized
@@ -45,7 +45,7 @@ extension WindowSystem {
     nonisolated static func readAvailability(_ read: ElementRead) async -> TargetAvailability {
         await withCheckedContinuation { continuation in
             accessibilityQueue.async {
-                let minimized = read.system.copyAttribute(read.element, kAXMinimizedAttribute)
+                let minimized = read.system.accessibility.copyAttribute(read.element, kAXMinimizedAttribute)
                 continuation.resume(returning: availability(minimizedStatus: minimized.error,
                                                             minimized: minimized.value as? Bool))
             }

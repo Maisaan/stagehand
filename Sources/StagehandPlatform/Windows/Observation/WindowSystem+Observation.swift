@@ -12,7 +12,7 @@ extension WindowSystem {
                 let owner = Unmanaged<WindowSystem>.fromOpaque(context).takeUnretainedValue()
                 guard owner.started else { return }
                 let name = notification as String
-                MainThreadActivity.during("axCallback \(name) pid=\(WindowSystem.pid(of: changedWindow))") {
+                MainThreadActivity.during("axCallback \(name) pid=\(AccessibilityClient.pid(of: changedWindow))") {
                     if owner.focusDiagnosticsEnabled {
                         var pid: pid_t = 0
                         _ = AXUIElementGetPid(changedWindow, &pid)
@@ -65,11 +65,11 @@ extension WindowSystem {
                        name == kAXMovedNotification || name == kAXResizedNotification,
                        owner.wantsFrameChange?() ?? true,
                        let id = owner.identifiedWindowID(changedWindow),
-                       let frame = owner.readFrame(changedWindow) {
+                       let frame = owner.accessibility.readFrame(changedWindow) {
                         MainThreadActivity.during("frame change consumer") { owner.onFrameChange?(id, frame) }
                     }
                     if name == kAXWindowCreatedNotification {
-                        owner.windowCreatedAt[WindowSystem.pid(of: changedWindow)] = .now
+                        owner.windowCreatedAt[AccessibilityClient.pid(of: changedWindow)] = .now
                     }
                     if name == kAXWindowCreatedNotification, let created = owner.onWindowCreated {
                         created()
@@ -227,7 +227,7 @@ extension WindowSystem {
     func observeWindow(_ element: AXUIElement, observer: AXObserver) -> Bool {
         let context = Unmanaged.passUnretained(self).toOpaque()
         var complete = true
-        let pid = Self.pid(of: element)
+        let pid = AccessibilityClient.pid(of: element)
         for name in Self.windowNotifications {
             // Not sent to an app that is not answering; the scan registers again once it answers.
             let status = MainThreadActivity.during("observe \(name) pid=\(pid)") {

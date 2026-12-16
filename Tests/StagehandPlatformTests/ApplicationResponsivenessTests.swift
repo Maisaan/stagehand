@@ -126,9 +126,9 @@ private func mark(_ responsiveness: ApplicationResponsiveness, clock: TestClock)
 @Test func aBatchedReadWhoseEveryAttributeTimedOutIsATimeout() {
     let timedOut = AXValueCreate(.axError, [AXError.cannotComplete])
     let fine = NSNumber(value: 1)
-    #expect(WindowSystem.batchedStatus(status: .success, values: [timedOut!, timedOut!], count: 2) == .cannotComplete)
-    #expect(WindowSystem.batchedStatus(status: .success, values: [timedOut!, fine], count: 2) == .success)
-    #expect(WindowSystem.batchedStatus(status: .cannotComplete, values: nil, count: 2) == .cannotComplete)
+    #expect(AccessibilityValues.batchedStatus(status: .success, values: [timedOut!, timedOut!], count: 2) == .cannotComplete)
+    #expect(AccessibilityValues.batchedStatus(status: .success, values: [timedOut!, fine], count: 2) == .success)
+    #expect(AccessibilityValues.batchedStatus(status: .cannotComplete, values: nil, count: 2) == .cannotComplete)
 }
 
 /// Frozen 400 ms, answering 400 ms: one answering stretch is too short to forgive the

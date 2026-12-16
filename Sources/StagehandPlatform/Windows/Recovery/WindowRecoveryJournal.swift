@@ -20,8 +20,8 @@ struct WindowRecoveryRecord: Codable, Equatable {
         pid > 0 && windowNumber > 0 && ownerPID > 0 &&
         (windowID == "\(pid):\(windowNumber)" || windowID.hasPrefix("\(pid):fallback:")) &&
         !bundleIdentifier.isEmpty &&
-        WindowSystem.isPlausibleCoordinate(frame.minX) && WindowSystem.isPlausibleCoordinate(frame.minY) &&
-        WindowSystem.isPlausibleCoordinate(frame.width) && WindowSystem.isPlausibleCoordinate(frame.height) &&
+        AccessibilityValues.isPlausibleCoordinate(frame.minX) && AccessibilityValues.isPlausibleCoordinate(frame.minY) &&
+        AccessibilityValues.isPlausibleCoordinate(frame.width) && AccessibilityValues.isPlausibleCoordinate(frame.height) &&
         frame.width > 0 && frame.height > 0
     }
 

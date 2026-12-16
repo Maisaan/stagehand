@@ -58,7 +58,7 @@ extension WindowSystem {
         if let same = snapshot.windows.first(where: { $0.pid == pid && CFEqual($0.element, element) }) {
             return same.id
         }
-        return Self.trackedWindowID(pid: pid, number: windowNumber(element), element: element, in: snapshot)
+        return Self.trackedWindowID(pid: pid, number: accessibility.windowNumber(element), element: element, in: snapshot)
     }
 
     /// Same app, then same window number when both are known, else the same element.
@@ -75,74 +75,42 @@ extension WindowSystem {
     /// owner of an attached sheet or dialog, or a unique same-geometry equivalent.
     nonisolated func trackedWindowID(matching element: AXUIElement,
                                              in snapshot: IdentitySnapshot) -> String? {
-        trackedWindowID(matching: element, isSheet: attribute(element, kAXRoleAttribute) as? String == kAXSheetRole,
+        trackedWindowID(matching: element, isSheet: accessibility.attribute(element, kAXRoleAttribute) as? String == kAXSheetRole,
                         in: snapshot)
     }
 
     nonisolated func trackedWindowID(matching element: AXUIElement, isSheet: Bool,
                                              in snapshot: IdentitySnapshot) -> String? {
         if !isSheet, let id = directTrackedWindowID(matching: element, in: snapshot) { return id }
-        if let owned = snapshot.owned.first(where: { sameWindow($0.element, element) }) {
+        if let owned = snapshot.owned.first(where: { accessibility.sameWindow($0.element, element) }) {
             return owned.parentID
         }
         // AX reports an attached sheet as the focused window. Its AXWindow is
         // the owning standard window, which remains the managed focus target.
-        if let owner = explicitOwner(of: element),
+        if let owner = accessibility.explicitOwner(of: element),
            let parentID = directTrackedWindowID(matching: owner, in: snapshot) {
             return parentID
         }
         // A newly opened modal can receive focus before the next window scan.
-        if attribute(element, kAXModalAttribute) as? Bool == true {
+        if accessibility.attribute(element, kAXModalAttribute) as? Bool == true {
             var pid: pid_t = 0
             if AXUIElementGetPid(element, &pid) == .success,
-               let main = elementAttribute(AXUIElementCreateApplication(pid), kAXMainWindowAttribute),
+               let main = accessibility.elementAttribute(AXUIElementCreateApplication(pid), kAXMainWindowAttribute),
                let parentID = directTrackedWindowID(matching: main, in: snapshot) {
                 return parentID
             }
         }
         // Never infer a sheet or dialog owner from coincident geometry.
-        guard !isSheet, attribute(element, kAXModalAttribute) as? Bool != true,
-              let frame = readFrame(element) else { return nil }
+        guard !isSheet, accessibility.attribute(element, kAXModalAttribute) as? Bool != true,
+              let frame = accessibility.readFrame(element) else { return nil }
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return nil }
         return uniqueWindowID(
             matchingFrame: frame,
             among: snapshot.windows.compactMap { window in
                 guard window.pid == pid, window.admitted else { return nil }
-                return (id: window.id, frame: readFrame(window.element))
+                return (id: window.id, frame: accessibility.readFrame(window.element))
             }
         )
-    }
-
-    nonisolated func explicitOwner(of element: AXUIElement) -> AXUIElement? {
-        explicitOwner(
-            of: element,
-            candidates: [kAXWindowAttribute, kAXParentAttribute].map { elementAttribute(element, $0) },
-            application: nil
-        )
-    }
-
-    /// `candidates` are the element's AXWindow and AXParent values. A standard window
-    /// reports itself and its application there, which need no further AX reads.
-    nonisolated func explicitOwner(of element: AXUIElement, candidates: [AXUIElement?],
-                               application: AXUIElement?) -> AXUIElement? {
-        for candidate in candidates {
-            guard let owner = candidate, !CFEqual(owner, element),
-                  application.map({ !CFEqual(owner, $0) }) ?? true,
-                  !sameWindow(owner, element),
-                  let role = attribute(owner, kAXRoleAttribute) as? String,
-                  role == kAXWindowRole || role == kAXSheetRole else { continue }
-            return role == kAXSheetRole ? elementAttribute(owner, kAXWindowAttribute) : owner
-        }
-        return nil
-    }
-
-    nonisolated func sameWindow(_ lhs: AXUIElement, _ rhs: AXUIElement) -> Bool {
-        if CFEqual(lhs, rhs) { return true }
-        guard attribute(lhs, kAXRoleAttribute) as? String == kAXWindowRole,
-              attribute(rhs, kAXRoleAttribute) as? String == kAXWindowRole else { return false }
-        let lhsNumber = windowNumber(lhs)
-        let rhsNumber = windowNumber(rhs)
-        return lhsNumber != nil && lhsNumber == rhsNumber
     }
 }

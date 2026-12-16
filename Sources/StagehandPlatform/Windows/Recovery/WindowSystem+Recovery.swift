@@ -79,14 +79,14 @@ extension WindowSystem {
             }
             missingRecoveryWindowIDs.remove(id)
             foundInterruptedWindow = true
-            guard let minimized = attribute(element, kAXMinimizedAttribute) as? Bool else { continue }
-            let fullscreen = copyAttribute(element, "AXFullScreen")
+            guard let minimized = accessibility.attribute(element, kAXMinimizedAttribute) as? Bool else { continue }
+            let fullscreen = accessibility.copyAttribute(element, "AXFullScreen")
             guard fullscreen.error != .cannotComplete else { continue }
             if fullscreen.value as? Bool == true {
                 forgetRecovery(windowID: record.windowID)
                 continue
             }
-            if let current = readFrame(element), sameBounds(current, record.frame) ||
+            if let current = accessibility.readFrame(element), sameBounds(current, record.frame) ||
                 returnToRecordedFrame(element, windowID: id, frame: record.frame) {
                 forgetRecovery(windowID: record.windowID)
             } else if minimized {
@@ -115,10 +115,10 @@ extension WindowSystem {
 
     private func recoveryElement(for record: WindowRecoveryRecord) -> RecoverySearch {
         let appElement = AXUIElementCreateApplication(record.pid)
-        guard let elements = copyAttribute(appElement, kAXWindowsAttribute).value as? [AXUIElement] else {
+        guard let elements = accessibility.copyAttribute(appElement, kAXWindowsAttribute).value as? [AXUIElement] else {
             return .unavailable
         }
-        return Self.recoveryMatch(elements, numbers: elements.map { windowNumber($0) },
+        return Self.recoveryMatch(elements, numbers: elements.map { accessibility.windowNumber($0) },
                                   target: record.windowNumber, identityAvailable: Self.windowIdentityAvailable,
                                   targetPlacement: {
                                       NativeSpaces.placement(of: NativeSpaces.spaces(windowNumber: record.windowNumber),
@@ -194,11 +194,11 @@ extension WindowSystem {
                 case .unavailable, .onOtherSpace: continue
                 }
             }
-            guard attribute(element, "AXFullScreen") as? Bool != true else {
+            guard accessibility.attribute(element, "AXFullScreen") as? Bool != true else {
                 forgetRecovery(windowID: id)
                 continue
             }
-            if let current = readFrame(element), sameBounds(current, record.frame) ||
+            if let current = accessibility.readFrame(element), sameBounds(current, record.frame) ||
                 returnToRecordedFrame(element, windowID: id, frame: record.frame) {
                 forgetRecovery(windowID: id)
                 if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery deferred=\(id, privacy: .public) restored=true") }
@@ -214,7 +214,7 @@ extension WindowSystem {
             $0.windowID == id || $0.pid == tracked.record.pid && $0.windowNumber == tracked.windowNumber
         }
         guard let deferred else { return }
-        if let current = readFrame(tracked.element), sameBounds(current, deferred.frame) ||
+        if let current = accessibility.readFrame(tracked.element), sameBounds(current, deferred.frame) ||
             returnToRecordedFrame(tracked.element, windowID: deferred.windowID, frame: deferred.frame) {
             forgetRecovery(windowID: deferred.windowID)
             forgetRecovery(windowID: id)
@@ -292,7 +292,7 @@ extension WindowSystem {
             windows[windowID]?.originalFrame = existing.frame
             return true
         }
-        guard let frame = readFrame(tracked.element) else { return false }
+        guard let frame = accessibility.readFrame(tracked.element) else { return false }
         // Without an on-disk record a crash would leave the window wherever the
         // ribbon or parking put it. Refuse to move it at all in that case.
         guard let record = Self.recoveryRecord(
@@ -373,8 +373,8 @@ extension WindowSystem {
             forgetRecovery(windowID: id)
             return .restored
         }
-        guard attribute(tracked.element, "AXFullScreen") as? Bool != true else { return .deferred }
-        if attribute(tracked.element, kAXMinimizedAttribute) as? Bool == true {
+        guard accessibility.attribute(tracked.element, "AXFullScreen") as? Bool != true else { return .deferred }
+        if accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool == true {
             // restore() never reverses a user's minimize, but the frame can often be
             // written behind the Dock tile. Otherwise wait for de-miniaturization.
             guard let target = tracked.originalFrame ?? tracked.parking.restoreFrame else { return .restored }
@@ -407,9 +407,9 @@ extension WindowSystem {
 
     /// An app may clamp an AX resize at the screen edge, so a frame it placed past the edge cannot be written back.
     func returnToRecordedFrame(_ element: AXUIElement, windowID: String, frame: CGRect) -> Bool {
-        let result = frameWriteResult(element, frame: frame)
+        let result = accessibility.frameWriteResult(element, frame: frame)
         if result == .sizeChosenByApp {
-            windowSystemLogger.notice("Recovery window=\(windowID, privacy: .public) sizeChosenByApp=true requested=\(String(describing: frame), privacy: .public) actual=\(String(describing: self.readFrame(element)), privacy: .public)")
+            windowSystemLogger.notice("Recovery window=\(windowID, privacy: .public) sizeChosenByApp=true requested=\(String(describing: frame), privacy: .public) actual=\(String(describing: self.accessibility.readFrame(element)), privacy: .public)")
         }
         return result.returnsWindowToOrigin
     }

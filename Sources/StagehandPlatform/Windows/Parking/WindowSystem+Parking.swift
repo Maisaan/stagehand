@@ -90,8 +90,8 @@ extension WindowSystem {
         motionWriter.settle(pid: tracked.record.pid)
         // AX can move a parked window back onscreen after our last frame read.
         // Check its physical position on every parking request.
-        guard attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
-        guard let currentFrame = readFrame(tracked.element) else { return false }
+        guard accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
+        guard let currentFrame = accessibility.readFrame(tracked.element) else { return false }
         guard captureOriginalFrame(windowID: windowID) else { return false }
         let screens = NSScreen.screens
         guard let primaryTop = screens.first?.frame.maxY else { return false }
@@ -115,20 +115,20 @@ extension WindowSystem {
                                    preferredSide: preferredSide, remnantWidth: remnantWidth,
                                    setPosition: { position in
             let accepted = self.moveWithOwnedWindows(windowID: windowID) {
-                self.writePosition(tracked.element, position: position)
+                self.accessibility.writePosition(tracked.element, position: position)
             }
             if self.focusDiagnosticsEnabled { windowSystemLogger.notice("Parking write pid=\(tracked.record.pid, privacy: .public) requested=\(String(describing: position), privacy: .public) accepted=\(accepted, privacy: .public)") }
             return accepted
         },
-                                   readFrame: { self.readFrame(tracked.element) })
+                                   readFrame: { self.accessibility.readFrame(tracked.element) })
         windows[windowID]?.parking = parking
         windows[windowID]?.parkCheck = success
             ? ParkCheck(at: now, side: preferredSide, remnantWidth: remnantWidth,
                         displayGeneration: displayGeneration, bounds: requestedBounds) : nil
         if focusDiagnosticsEnabled {
             // A parked window was verified by the write's readback; read back only a refusal.
-            let actual = success ? "verified" : String(describing: self.readFrame(tracked.element))
-            let minimized = success ? "false" : String(describing: self.attribute(tracked.element, kAXMinimizedAttribute) as? Bool)
+            let actual = success ? "verified" : String(describing: self.accessibility.readFrame(tracked.element))
+            let minimized = success ? "false" : String(describing: self.accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool)
             windowSystemLogger.notice("Parking pid=\(tracked.record.pid, privacy: .public) success=\(success, privacy: .public) remnantWidth=\(remnantWidth, privacy: .public) actual=\(actual, privacy: .public) minimized=\(minimized, privacy: .public) restorePending=\(parking.restoreFrame != nil, privacy: .public)")
         }
         return success
@@ -141,17 +141,17 @@ extension WindowSystem {
         guard let tracked = windows[windowID] else { return false }
         guard tracked.parking.restoreFrame != nil else { return true }
         // A user-minimized window remains theirs; Stagehand never reverses that action.
-        guard attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
+        guard accessibility.attribute(tracked.element, kAXMinimizedAttribute) as? Bool != true else { return false }
         var parking = tracked.parking
         let success = parking.restore(setFrame: { requested in
             self.moveWithOwnedWindows(windowID: windowID) {
-                self.writeFrame(tracked.element, frame: requested, resizeFirst: false)
+                self.accessibility.writeFrame(tracked.element, frame: requested, resizeFirst: false)
             }
         },
-                                      readFrame: { self.readFrame(tracked.element) })
+                                      readFrame: { self.accessibility.readFrame(tracked.element) })
         windows[windowID]?.parking = parking
         if focusDiagnosticsEnabled {
-            let actual = success ? "verified" : String(describing: self.readFrame(tracked.element))
+            let actual = success ? "verified" : String(describing: self.accessibility.readFrame(tracked.element))
             windowSystemLogger.notice("Parking restore pid=\(tracked.record.pid, privacy: .public) success=\(success, privacy: .public) actual=\(actual, privacy: .public) restorePending=\(parking.restoreFrame != nil, privacy: .public)")
         }
         return success

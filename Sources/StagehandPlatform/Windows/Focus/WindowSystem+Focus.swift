@@ -82,7 +82,7 @@ extension WindowSystem {
     nonisolated private func readFocus(systemElement: AXUIElement, frontmostPID: pid_t?,
                                        in snapshot: IdentitySnapshot) -> FocusRead {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let result = copyAttribute(systemElement, kAXFocusedApplicationAttribute)
+        let result = accessibility.copyAttribute(systemElement, kAXFocusedApplicationAttribute)
         let focusedApp: AXUIElement
         if let value = result.value, CFGetTypeID(value) == AXUIElementGetTypeID() {
             let reportedApp = unsafeDowncast(value, to: AXUIElement.self)
@@ -106,8 +106,8 @@ extension WindowSystem {
         }
         var focusedPID: pid_t = 0
         if AXUIElementGetPid(focusedApp, &focusedPID) == .success, focusedPID == ownPID { return .own }
-        guard let focusedWindow = elementAttribute(focusedApp, kAXFocusedWindowAttribute) else { return .none }
-        let isSheet = attribute(focusedWindow, kAXRoleAttribute) as? String == kAXSheetRole
+        guard let focusedWindow = accessibility.elementAttribute(focusedApp, kAXFocusedWindowAttribute) else { return .none }
+        let isSheet = accessibility.attribute(focusedWindow, kAXRoleAttribute) as? String == kAXSheetRole
         let id = trackedWindowID(matching: focusedWindow, isSheet: isSheet, in: snapshot)
         guard isSheet, let id else { return .external(id, sheet: nil) }
         // A synchronous focus check only needs the owner. Leave an existing
