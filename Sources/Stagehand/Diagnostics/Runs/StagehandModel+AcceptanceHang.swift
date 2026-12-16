@@ -429,16 +429,14 @@ extension StagehandModel {
 
     private func hangLogEvents(since start: String) -> HangLogEvents {
         var events = HangLogEvents()
-        diagnostics.flush()
-        guard let text = try? String(contentsOf: diagnostics.logURL, encoding: .utf8) else {
+        guard let entries = diagnostics.entries(since: start) else {
             events.problems.append("diagnostic log unavailable")
             return events
         }
-        for line in text.split(separator: "\n") {
-            guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  let timestamp = entry["timestamp"] as? String, timestamp >= start,
-                  let event = entry["event"] as? String else { continue }
-            let details = entry["details"] as? [String: String] ?? [:]
+        for entry in entries {
+            let timestamp = entry.timestamp
+            let event = entry.event
+            let details = entry.details
             switch event {
             case "automatic_pause", "layout_failed", "start_failed":
                 events.problems.append("\(timestamp) \(event) \(details["reason"] ?? "")")

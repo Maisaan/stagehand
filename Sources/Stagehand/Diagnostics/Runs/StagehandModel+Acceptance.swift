@@ -329,17 +329,15 @@ extension StagehandModel {
     }
 
     private func acceptanceLogSummary(since start: String, failures: inout Int) -> [String] {
-        diagnostics.flush()
-        guard let text = try? String(contentsOf: diagnostics.logURL, encoding: .utf8) else {
+        guard let entries = diagnostics.entries(since: start) else {
             return ["Diagnostic log unavailable"]
         }
         var pauses: [String] = []
         var focusTimes: [Int] = []
-        for line in text.split(separator: "\n") {
-            guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  let timestamp = entry["timestamp"] as? String, timestamp >= start,
-                  let event = entry["event"] as? String else { continue }
-            let details = entry["details"] as? [String: String] ?? [:]
+        for entry in entries {
+            let timestamp = entry.timestamp
+            let event = entry.event
+            let details = entry.details
             switch event {
             case "automatic_pause", "layout_failed":
                 pauses.append("\(timestamp) \(event) \(details["reason"] ?? "")")
