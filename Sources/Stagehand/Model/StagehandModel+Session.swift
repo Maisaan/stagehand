@@ -10,6 +10,8 @@ extension StagehandModel {
         guard !isSuspended else { return }
         cancelChanges(reason: "system_will_sleep")
         refreshTask?.cancel()
+        refreshForceLayout = false
+        resumeRefreshBegan = nil
         observedFocusTask?.cancel()
         ribbonMotion.cancel()
         presentationFrames = nil
@@ -237,6 +239,8 @@ extension StagehandModel {
         cancelChanges(reason: reason)
         expiredTokens.removeAll()
         refreshTask?.cancel()
+        refreshForceLayout = false
+        resumeRefreshBegan = nil
         observedFocusTask?.cancel()
         desktopCheckTask?.cancel()
         desktopCheckAttempts = 0

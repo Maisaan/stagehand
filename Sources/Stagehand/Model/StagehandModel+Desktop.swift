@@ -38,11 +38,7 @@ extension StagehandModel {
         input.shortcutSwipesEnabled = shortcutSwipesEnabled
         focusGate.start()
         input.start()
-        let refreshBegan = ProcessInfo.processInfo.systemUptime
-        MainThreadActivity.during("resume refresh") { refreshWindows(forceLayout: true) }
-        diagnostics.record("desktop_resume_refreshed", details: [
-            "milliseconds": String(Int((ProcessInfo.processInfo.systemUptime - refreshBegan) * 1_000))
-        ])
+        scheduleRefresh(immediately: true, forceLayout: true, resumeBegan: ProcessInfo.processInfo.systemUptime)
         onStateChange?()
     }
 
@@ -53,6 +49,8 @@ extension StagehandModel {
         isSuspended = true
         cancelChanges(reason: "desktop_suspended")
         refreshTask?.cancel()
+        refreshForceLayout = false
+        resumeRefreshBegan = nil
         workspaceRestoration.rollBack(state: &state, windowIDs: windows.map(\.id),
                                       trackedWindowIDs: windowSystem.trackedWindowIDs)
         pointerInteraction = nil

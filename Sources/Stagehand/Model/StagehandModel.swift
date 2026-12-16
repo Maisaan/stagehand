@@ -161,6 +161,8 @@ final class StagehandModel: ObservableObject {
     var refreshScanningGeneration: Int?
     var refreshRescanRequested = false
     var refreshImmediateGeneration: Int?
+    var refreshForceLayout = false
+    var resumeRefreshBegan: TimeInterval?
     var refreshRetryLimit = 60
     var refreshStaleScanFallback = 3
     let layoutStore: WorkspaceLayoutStore?
