@@ -126,29 +126,29 @@ import Testing
 @Test func recoveryRecordRequiresEveryIdentityBeforeAWindowIsMoved() {
     let date = Date(timeIntervalSince1970: 1_700_000_000)
     let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
-    let complete = WindowSystem.recoveryRecord(
+    let complete = WindowRecoveryRecord.validated(
         windowID: "42:17", bundleIdentifier: "example.app", pid: 42, windowNumber: 17,
         launchDate: date, ownerPID: 99, ownerLaunchDate: date, frame: frame
     )
     #expect(complete?.windowID == "42:17")
     #expect(complete?.isValid == true)
-    #expect(WindowSystem.recoveryRecord(
+    #expect(WindowRecoveryRecord.validated(
         windowID: "42:fallback:1", bundleIdentifier: "example.app", pid: 42, windowNumber: nil,
         launchDate: date, ownerPID: 99, ownerLaunchDate: date, frame: frame
     ) == nil)
-    #expect(WindowSystem.recoveryRecord(
+    #expect(WindowRecoveryRecord.validated(
         windowID: "42:17", bundleIdentifier: "example.app", pid: 42, windowNumber: 17,
         launchDate: nil, ownerPID: 99, ownerLaunchDate: date, frame: frame
     ) == nil)
-    #expect(WindowSystem.recoveryRecord(
+    #expect(WindowRecoveryRecord.validated(
         windowID: "42:17", bundleIdentifier: "example.app", pid: 42, windowNumber: 17,
         launchDate: date, ownerPID: 99, ownerLaunchDate: nil, frame: frame
     ) == nil)
-    #expect(WindowSystem.recoveryRecord(
+    #expect(WindowRecoveryRecord.validated(
         windowID: "42:17", bundleIdentifier: "", pid: 42, windowNumber: 17,
         launchDate: date, ownerPID: 99, ownerLaunchDate: date, frame: frame
     ) == nil)
-    #expect(WindowSystem.recoveryRecord(
+    #expect(WindowRecoveryRecord.validated(
         windowID: "42:17", bundleIdentifier: "example.app", pid: 42, windowNumber: 17,
         launchDate: date, ownerPID: 99, ownerLaunchDate: date, frame: CGRect(x: 0, y: 0, width: 0, height: 10)
     ) == nil)
@@ -161,19 +161,19 @@ import Testing
     let first = AXUIElementCreateApplication(1)
     let second = AXUIElementCreateApplication(2)
     let elements = [first, second]
-    switch WindowSystem.recoveryMatch(elements, numbers: [5, 7], target: 7, identityAvailable: true) {
+    switch RecoverySearch.match(elements, numbers: [5, 7], target: 7, identityAvailable: true) {
     case .found(let element): #expect(CFEqual(element, second))
     default: Issue.record("Expected the element whose number matched")
     }
-    switch WindowSystem.recoveryMatch(elements, numbers: [5, 7], target: 9, identityAvailable: true) {
+    switch RecoverySearch.match(elements, numbers: [5, 7], target: 9, identityAvailable: true) {
     case .absent: break
     default: Issue.record("A number missing from a readable list means the window closed")
     }
-    switch WindowSystem.recoveryMatch(elements, numbers: [nil, nil], target: 7, identityAvailable: false) {
+    switch RecoverySearch.match(elements, numbers: [nil, nil], target: 7, identityAvailable: false) {
     case .unavailable: break
     default: Issue.record("Nil identities from a missing symbol must keep the record")
     }
-    switch WindowSystem.recoveryMatch([], numbers: [], target: 7, identityAvailable: false) {
+    switch RecoverySearch.match([], numbers: [], target: 7, identityAvailable: false) {
     case .unavailable: break
     default: Issue.record("An empty list is still not evidence without identities")
     }
@@ -183,8 +183,8 @@ import Testing
 /// Two such passes read the parked window as closed and deleted its only record.
 @Test func anUnreadableWindowNumberKeepsTheRecordUnlessWindowServerKnowsNoSuchWindow() {
     let elements = [AXUIElementCreateApplication(1), AXUIElementCreateApplication(2)]
-    func search(_ placement: NativeSpaces.Placement) -> WindowSystem.RecoverySearch {
-        WindowSystem.recoveryMatch(elements, numbers: [5, nil], target: 9, identityAvailable: true,
+    func search(_ placement: NativeSpaces.Placement) -> RecoverySearch {
+        RecoverySearch.match(elements, numbers: [5, nil], target: 9, identityAvailable: true,
                                    targetPlacement: { placement })
     }
     for placement in [NativeSpaces.Placement.currentSpace, .unknown] {
@@ -216,8 +216,8 @@ import Testing
     #expect(NativeSpaces.placement(of: [other], currentSpaces: [1, 9]) == .otherSpace)
 
     let elements = [AXUIElementCreateApplication(1)]
-    func search(_ placement: NativeSpaces.Placement) -> WindowSystem.RecoverySearch {
-        WindowSystem.recoveryMatch(elements, numbers: [5], target: 9, identityAvailable: true,
+    func search(_ placement: NativeSpaces.Placement) -> RecoverySearch {
+        RecoverySearch.match(elements, numbers: [5], target: 9, identityAvailable: true,
                                    targetPlacement: { placement })
     }
     if case .fullScreen = search(.fullScreen) {} else { Issue.record("Full screen") }
@@ -226,7 +226,7 @@ import Testing
         if case .absent = search(placement) {} else { Issue.record("\(placement) stays absent") }
     }
     var asked = false
-    _ = WindowSystem.recoveryMatch(elements, numbers: [9], target: 9, identityAvailable: true,
+    _ = RecoverySearch.match(elements, numbers: [9], target: 9, identityAvailable: true,
                                    targetPlacement: { asked = true; return .unknown })
     #expect(!asked)
     // A window that does not exist is on no Space.

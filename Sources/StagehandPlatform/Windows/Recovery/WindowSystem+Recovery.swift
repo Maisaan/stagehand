@@ -4,7 +4,7 @@ import AppKit
 extension WindowSystem {
     /// Nil for a record another live Stagehand owns: this process may not take its window.
     public func recoveryPID(windowID: String) -> pid_t? {
-        guard let record = recoveryJournal.records[windowID] else { return nil }
+        guard let record = recovery.journal.records[windowID] else { return nil }
         if record.ownerPID != ProcessInfo.processInfo.processIdentifier,
            let owner = NSRunningApplication(processIdentifier: record.ownerPID),
            ProcessLiveness.isLive(owner),
@@ -23,11 +23,11 @@ extension WindowSystem {
         // found, and nothing is gone. Wait without counting an inventory (2026-10-26
         // 11:56Z: a relaunch while locked found all seven records "absent").
         guard NativeUserSessionReader.isActive() else {
-            return interruptedWindowIDs.contains { recoveryJournal.records[$0] != nil }
+            return recovery.interrupted.contains { recovery.journal.records[$0] != nil }
         }
         var foundInterruptedWindow = false
-        for id in interruptedWindowIDs {
-            guard let record = recoveryJournal.records[id] else { continue }
+        for id in recovery.interrupted {
+            guard let record = recovery.journal.records[id] else { continue }
             if let owner = NSRunningApplication(processIdentifier: record.ownerPID),
                ProcessLiveness.isLive(owner),
                record.isOwnedByProcess(pid: owner.resolvedProcessIdentifier,
@@ -46,7 +46,7 @@ extension WindowSystem {
                   record.matchesProcess(bundleIdentifier: app.bundleIdentifier,
                                         pid: app.resolvedProcessIdentifier,
                                         launchDate: ProcessLaunchDate.launchDate(for: app)) else {
-                try? recoveryJournal.remove(windowID: record.windowID)
+                try? recovery.journal.remove(windowID: record.windowID)
                 continue
             }
             let element: AXUIElement
@@ -64,20 +64,20 @@ extension WindowSystem {
             case .onOtherSpace:
                 // Unreachable from here, not gone: keep the record and do not count an
                 // inventory, which a second Start would have taken as closed and deleted.
-                missingRecoveryWindowIDs.remove(id)
+                recovery.missing.remove(id)
                 foundInterruptedWindow = true
                 continue
             case .absent:
                 // Some apps publish their AX window list late after Stagehand launches.
                 // Require a second complete inventory before treating a window as closed.
-                if missingRecoveryWindowIDs.insert(id).inserted {
+                if recovery.missing.insert(id).inserted {
                     foundInterruptedWindow = true
                 } else {
-                    try? recoveryJournal.remove(windowID: id)
+                    try? recovery.journal.remove(windowID: id)
                 }
                 continue
             }
-            missingRecoveryWindowIDs.remove(id)
+            recovery.missing.remove(id)
             foundInterruptedWindow = true
             guard let minimized = accessibility.attribute(element, kAXMinimizedAttribute) as? Bool else { continue }
             let fullscreen = accessibility.copyAttribute(element, "AXFullScreen")
@@ -92,25 +92,12 @@ extension WindowSystem {
             } else if minimized {
                 // The Dock tile hides a parked position. Keep the record so the
                 // frame is written once the window is shown again.
-                deferredRecoveryWindowIDs.insert(id)
+                recovery.deferred.insert(id)
             }
         }
-        interruptedWindowIDs = interruptedWindowIDs.filter { recoveryJournal.records[$0] != nil }
-        deferredRecoveryWindowIDs = deferredRecoveryWindowIDs.filter { recoveryJournal.records[$0] != nil }
+        recovery.interrupted = recovery.interrupted.filter { recovery.journal.records[$0] != nil }
+        recovery.deferred = recovery.deferred.filter { recovery.journal.records[$0] != nil }
         return foundInterruptedWindow
-    }
-
-    enum RecoverySearch {
-        case found(AXUIElement)
-        /// The window is confirmed gone from its app's window list.
-        case absent
-        /// Missing from the list because it is in native full screen, on a Space of its own.
-        case fullScreen
-        /// Missing from the list because it is on a Space the user is not on.
-        case onOtherSpace
-        /// The app did not answer, or window identities cannot be read at all, so
-        /// absence is not established and the record must be kept.
-        case unavailable
     }
 
     private func recoveryElement(for record: WindowRecoveryRecord) -> RecoverySearch {
@@ -118,61 +105,19 @@ extension WindowSystem {
         guard let elements = accessibility.copyAttribute(appElement, kAXWindowsAttribute).value as? [AXUIElement] else {
             return .unavailable
         }
-        return Self.recoveryMatch(elements, numbers: elements.map { accessibility.windowNumber($0) },
-                                  target: record.windowNumber, identityAvailable: Self.windowIdentityAvailable,
-                                  targetPlacement: {
-                                      NativeSpaces.placement(of: NativeSpaces.spaces(windowNumber: record.windowNumber),
-                                                             currentSpaces: NativeSpaces.currentSpaces())
-                                  })
+        return RecoverySearch.match(elements, numbers: elements.map { accessibility.windowNumber($0) },
+                                    target: record.windowNumber, identityAvailable: RecoverySearch.identityAvailable,
+                                    targetPlacement: {
+                                        NativeSpaces.placement(of: NativeSpaces.spaces(windowNumber: record.windowNumber),
+                                                               currentSpaces: NativeSpaces.currentSpaces())
+                                    })
     }
 
-    /// Without _AXUIElementGetWindow every lookup is nil, which must not read as
-    /// "every journaled window has closed".
-    nonisolated static var windowIdentityAvailable: Bool { AccessibilityWindowNumber.function != nil }
-
-    /// `targetPlacement` is asked only when the window is missing from the list. A window
-    /// WindowServer cannot place, or places on the current Space, stays `.absent` unless an
-    /// element's number was unreadable: that element may be the window. Only WindowServer
-    /// knowing no such window (`.nowhere`) still establishes absence then.
-    nonisolated static func recoveryMatch(_ elements: [AXUIElement], numbers: [CGWindowID?],
-                                          target: CGWindowID, identityAvailable: Bool,
-                                          targetPlacement: () -> NativeSpaces.Placement = { .unknown }) -> RecoverySearch {
-        guard identityAvailable else { return .unavailable }
-        guard let index = numbers.firstIndex(where: { $0 == target }) else {
-            let everyIdentityRead = !numbers.contains(nil)
-            switch targetPlacement() {
-            case .fullScreen: return .fullScreen
-            case .otherSpace: return .onOtherSpace
-            case .nowhere: return .absent
-            case .currentSpace, .unknown: return everyIdentityRead ? .absent : .unavailable
-            }
-        }
-        return .found(elements[index])
-    }
-
-    /// Journal records whose window was minimized when restoration was refused. They
-    /// are retried here independently of tracking or admission: the recovery pass
-    /// only runs before Start, the de-miniaturize route only fires for a tracked
-    /// window, and a minimized window is never admitted by a scan.
-    func startDeferredRecoveryPoll() {
-        guard deferredRecoveryTask == nil else { return }
-        deferredRecoveryTask = Task { @MainActor [weak self] in
-            defer { self?.deferredRecoveryTask = nil }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(WindowTuning.deferredRecoveryPollSeconds)) }
-                catch { return }
-                guard let self, !Task.isCancelled else { return }
-                self.pollDeferredRecovery()
-                if self.deferredRecoveryWindowIDs.isEmpty { return }
-            }
-        }
-    }
-
-    private func pollDeferredRecovery() {
+    func pollDeferredRecovery() {
         guard isAccessibilityTrusted else { return }
-        for id in deferredRecoveryWindowIDs {
-            guard let record = recoveryJournal.records[id] else {
-                deferredRecoveryWindowIDs.remove(id)
+        for id in recovery.deferred {
+            guard let record = recovery.journal.records[id] else {
+                recovery.deferred.remove(id)
                 continue
             }
             guard let app = NSRunningApplication(processIdentifier: record.pid), ProcessLiveness.isLive(app),
@@ -210,7 +155,7 @@ extension WindowSystem {
     /// journaled frame before the model lays it out again.
     func completeDeferredRecovery(windowID id: String) {
         guard let tracked = windows[id] else { return }
-        let deferred = deferredRecoveryWindowIDs.compactMap { recoveryJournal.records[$0] }.first {
+        let deferred = recovery.deferred.compactMap { recovery.journal.records[$0] }.first {
             $0.windowID == id || $0.pid == tracked.record.pid && $0.windowNumber == tracked.windowNumber
         }
         guard let deferred else { return }
@@ -225,9 +170,9 @@ extension WindowSystem {
     /// and any tracking left from this process so the next move captures afresh.
     private func forgetRecovery(windowID: String) {
         if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery forgotten=\(windowID, privacy: .public)") }
-        try? recoveryJournal.remove(windowID: windowID)
-        interruptedWindowIDs.remove(windowID)
-        deferredRecoveryWindowIDs.remove(windowID)
+        try? recovery.journal.remove(windowID: windowID)
+        recovery.interrupted.remove(windowID)
+        recovery.deferred.remove(windowID)
         if windows[windowID] != nil {
             windows[windowID]?.originalFrame = nil
             windows[windowID]?.parking = WindowParking()
@@ -239,18 +184,17 @@ extension WindowSystem {
     /// useless, and if the write fails the record stays and the ID is reported as
     /// pending so a later pass can retry.
     func dropTrackedWindow(id: String) {
-        if focusDiagnosticsEnabled { windowSystemLogger.notice("Tracking dropped=\(id, privacy: .public) record=\(self.recoveryJournal.records[id] != nil, privacy: .public)") }
+        if focusDiagnosticsEnabled { windowSystemLogger.notice("Tracking dropped=\(id, privacy: .public) record=\(self.recovery.journal.records[id] != nil, privacy: .public)") }
         defer { windows.removeValue(forKey: id) }
         guard let tracked = windows[id],
               tracked.parking.restoreFrame != nil || tracked.originalFrame != nil else { return }
         let processAlive = NSRunningApplication(processIdentifier: tracked.record.pid).map(ProcessLiveness.isLive) ?? false
         guard processAlive else {
-            try? recoveryJournal.remove(windowID: id)
-            interruptedWindowIDs.remove(id)
+            recovery.discard(windowID: id)
             return
         }
-        if returnToOriginalFrame(windowID: id) == .failed, recoveryJournal.records[id] != nil {
-            interruptedWindowIDs.insert(id)
+        if returnToOriginalFrame(windowID: id) == .failed, recovery.journal.records[id] != nil {
+            recovery.interrupted.insert(id)
             if focusDiagnosticsEnabled { windowSystemLogger.notice("Scan dropped=\(id, privacy: .public) restoreFailed=true recordKept=true") }
         }
     }
@@ -266,8 +210,8 @@ extension WindowSystem {
         // A record for this window already on disk predates the current position,
         // which may be a parking spot left by an earlier pass or a dropped tracking.
         // A window first tracked under a fallback key keeps that key in the journal.
-        if let existing = recoveryJournal.records[windowID] ?? tracked.windowNumber.flatMap({ number in
-               recoveryJournal.records.values.first { $0.pid == tracked.record.pid && $0.windowNumber == number }
+        if let existing = recovery.journal.records[windowID] ?? tracked.windowNumber.flatMap({ number in
+               recovery.journal.records.values.first { $0.pid == tracked.record.pid && $0.windowNumber == number }
            }),
            let app = NSRunningApplication(processIdentifier: tracked.record.pid),
            existing.matchesProcess(bundleIdentifier: app.bundleIdentifier, pid: app.resolvedProcessIdentifier,
@@ -275,15 +219,15 @@ extension WindowSystem {
            existing.windowNumber == tracked.windowNumber {
             // Restoring removes the record by the current key; one left under the old key
             // would later move the window back to this frame.
-            if existing.windowID != windowID, let rekeyed = Self.recoveryRecord(
+            if existing.windowID != windowID, let rekeyed = WindowRecoveryRecord.validated(
                 windowID: windowID, bundleIdentifier: existing.bundleIdentifier, pid: existing.pid,
                 windowNumber: tracked.windowNumber, launchDate: existing.launchDate,
                 ownerPID: ProcessInfo.processInfo.processIdentifier,
                 ownerLaunchDate: ProcessLaunchDate.launchDate(for: .current), frame: existing.frame
             ) {
                 do {
-                    try recoveryJournal.save(rekeyed)
-                    try recoveryJournal.remove(windowID: existing.windowID)
+                    try recovery.journal.save(rekeyed)
+                    try recovery.journal.remove(windowID: existing.windowID)
                 } catch {
                     windowSystemLogger.error("Window recovery rekey failed for \(windowID, privacy: .public): \(error.localizedDescription, privacy: .public)")
                     return false
@@ -295,7 +239,7 @@ extension WindowSystem {
         guard let frame = accessibility.readFrame(tracked.element) else { return false }
         // Without an on-disk record a crash would leave the window wherever the
         // ribbon or parking put it. Refuse to move it at all in that case.
-        guard let record = Self.recoveryRecord(
+        guard let record = WindowRecoveryRecord.validated(
             windowID: windowID, bundleIdentifier: tracked.record.bundleIdentifier, pid: tracked.record.pid,
             windowNumber: tracked.windowNumber,
             launchDate: ProcessLaunchDate.launchDate(pid: tracked.record.pid),
@@ -306,7 +250,7 @@ extension WindowSystem {
             return false
         }
         do {
-            try recoveryJournal.save(record)
+            try recovery.journal.save(record)
         } catch {
             windowSystemLogger.error("Window recovery save failed for \(windowID, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return false
@@ -314,20 +258,6 @@ extension WindowSystem {
         if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery recorded=\(windowID, privacy: .public) frame=\(String(describing: frame), privacy: .public)") }
         windows[windowID]?.originalFrame = frame
         return true
-    }
-
-    /// The journal entry that lets a later process put the window back. Nil when
-    /// any identity is missing, which means the window must not be moved.
-    nonisolated static func recoveryRecord(
-        windowID: String, bundleIdentifier: String, pid: pid_t, windowNumber: CGWindowID?,
-        launchDate: Date?, ownerPID: pid_t, ownerLaunchDate: Date?, frame: CGRect
-    ) -> WindowRecoveryRecord? {
-        guard let windowNumber, let launchDate, let ownerLaunchDate, !bundleIdentifier.isEmpty else { return nil }
-        let record = WindowRecoveryRecord(
-            windowID: windowID, bundleIdentifier: bundleIdentifier, pid: pid, launchDate: launchDate,
-            ownerPID: ownerPID, ownerLaunchDate: ownerLaunchDate, windowNumber: windowNumber, frame: frame
-        )
-        return record.isValid ? record : nil
     }
 
     /// Call on pause/quit, before releasing tracking, to return windows to their original positions.
@@ -347,8 +277,8 @@ extension WindowSystem {
             MainThreadActivity.during("restoreAll wait") { Thread.sleep(forTimeInterval: Double(delay) / 1_000) }
             failed = failed.filter { returnToOriginalFrame(windowID: $0) == .failed }
         }
-        for id in failed where recoveryJournal.records[id] != nil {
-            interruptedWindowIDs.insert(id)
+        for id in failed where recovery.journal.records[id] != nil {
+            recovery.interrupted.insert(id)
         }
     }
 
@@ -381,9 +311,9 @@ extension WindowSystem {
             guard moveWithOwnedWindows(windowID: id, move: {
                 returnToRecordedFrame(tracked.element, windowID: id, frame: target)
             }) else {
-                if recoveryJournal.records[id] != nil {
-                    interruptedWindowIDs.insert(id)
-                    deferredRecoveryWindowIDs.insert(id)
+                if recovery.journal.records[id] != nil {
+                    recovery.interrupted.insert(id)
+                    recovery.deferred.insert(id)
                 }
                 return .deferred
             }
@@ -398,10 +328,10 @@ extension WindowSystem {
                 returnToRecordedFrame(tracked.element, windowID: id, frame: originalFrame)
             }) else { return .failed }
             windows[id]?.originalFrame = nil
-            try? recoveryJournal.remove(windowID: id)
+            try? recovery.journal.remove(windowID: id)
             if focusDiagnosticsEnabled { windowSystemLogger.notice("Recovery restored=\(id, privacy: .public) frame=\(String(describing: originalFrame), privacy: .public)") }
         }
-        interruptedWindowIDs.remove(id)
+        recovery.interrupted.remove(id)
         return .restored
     }
 

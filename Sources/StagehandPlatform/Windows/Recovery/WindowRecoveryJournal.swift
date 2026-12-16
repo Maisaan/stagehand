@@ -25,6 +25,20 @@ struct WindowRecoveryRecord: Codable, Equatable {
         frame.width > 0 && frame.height > 0
     }
 
+    /// The journal entry that lets a later process put the window back. Nil when
+    /// any identity is missing, which means the window must not be moved.
+    static func validated(
+        windowID: String, bundleIdentifier: String, pid: pid_t, windowNumber: CGWindowID?,
+        launchDate: Date?, ownerPID: pid_t, ownerLaunchDate: Date?, frame: CGRect
+    ) -> WindowRecoveryRecord? {
+        guard let windowNumber, let launchDate, let ownerLaunchDate, !bundleIdentifier.isEmpty else { return nil }
+        let record = WindowRecoveryRecord(
+            windowID: windowID, bundleIdentifier: bundleIdentifier, pid: pid, launchDate: launchDate,
+            ownerPID: ownerPID, ownerLaunchDate: ownerLaunchDate, windowNumber: windowNumber, frame: frame
+        )
+        return record.isValid ? record : nil
+    }
+
     func matchesProcess(bundleIdentifier: String?, pid: Int32, launchDate: Date?) -> Bool {
         isValid && self.bundleIdentifier == bundleIdentifier && self.pid == pid &&
         self.launchDate == launchDate

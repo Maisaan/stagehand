@@ -40,8 +40,7 @@ extension WindowSystem {
                         switch availabilityChange {
                         case .destroyed:
                             owner.windows.removeValue(forKey: id)
-                            try? owner.recoveryJournal.remove(windowID: id)
-                            owner.interruptedWindowIDs.remove(id)
+                            owner.recovery.discard(windowID: id)
                             owner.onWindowDestroyed?(id)
                         case .minimized:
                             owner.onWindowMiniaturized?(id)

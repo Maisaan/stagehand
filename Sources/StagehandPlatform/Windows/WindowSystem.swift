@@ -78,20 +78,8 @@ public final class WindowSystem {
     var started = false
     let systemElement = AXUIElementCreateSystemWide()
     let nativeWindows = NativeWindowRegistry()
-    let recoveryJournal = WindowRecoveryJournal()
-    var interruptedWindowIDs: Set<String> = []
-    var missingRecoveryWindowIDs: Set<String> = []
-    /// Records whose window was minimized when restoration was attempted and did not
-    /// accept a frame write. They do not block Start; the frame is written when AX
-    /// reports the window de-miniaturized, or by the next recovery pass.
-    var deferredRecoveryWindowIDs: Set<String> = [] {
-        didSet { if !deferredRecoveryWindowIDs.isEmpty { startDeferredRecoveryPoll() } }
-    }
-    var deferredRecoveryTask: Task<Void, Never>?
-    /// Windows an earlier pass could not put back. Each still has a journal record.
-    public var pendingRecoveryWindowIDs: Set<String> {
-        interruptedWindowIDs.filter { recoveryJournal.records[$0] != nil && !deferredRecoveryWindowIDs.contains($0) }
-    }
+    let recovery = RecoveryLedger()
+    public var pendingRecoveryWindowIDs: Set<String> { recovery.pending }
     public var hasPendingRecovery: Bool { !pendingRecoveryWindowIDs.isEmpty }
 
     public func isApplicationNotAnswering(pid: pid_t) -> Bool { responsiveness.isNotAnswering(pid) }
@@ -101,7 +89,6 @@ public final class WindowSystem {
         self.responsiveness = responsiveness
         enhancedUserInterface = EnhancedUserInterfaceSuspension(responsiveness: responsiveness)
         accessibility = AccessibilityClient(responsiveness: responsiveness, enhancedUserInterface: enhancedUserInterface)
-        interruptedWindowIDs = Set(recoveryJournal.records.keys)
         AXUIElementSetMessagingTimeout(systemElement, WindowTuning.accessibilityMessagingTimeoutSeconds)
         responsiveness.onChange = { [weak self] pid, change, duration in
             Task { @MainActor in
@@ -111,6 +98,7 @@ public final class WindowSystem {
                 self.onApplicationResponsivenessChange?(pid, change, duration)
             }
         }
+        recovery.onDeferredPoll = { [weak self] in self?.pollDeferredRecovery() }
         nativeWindows.onChange = { [weak self] in
             guard let self, self.started else { return }
             self.onChange?()
@@ -254,9 +242,8 @@ public final class WindowSystem {
         for id in removedIDs {
             windows.removeValue(forKey: id)
         }
-        for record in recoveryJournal.records.values where record.pid == pid {
-            try? recoveryJournal.remove(windowID: record.windowID)
-            interruptedWindowIDs.remove(record.windowID)
+        for record in recovery.journal.records.values where record.pid == pid {
+            recovery.discard(windowID: record.windowID)
         }
         // Also without tracked windows: an app that closed them while quitting
         // still ended, and its places in the ribbon are kept for its relaunch.
@@ -304,7 +291,7 @@ public final class WindowSystem {
             for pid in Array(observers.keys) { removeObserver(pid: pid) }
             for retry in observationRetries.values { retry.cancel() }
             applicationInventoryTask?.cancel()
-            deferredRecoveryTask?.cancel()
+            recovery.cancelDeferredPoll()
             visibilityWatch?.cancel()
             let center = NSWorkspace.shared.notificationCenter
             for token in workspaceTokens { center.removeObserver(token) }
