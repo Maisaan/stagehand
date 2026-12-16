@@ -62,10 +62,7 @@ extension StagehandModel {
                 "windowCount": String(snapped.count)
             ])
         }
-        motionBackingScaleFactor = display?.backingScaleFactor ?? 1
-        motionWrittenPositions = slide.from.mapValues {
-            RibbonMotion.pixelAligned($0.origin, backingScaleFactor: motionBackingScaleFactor)
-        }
+        prepareMotionWrites(from: slide.from, on: display)
         var animationConfiguration = ribbonAnimationConfiguration
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { animationConfiguration.duration = 0 }
         // A follow this settle replaces ends inside animate(), after the reset below.
@@ -166,5 +163,12 @@ extension StagehandModel {
         for id in visibleIDs { noteAppliedFrame(to[id], windowID: id) }
         lastTransition = Date()
         return true
+    }
+
+    func prepareMotionWrites(from frames: [String: CGRect], on display: Display?) {
+        motionBackingScaleFactor = display?.backingScaleFactor ?? 1
+        motionWrittenPositions = frames.mapValues {
+            RibbonMotion.pixelAligned($0.origin, backingScaleFactor: motionBackingScaleFactor)
+        }
     }
 }

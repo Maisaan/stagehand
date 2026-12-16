@@ -57,10 +57,7 @@ extension StagehandModel {
                 gesturePrepared = Set(presentationFrames?.keys.map { $0 } ?? [])
                 gestureUnwritable = windowsOnlyOnOtherDisplays(in: arrangement)
                 gestureSharedEdgeSnaps.removeAll()
-                motionBackingScaleFactor = display?.backingScaleFactor ?? 1
-                motionWrittenPositions = presentationFrames?.mapValues {
-                    RibbonMotion.pixelAligned($0.origin, backingScaleFactor: motionBackingScaleFactor)
-                } ?? [:]
+                prepareMotionWrites(from: presentationFrames ?? [:], on: display)
                 if diagnostics.isEnabled {
                     // The last observed focus, not a new read: a focus read is an
                     // Accessibility call to the app the gesture is leaving.
