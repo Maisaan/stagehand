@@ -63,7 +63,7 @@ import Testing
     pending.append(.changed(displacement: 0.04, velocity: 1), arrival: arrival(4))
     pending.append(.ended(displacement: 0.05, velocity: 1, action: .focusPrevious, mode: .plain), arrival: arrival(5))
 
-    #expect(pending.drainWithArrivals().map { $0.arrival?.eventUptime } == [2, 4, 5])
+    #expect(pending.drain().map { $0.arrival?.eventUptime } == [2, 4, 5])
 
     pending.append(.began(axis: .horizontal, displacement: 0.02, mode: .plain), arrival: arrival(6))
     pending.append(.ended(displacement: 0.05, velocity: 1, action: .focusPrevious, mode: .plain), arrival: arrival(7))

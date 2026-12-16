@@ -527,7 +527,7 @@ private func enabledCallbackState(unmodified: Bool = true, shortcut: Bool = fals
         pending.append(.changed(displacement: Double(index) / 1_000, velocity: 1))
     }
     pending.append(.ended(displacement: 0.099, velocity: 1, action: .focusPrevious, mode: .plain))
-    #expect(pending.drain() == [
+    #expect(pending.drain().map(\.event) == [
         .began(axis: .horizontal, displacement: 0.02, mode: .plain),
         .changed(displacement: 0.099, velocity: 1),
         .ended(displacement: 0.099, velocity: 1, action: .focusPrevious, mode: .plain),
@@ -541,7 +541,7 @@ private func enabledCallbackState(unmodified: Bool = true, shortcut: Bool = fals
     let completion = pending.takeCompletion()
     #expect(completion?.recognizerAction == .reorderPrevious)
     #expect(completion?.mode == .shortcut)
-    #expect(pending.drain().isEmpty)
+    #expect(pending.drain().map(\.event).isEmpty)
 }
 
 @Test(arguments: [
@@ -1043,7 +1043,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     pending.append(.began(axis: .horizontal, displacement: -0.02, mode: .plain))
     pending.append(.ended(displacement: -0.1, velocity: -1, action: .focusNext, mode: .plain))
     #expect(pending.hasCompletion)
-    #expect(pending.drain().count == 2)
+    #expect(pending.drain().map(\.event).count == 2)
     // The .began may do slow preview work on main before the .ended begins its transfer.
     #expect(pending.hasCompletion)
     #expect(pending.completionsInFlight == 1)
@@ -1110,7 +1110,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         feed([held] + contacts(dx: -0.05), at: start + 0.05, buttonDown: true)
         feed([held] + contacts(dx: -0.12), at: start + 0.1, buttonDown: true)
         feed([held], at: start + 0.15, buttonDown: true)
-        return state.pendingEvents.drain()
+        return state.pendingEvents.drain().map(\.event)
     }
     feed([held], at: 1, buttonDown: false)
     feed([held], at: 1.01, buttonDown: true)
@@ -1145,7 +1145,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
         feed([held] + contacts(count: count, dx: -0.05), at: start + 0.05)
         feed([held] + contacts(count: count, dx: -0.12), at: start + 0.1)
         feed([held], at: start + 0.15)
-        return state.pendingEvents.drain()
+        return state.pendingEvents.drain().map(\.event)
     }
     func switched(_ events: [GestureNavigationEvent]) -> Bool {
         events.contains { if case .ended(_, _, .focusNext?, .plain) = $0 { true } else { false } }
@@ -1209,7 +1209,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     feed([held] + two.map { GestureContact(id: $0.id, x: $0.x - 0.05, y: $0.y) }, at: 1.09)
     feed([held] + two.map { GestureContact(id: $0.id, x: $0.x - 0.12, y: $0.y) }, at: 1.14)
     feed([held], at: 1.19)
-    #expect(state.pendingEvents.drain().contains { if case .ended(_, _, .focusNext?, _) = $0 { true } else { false } })
+    #expect(state.pendingEvents.drain().map(\.event).contains { if case .ended(_, _, .focusNext?, _) = $0 { true } else { false } })
     #expect(asked == 1)
     // An answer for a press that already ended is ignored.
     feed([held], at: 2, buttonDown: false)
@@ -1232,7 +1232,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     feed(contacts(dx: -0.08), at: 1.08, buttonDown: true)
     #expect(state.heldClickContactIDs.isEmpty)
     feed([], at: 1.1, buttonDown: true)
-    #expect(state.pendingEvents.drain().contains { if case .ended(_, _, .focusNext?, _) = $0 { true } else { false } })
+    #expect(state.pendingEvents.drain().map(\.event).contains { if case .ended(_, _, .focusNext?, _) = $0 { true } else { false } })
 
     // A mouse held with no fingers down sends no frames: the last frame had the button
     // up, and the first landing frame sees it down. Fingers land one at a time.
@@ -1242,7 +1242,7 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
     #expect(state.heldClickContactIDs.isEmpty)
     feed(contacts(dx: -0.12), at: 2.1, buttonDown: true)
     feed([], at: 2.15, buttonDown: true)
-    #expect(state.pendingEvents.drain().contains { if case .ended(_, _, .focusNext?, _) = $0 { true } else { false } })
+    #expect(state.pendingEvents.drain().map(\.event).contains { if case .ended(_, _, .focusNext?, _) = $0 { true } else { false } })
 }
 
 /// A held click and a two-finger scroll are three contacts. Stagehand used to own them

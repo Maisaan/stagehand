@@ -29,14 +29,9 @@ struct GestureEventBuffer {
         if case .ended = buffered.event { buffered.axis != nil } else { false }
     }
 
-    /// Hands every queued event to delivery. Each completion stays counted until
-    /// `completionDelivered()` is called for it.
-    mutating func drain() -> [GestureNavigationEvent] {
-        drainWithArrivals().map(\.event)
-    }
-
-    /// `drain()`, with the frame each event came from.
-    mutating func drainWithArrivals() -> [(event: GestureNavigationEvent, arrival: InputArrival?)] {
+    /// Hands every queued event to delivery, with the frame each came from. Each
+    /// completion stays counted until `completionDelivered()` is called for it.
+    mutating func drain() -> [(event: GestureNavigationEvent, arrival: InputArrival?)] {
         completionsInFlight += events.count { if case .ended = $0.event { true } else { false } }
         let result = events.map { ($0.event, $0.arrival) }
         events.removeAll(keepingCapacity: true)

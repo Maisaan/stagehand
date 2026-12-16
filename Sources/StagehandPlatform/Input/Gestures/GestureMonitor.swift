@@ -86,7 +86,7 @@ final class GestureMonitor {
                     guard let self, self.isRunning, self.generation == activeGeneration else { return }
                     let (events, failure) = gestureCallbackState.withLock { state in
                         state.deliveryScheduled = false
-                        return (state.pendingEvents.drainWithArrivals(), state.failure)
+                        return (state.pendingEvents.drain(), state.failure)
                     }
                     for (event, arrival) in events {
                         guard self.isRunning, self.generation == activeGeneration else { return }
