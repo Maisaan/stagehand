@@ -67,6 +67,26 @@ extension StagehandModel {
             return
         }
         guard !isRunning else { return }
+        guard let (arrangement, waitingPIDs) = startPreconditions() else { return }
+        warning = nil
+        if !waitingPIDs.isEmpty {
+            diagnostics.record("start_with_applications_set_aside", details: [
+                "pids": waitingPIDs.map(String.init).sorted().joined(separator: ","),
+                "apps": Self.bundleIdentifiers(waitingPIDs).joined(separator: ",")
+            ])
+            setAsidePIDs = waitingPIDs
+            updateSetAsideNotice()
+        }
+        overlays.hide()
+        windows = MainThreadActivity.during("start scan") { windowSystem.start() }
+            .filter { !setAsidePIDs.contains($0.pid) }
+        restoreSavedLayoutOnce()
+        applyDisplays(arrangement, anchoringNewDisplays: true)
+        adoptScannedWindows()
+        beginManaging(automaticRecovery: automaticRecovery)
+    }
+
+    private func startPreconditions() -> (arrangement: DisplayArrangement, waitingPIDs: Set<pid_t>)? {
         _ = windowSystem.recoverInterruptedSession()
         // Windows of an app that stopped answering stay journaled and come back when it
         // answers; only other causes, such as another Stagehand or another Desktop, block.
@@ -86,7 +106,7 @@ extension StagehandModel {
             showRecoveryWarning("Stagehand couldn't restore every window from its interrupted session"
                 + (names.isEmpty ? "" : " (\(names.joined(separator: ", ")))")
                 + ". Try Start again when their apps respond.")
-            return
+            return nil
         }
         let arrangement = displayArrangement
         guard arrangement.managedDisplays.isManageable else {
@@ -94,25 +114,17 @@ extension StagehandModel {
                 "reason": "display_arrangement_unsupported", "screenCount": String(arrangement.displays.count)
             ])
             warning = Self.unsupportedArrangementWarning
-            return
+            return nil
         }
         guard desktopScope.bindToCurrentDesktop() else {
             diagnostics.record("start_failed", details: ["reason": "desktop_unavailable"])
             warning = "Stagehand couldn't identify the current macOS Desktop, so it left your windows unchanged."
-            return
+            return nil
         }
-        warning = nil
-        if !waitingPIDs.isEmpty {
-            diagnostics.record("start_with_applications_set_aside", details: [
-                "pids": waitingPIDs.map(String.init).sorted().joined(separator: ","),
-                "apps": Self.bundleIdentifiers(waitingPIDs).joined(separator: ",")
-            ])
-            setAsidePIDs = waitingPIDs
-            updateSetAsideNotice()
-        }
-        overlays.hide()
-        windows = MainThreadActivity.during("start scan") { windowSystem.start() }
-            .filter { !setAsidePIDs.contains($0.pid) }
+        return (arrangement, waitingPIDs)
+    }
+
+    private func restoreSavedLayoutOnce() {
         if !savedLayoutConsidered {
             savedLayoutConsidered = true
             if state.spaces.allSatisfy(\.windowIDs.isEmpty), let layoutStore {
@@ -131,7 +143,9 @@ extension StagehandModel {
                 }
             }
         }
-        applyDisplays(arrangement, anchoringNewDisplays: true)
+    }
+
+    private func adoptScannedWindows() {
         // Pausing returned every window to its frame from before Stagehand, so a
         // known window keeps the height chosen while Stagehand ran; only a window
         // seen for the first time takes its current height.
@@ -150,6 +164,9 @@ extension StagehandModel {
             state.focus(windowID: focused, inSpace: space)
             focusHistory.record(windowID: focused)
         }
+    }
+
+    private func beginManaging(automaticRecovery: Bool) {
         isRunning = true
         // Running again: no earlier session end applies, and nothing is left to watch for.
         preferences.removeObject(forKey: Self.lastSessionEndKey)
