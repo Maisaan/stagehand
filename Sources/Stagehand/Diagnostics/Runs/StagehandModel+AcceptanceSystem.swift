@@ -63,35 +63,11 @@ final class AcceptanceEvents {
 /// `--acceptance-system`: a display scaling change and a native Desktop switch, each
 /// reported as ok, FAIL, or not run with the missing prerequisite.
 extension StagehandModel {
-    struct SystemStageReport {
-        var lines: [String] = []
-        var failures = 0
-        private var outcomes: [String] = []
-
-        var summary: String { outcomes.joined(separator: ", ") }
-
-        mutating func record(_ check: String, failures found: [String], ok detail: String) {
-            if found.isEmpty {
-                lines.append("\(check): ok (\(detail))")
-                outcomes.append("\(check.lowercased()) ok")
-            } else {
-                lines += found.map { "FAIL: \(check.lowercased()): \($0)" }
-                failures += found.count
-                outcomes.append("\(check.lowercased()) FAIL")
-            }
-        }
-
-        mutating func notRun(_ check: String, _ reason: String) {
-            lines.append("\(check): not run (\(reason))")
-            outcomes.append("\(check.lowercased()) not run")
-        }
-    }
-
     private static let displayChangeTimeout: Duration = .seconds(10)
     private static let desktopSwitchTimeout: Duration = .seconds(5)
     private static let layoutTimeout: Duration = .seconds(6)
 
-    func acceptanceSystemStage(system: WindowSystem, typed: inout [TypedProbe]) async -> SystemStageReport {
+    func acceptanceSystemStage(system: WindowSystem, typed: inout [TypedProbe]) async -> StageReport {
         let events = AcceptanceEvents()
         let previousEventObserver = diagnostics.eventObserver
         let previousStateChange = onStateChange
@@ -116,7 +92,7 @@ extension StagehandModel {
             NotificationCenter.default.removeObserver(screenToken)
             NSWorkspace.shared.notificationCenter.removeObserver(spaceToken)
         }
-        var report = SystemStageReport()
+        var report = StageReport()
         await acceptanceScalingChange(system: system, events: events, report: &report)
         await acceptanceDesktopSwitch(system: system, events: events, typed: &typed, report: &report)
         return report
@@ -125,7 +101,7 @@ extension StagehandModel {
     // MARK: Scaling
 
     private func acceptanceScalingChange(system: WindowSystem, events: AcceptanceEvents,
-                                         report: inout SystemStageReport) async {
+                                         report: inout StageReport) async {
         let check = "Scaling change"
         guard let display = DisplayModeSwitch.activeBuiltInDisplay(),
               let modes = DisplayModeSwitch(display: display) else {
@@ -239,7 +215,7 @@ extension StagehandModel {
     // MARK: Desktop switch
 
     private func acceptanceDesktopSwitch(system: WindowSystem, events: AcceptanceEvents,
-                                         typed: inout [TypedProbe], report: inout SystemStageReport) async {
+                                         typed: inout [TypedProbe], report: inout StageReport) async {
         let check = "Desktop switch"
         let readiness = DesktopSwitchReadiness.check(
             displays: DisplaySpaces.current(),
