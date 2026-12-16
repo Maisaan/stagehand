@@ -64,20 +64,12 @@ extension StagehandModel {
     }
 
     func saveColors(_ colors: [NSColor], forKey key: String) {
-        preferences.set(colors.map {
-            [$0.redComponent, $0.greenComponent, $0.blueComponent]
-        }, forKey: key)
+        preferences.set(colors.map(Self.encodedColor), forKey: key)
     }
 
     static func savedColor(forKey key: String, in defaults: UserDefaults,
                                    alpha: CGFloat = 1) -> NSColor? {
-        guard let values = defaults.array(forKey: key), values.count == 3 else {
-            return nil
-        }
-        let components = values.compactMap { ($0 as? NSNumber)?.doubleValue }
-        guard components.count == 3, components.allSatisfy({ (0 ... 1).contains($0) }) else { return nil }
-        return NSColor(srgbRed: components[0], green: components[1], blue: components[2],
-                       alpha: alpha)
+        defaults.array(forKey: key).flatMap { decodedColor($0, alpha: alpha) }
     }
 
     static func savedColors(
@@ -87,12 +79,18 @@ extension StagehandModel {
         alpha: CGFloat = 1
     ) -> [NSColor]? {
         guard let saved = defaults.array(forKey: key), saved.count == count else { return nil }
-        let colors = saved.compactMap { value -> NSColor? in
-            guard let values = value as? [NSNumber], values.count == 3 else { return nil }
-            let components = values.map(\.doubleValue)
-            guard components.allSatisfy({ (0 ... 1).contains($0) }) else { return nil }
-            return NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: alpha)
-        }
+        let colors = saved.compactMap { decodedColor($0, alpha: alpha) }
         return colors.count == count ? colors : nil
+    }
+
+    private static func encodedColor(_ color: NSColor) -> [CGFloat] {
+        [color.redComponent, color.greenComponent, color.blueComponent]
+    }
+
+    private static func decodedColor(_ value: Any, alpha: CGFloat) -> NSColor? {
+        guard let values = value as? [NSNumber], values.count == 3 else { return nil }
+        let components = values.map(\.doubleValue)
+        guard components.allSatisfy({ (0 ... 1).contains($0) }) else { return nil }
+        return NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: alpha)
     }
 }
