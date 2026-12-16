@@ -18,10 +18,7 @@ public enum ProcessLaunchDate {
     /// Nil when no process has that pid.
     static func kernelStartDate(pid: pid_t) -> Date? {
         guard pid > 0 else { return nil }
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&name, UInt32(name.count), &info, &size, nil, 0) == 0,
+        guard let (info, size) = KernelProcessInfo.record(pid: pid),
               size == MemoryLayout<kinfo_proc>.stride,
               info.kp_proc.p_pid == pid else { return nil }
         let start = info.kp_proc.p_starttime

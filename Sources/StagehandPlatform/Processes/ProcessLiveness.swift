@@ -10,11 +10,8 @@ enum ProcessLiveness {
     /// `NSWorkspace.didTerminateApplicationNotification` or sets `isTerminated`.
     nonisolated static func isAlive(_ pid: pid_t) -> Bool {
         guard pid > 0 else { return false }
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.size
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        let status = sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0)
-        guard status == 0, size >= MemoryLayout<kinfo_proc>.size else { return false }
+        guard let (info, size) = KernelProcessInfo.record(pid: pid),
+              size >= MemoryLayout<kinfo_proc>.size else { return false }
         return Int32(info.kp_proc.p_stat) != Int32(SZOMB) && (info.kp_proc.p_flag & P_WEXIT) == 0
     }
 
