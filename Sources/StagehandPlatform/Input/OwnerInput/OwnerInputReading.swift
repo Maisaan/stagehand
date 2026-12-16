@@ -16,7 +16,7 @@ public enum OwnerInputKind: String, CaseIterable, Sendable {
     private static let kindByEventType: [UInt32: OwnerInputKind] = Dictionary(
         eventTypes.flatMap { kind, types in types.map { ($0, kind) } }, uniquingKeysWith: { first, _ in first })
 
-    static let eventMask: CGEventMask = kindByEventType.keys.reduce(0) { $0 | (CGEventMask(1) << CGEventMask($1)) }
+    static let eventMask = eventTapMask(for: kindByEventType.keys)
 
     init?(eventType: UInt32) {
         guard let kind = Self.kindByEventType[eventType] else { return nil }

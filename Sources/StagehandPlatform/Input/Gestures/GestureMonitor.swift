@@ -21,7 +21,7 @@ final class GestureMonitor {
     private var device: UnsafeMutableRawPointer?
     private var unregister: (@convention(c) (UnsafeMutableRawPointer, ContactCallback) -> Void)?
     private var stopDevice: (@convention(c) (UnsafeMutableRawPointer) -> Void)?
-    private var scrollTap: InputTapThread?
+    private var scrollTap: EventTapThread?
     private var generation: UInt64 = 0
 
     func start(fingerCount: Int = 4, unmodifiedEnabled: Bool, shortcutEnabled: Bool,
@@ -198,8 +198,7 @@ final class GestureMonitor {
     }
 
     private func installScrollTap() -> Bool {
-        let scrollTap = InputTapThread()
-        guard scrollTap.start() else { return false }
+        guard let scrollTap = EventTapThread.startAppInputTap() else { return false }
         self.scrollTap = scrollTap
         return true
     }

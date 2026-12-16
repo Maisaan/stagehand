@@ -28,10 +28,7 @@ public final class OwnerInputMonitor: @unchecked Sendable {
     private let environment: Environment
     private let syntheticSourcePIDs: Set<Int64>
     private let recorder: OSAllocatedUnfairLock<OwnerInputRecorder?> = .init(initialState: nil)
-    // Written on the tap thread before `ready` is signaled, then only read.
-    private var tap: CFMachPort?
-    private var runLoop: CFRunLoop?
-    private let ready = DispatchSemaphore(value: 0)
+    private var tapThread: EventTapThread?
     private var started = false
     private var finalReading: OwnerInputReading?
 
@@ -53,29 +50,12 @@ public final class OwnerInputMonitor: @unchecked Sendable {
         if let hidden = environment.inputHiddenReason() { initial.noteBlindSpot(hidden) }
         let recorderAtStart = initial
         recorder.withLock { $0 = recorderAtStart }
-        // The thread retains this object until its run loop exits after `stop()`.
-        let thread = Thread { [self] in
-            let context = Unmanaged.passUnretained(self).toOpaque()
-            guard let tap = environment.createTap(OwnerInputKind.eventMask, ownerInputTapCallback, context) else {
-                ready.signal()
-                return
-            }
-            self.tap = tap
-            runLoop = CFRunLoopGetCurrent()
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
-            environment.setTapEnabled(tap, true)
-            ready.signal()
-            // Invalidating the tap from another thread does not wake this run loop, so
-            // `stop()` also stops it. The validity check covers a stop that lands first.
-            while CFMachPortIsValid(tap),
-                  CFRunLoopRunInMode(.defaultMode, 1e10, false) != .stopped {}
-        }
-        thread.name = "Stagehand owner input tap"
-        thread.qualityOfService = .userInteractive
-        thread.start()
-        ready.wait()
-        if tap == nil { noteBlindSpot("the input tap could not be created") }
+        let createTap = environment.createTap
+        let thread = EventTapThread(name: "Stagehand owner input tap", createTap: { context in
+            createTap(OwnerInputKind.eventMask, ownerInputTapCallback, context)
+        }, setTapEnabled: environment.setTapEnabled)
+        tapThread = thread
+        if !thread.start(callbackTarget: self) { noteBlindSpot("the input tap could not be created") }
     }
 
     public func stop() -> OwnerInputReading {
@@ -87,11 +67,7 @@ public final class OwnerInputMonitor: @unchecked Sendable {
             return recording?.reading
         } ?? .unknown(reason: "the monitor was not started")
         finalReading = reading
-        if let tap {
-            environment.setTapEnabled(tap, false)
-            CFMachPortInvalidate(tap)
-            if let runLoop { CFRunLoopStop(runLoop) }
-        }
+        tapThread?.stop()
         return reading
     }
 
@@ -107,7 +83,7 @@ public final class OwnerInputMonitor: @unchecked Sendable {
             recording?.noteBlindSpot(reason)
             return recording != nil
         }
-        if stillRecording, let tap { environment.setTapEnabled(tap, true) }
+        if stillRecording { tapThread?.reenable() }
     }
 
     private func noteBlindSpot(_ reason: String) {
@@ -118,7 +94,7 @@ public final class OwnerInputMonitor: @unchecked Sendable {
 private let ownerInputTapCallback: CGEventTapCallBack = { _, type, event, context in
     guard let context else { return Unmanaged.passUnretained(event) }
     let monitor = Unmanaged<OwnerInputMonitor>.fromOpaque(context).takeUnretainedValue()
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+    if type.disablesTap {
         monitor.tapWasDisabled(type)
     } else {
         let now = ProcessInfo.processInfo.systemUptime

@@ -8,7 +8,7 @@ import StagehandCore
 /// Failed transfers discard buffered input with a mandatory UI notification callback rather
 /// than send it to an unverified window. This is not protection against secure input mode.
 ///
-/// The event tap runs on its own thread (`KeyboardTapThread`): every keystroke on the system
+/// The event tap runs on its own thread (`EventTapThread.startKeyboardTap`): every keystroke on the system
 /// waits for its callback, so the decision to consume or pass an event is made under a lock
 /// without touching the main thread. Callbacks and event posting hop to the main actor.
 @MainActor
@@ -42,7 +42,7 @@ public final class FocusInputGate {
 
     let core = OSAllocatedUnfairLock(uncheckedState: GateState())
     var deadlines: [UInt64: DispatchWorkItem] = [:]
-    var tapThread: KeyboardTapThread?
+    var tapThread: EventTapThread?
     var tapGeneration: UInt64 = 0
     var availabilityWatch: DispatchSourceTimer?
     private let transferTimeoutMilliseconds: Int
@@ -93,10 +93,10 @@ public final class FocusInputGate {
             setTapAvailable(false)
             return
         }
-        let thread = KeyboardTapThread { [weak self] type, event in
+        let handler = KeyboardTapHandler { [weak self] type, event in
             self?.receiveFromTap(type: type, event: event) ?? false
         }
-        guard thread.start() else {
+        guard let thread = EventTapThread.startKeyboardTap(handler: handler) else {
             setTapAvailable(false)
             return
         }

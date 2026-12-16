@@ -4,7 +4,7 @@ import os
 /// Event types the input tap filters: scroll wheel plus the gesture family AppKit turns
 /// into `touches*WithEvent`, `swipe(with:)`, and begin/end gesture. Core Graphics has no
 /// public names for the gesture types; the raw values are `NSEvent.EventType`'s.
-let suppressibleEventTypeMask: CGEventMask = [
+let suppressibleEventTypeMask = eventTapMask(for: [
     CGEventType.scrollWheel.rawValue,
     UInt32(NSEvent.EventType.beginGesture.rawValue),
     UInt32(NSEvent.EventType.endGesture.rawValue),
@@ -13,7 +13,7 @@ let suppressibleEventTypeMask: CGEventMask = [
     dockControlEventType,
     // Passed through untouched; seen only to tell real pointer drags from Stagehand's own.
     CGEventType.leftMouseDragged.rawValue
-].reduce(0) { $0 | (CGEventMask(1) << CGEventMask($1)) }
+])
 
 /// kCGSEventDockControl: the events WindowServer sends the Dock for its trackpad gestures,
 /// including the swipe between Spaces (HID type 23, kIOHIDEventTypeDockSwipe). Private;
@@ -22,8 +22,8 @@ let suppressibleEventTypeMask: CGEventMask = [
 let dockControlEventType: UInt32 = 30
 
 private let inputTapCallback: CGEventTapCallBack = { _, type, event, context in
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        if let context { Unmanaged<InputTapThread>.fromOpaque(context).takeUnretainedValue().reenable() }
+    if type.disablesTap {
+        if let context { Unmanaged<EventTapThread>.fromOpaque(context).takeUnretainedValue().reenable() }
         return Unmanaged.passUnretained(event)
     }
     let kind: SuppressibleInputEvent = if type == .scrollWheel {
@@ -56,48 +56,10 @@ private let inputTapCallback: CGEventTapCallBack = { _, type, event, context in
 /// Hosts the input tap on its own run loop. The tap filters every scroll and gesture
 /// event on the system, so it must not wait behind Accessibility calls on the main
 /// thread. Its callback only reads `gestureCallbackState`, which is lock-protected.
-final class InputTapThread: @unchecked Sendable {
-    // Written on the tap thread before `ready` is signaled, then only read.
-    private var tap: CFMachPort?
-    private var runLoop: CFRunLoop?
-    private let ready = DispatchSemaphore(value: 0)
-
-    func start() -> Bool {
-        // The thread retains this object until its run loop exits after `stop()`.
-        let thread = Thread { [self] in
-            let context = Unmanaged.passUnretained(self).toOpaque()
-            guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
-                                              options: .defaultTap, eventsOfInterest: suppressibleEventTypeMask,
-                                              callback: inputTapCallback, userInfo: context) else {
-                ready.signal()
-                return
-            }
-            self.tap = tap
-            runLoop = CFRunLoopGetCurrent()
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .defaultMode)
-            CGEvent.tapEnable(tap: tap, enable: true)
-            ready.signal()
-            // Invalidating the tap from another thread does not wake this run loop, so
-            // `stop()` also stops it. The validity check covers a stop that lands first.
-            while CFMachPortIsValid(tap),
-                  CFRunLoopRunInMode(.defaultMode, 1e10, false) != .stopped {}
-        }
-        thread.name = "Stagehand input tap"
-        thread.qualityOfService = .userInteractive
-        thread.start()
-        ready.wait()
-        return tap != nil
-    }
-
-    func reenable() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-    }
-
-    func stop() {
-        guard let tap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        CFMachPortInvalidate(tap)
-        if let runLoop { CFRunLoopStop(runLoop) }
+extension EventTapThread {
+    static func startAppInputTap() -> EventTapThread? {
+        let tapThread = sessionTap(named: "Stagehand input tap", eventsOfInterest: suppressibleEventTypeMask,
+                                   callback: inputTapCallback)
+        return tapThread.start(callbackTarget: tapThread) ? tapThread : nil
     }
 }

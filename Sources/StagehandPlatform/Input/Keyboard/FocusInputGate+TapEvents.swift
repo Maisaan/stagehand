@@ -4,7 +4,7 @@ extension FocusInputGate {
     /// Runs on the tap thread. Returns true when the event is consumed. Internal so tests
     /// can drive the off-main path with synthetic events.
     nonisolated func receiveFromTap(type: CGEventType, event: CGEvent) -> Bool {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if type.disablesTap {
             // Events may have bypassed the tap already. Drop held input, stop protecting,
             // and let the main actor re-enable the tap with backoff.
             let discarded = core.withLockUnchecked { state -> Int in
