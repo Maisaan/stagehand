@@ -90,6 +90,7 @@ extension StagehandModel {
         var report = StageReport()
         await acceptanceScalingChange(system: system, events: events, report: &report)
         await acceptanceDesktopSwitch(system: system, events: events, typed: &typed, report: &report)
+        if isManaging { await gatherWindowsIntoCurrentSpace() }
         return report
     }
 

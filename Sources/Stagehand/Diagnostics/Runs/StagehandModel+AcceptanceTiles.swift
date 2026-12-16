@@ -5,10 +5,7 @@ import StagehandPlatform
 extension StagehandModel {
     static let acceptanceTileSteps = 7
 
-    func acceptanceTiles(system: WindowSystem,
-                         typed: inout [TypedProbe]) async -> (steps: Int, failures: [String]) {
-        var failures: [String] = []
-        var steps = 0
+    func gatherWindowsIntoCurrentSpace() async {
         let home = state.activeSpaceIndex
         if let away = state.spaces.indices.first(where: { $0 != home && !state.spaces[$0].windowIDs.isEmpty }) {
             navigate(.goToSpace(index: away))
@@ -16,6 +13,14 @@ extension StagehandModel {
             navigate(.moveToSpace(index: home, follow: true))
             await waitUntilIdle()
         }
+    }
+
+    func acceptanceTiles(system: WindowSystem,
+                         typed: inout [TypedProbe]) async -> (steps: Int, failures: [String]) {
+        var failures: [String] = []
+        var steps = 0
+        let home = state.activeSpaceIndex
+        await gatherWindowsIntoCurrentSpace()
         guard state.activeSpaceIndex == home, state.currentSpace.windowIDs.count == 3 else {
             return (0, ["FAIL: could not gather the three windows into one space for the tile check"])
         }
