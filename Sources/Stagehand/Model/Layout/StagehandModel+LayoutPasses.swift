@@ -3,9 +3,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
-    // Read accepted sizes after focus, then repack and center app-constrained windows.
-    // Repacking may reveal another window. Bound this by the number of windows;
-    // the input gate's deadline also applies to the whole transition.
     func runLayoutPasses(_ context: LayoutContext, _ layout: inout LayoutPass) async -> LayoutOutcome? {
         let maximumPass = state.currentSpace.windowIDs.count
         for pass in 0...maximumPass {
@@ -80,15 +77,10 @@ extension StagehandModel {
 
     private func writeFrames(of visible: [WindowPlacement], slideStarts: [String: CGRect]?, pass: Int,
                              _ context: LayoutContext, _ layout: inout LayoutPass) {
-        // Position neighbors first. Raising the focused real window last keeps clamped neighbors behind it.
         for placement in visible.sorted(by: { !$0.isFocused && $1.isFocused }) {
-            // A correction pass only writes windows whose geometry actually changed.
             var preparedFrame = placement.frame
             if let start = slideStarts?[placement.windowID] { preparedFrame.origin.x = start.minX }
             if pass > 0, layout.acceptedFrames[placement.windowID] == preparedFrame { continue }
-            // A sliding window is where the slide starts: a frame Stagehand wrote and
-            // verified or the last scan read. Only a window without one is read now.
-            // A parked window is always written; its logical frame is not its position.
             let current = windowSystem.isParked(windowID: placement.windowID)
                 ? nil : context.slideFrom?[placement.windowID] ?? MainThreadActivity.during("layout current frame read") {
                     windowSystem.frame(windowID: placement.windowID)
@@ -119,9 +111,6 @@ extension StagehandModel {
         if context.request == .navigation { emptySpace.release() }
         guard context.slideFrom == nil else { return nil }
         if context.request == .navigation, pass == 0 {
-            // Show the destination at once: raise it and clear the outgoing
-            // windows before the slow part, the app's activation. Waiting
-            // for activation kept the old space on screen until it finished.
             windowSystem.raiseWithoutActivating(windowID: record.id)
             let shownIDs = Set(layout.placements.filter(\.isVisible).map(\.windowID)).subtracting(layout.heldElsewhere)
             let frames = layout.placements.framesByWindowID
@@ -136,8 +125,6 @@ extension StagehandModel {
         return nil
     }
 
-    // A slide's windows were matched or written just above. A space
-    // switch reads back after activation, when an app may have resized.
     private func readBackFrames(of visible: [WindowPlacement], _ context: LayoutContext,
                                 _ layout: LayoutPass) async -> [String: CGRect]? {
         guard context.slideFrom == nil else { return layout.acceptedFrames }
@@ -213,7 +200,6 @@ extension StagehandModel {
         let written = MainThreadActivity.during("layout frame write") {
             windowSystem.setFrame(windowID: windowID, frame: target)
         }
-        // setFrame verified an accepted write to within a point; read back a refusal.
         let actual: CGRect? = written ? target : MainThreadActivity.during("layout refused write readback") {
             windowSystem.frame(windowID: windowID)
         }

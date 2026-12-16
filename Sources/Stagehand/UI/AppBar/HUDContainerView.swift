@@ -1,17 +1,13 @@
 import AppKit
 import QuartzCore
 
-/// One hosting view survives consecutive navigation changes. Its parent layer alone moves;
-/// no window geometry or managed application participates in the decorative transition.
 @MainActor
 final class HUDContainerView: NSView {
     static let padding = NavigationHUDGeometry.padding
     private let animatedView = NSView()
     let hostingView: NSView
     var attachedToNotch = false
-    /// Where the content sits in the container; nil insets it by the padding on every side.
     var contentRect: CGRect?
-    /// Content at the bottom of the screen grows from and sinks toward its bottom edge.
     let anchoredToBottom: Bool
     private var motionConfiguration = InterfaceAnimationConfiguration.default
     private var hiddenTravel: CGFloat {
@@ -22,8 +18,6 @@ final class HUDContainerView: NSView {
 
     convenience init(model: NavigationHUDModel) {
         let hosting = FirstMouseHostingView(rootView: NavigationHUD(model: model))
-        // The container sizes the hosting view by frame and never asks for its fitting
-        // size, so SwiftUI's minimum, intrinsic, and maximum measurements are wasted work.
         hosting.sizingOptions = []
         self.init(hostingView: hosting)
     }
@@ -33,8 +27,6 @@ final class HUDContainerView: NSView {
         self.anchoredToBottom = anchoredToBottom
         super.init(frame: .zero)
         wantsLayer = true
-        // The top edge is flush with the physical camera housing on notched displays.
-        // Clip translation there so content never travels over the menu bar.
         layer?.masksToBounds = true
         animatedView.wantsLayer = true
         addSubview(animatedView)
@@ -42,18 +34,14 @@ final class HUDContainerView: NSView {
         animatedView.layer?.shadowColor = NSColor.black.cgColor
         animatedView.layer?.shadowRadius = 12
         animatedView.layer?.shadowOffset = CGSize(width: 0, height: -4)
-        // Accepting mouse events, the panel receives the pointer's moves over its
-        // transparent padding too, which the local monitor needs to let that padding go.
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect],
                                        owner: self))
     }
 
-    /// The tracking area exists for the local monitor; the moves go no further.
     override func mouseMoved(with event: NSEvent) {}
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Liquid Glass casts its own shadow; a second layer shadow would double it.
     private var castsLayerShadow: Bool {
         if #available(macOS 26, *) { return attachedToNotch }
         return true
@@ -76,9 +64,6 @@ final class HUDContainerView: NSView {
         guard !reduceMotion else { return CATransform3DIdentity }
         let scale = CGFloat(motionConfiguration.hiddenHUDScale)
         let size = animatedView.bounds.size
-        // AppKit owns this backing layer's bottom-left anchor and resets custom anchors
-        // at commit. Compensate the scale in the transform to keep its top (or bottom)
-        // center fixed.
         let x = size.width * (1 - scale) / 2
         let y = anchoredToBottom ? -hiddenTravel : size.height * (1 - scale) + hiddenTravel
         return CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), scale, scale, 1)

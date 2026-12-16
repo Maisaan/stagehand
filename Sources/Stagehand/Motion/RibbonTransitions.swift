@@ -20,11 +20,9 @@ func shouldSlideRibbon(from previousState: WorkspaceState, to state: WorkspaceSt
     if hadPreview { return true }
     guard let previous = previousState.focusedWindowID, let next = state.focusedWindowID,
           previous != next else { return previousState.focusedWindowID != state.focusedWindowID }
-    // Focus moving within one tile keeps the tile's place, so the ribbon stays.
     return !focusStaysInTile(from: previous, to: next, previousState: previousState, state: state)
 }
 
-/// Both windows share a tile in the active space before and after the change.
 private func focusStaysInTile(from previous: String, to next: String,
                               previousState: WorkspaceState, state: WorkspaceState) -> Bool {
     guard let tile = state.currentSpace.tileIndex(of: next),

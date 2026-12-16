@@ -4,13 +4,8 @@ struct NavigationHUDGeometry {
     static let padding: CGFloat = 16
     let contentFrame: CGRect
     let attachedToNotch: Bool
-    /// Navigation keeps the panel at the widest bar's frame, so a new window count, such
-    /// as every switch between Spaces, only lays the bar out again inside it. Resizing the
-    /// panel is a synchronous WindowServer round trip: 150-900 ms stalls under load on
-    /// 2026-10-26, with a fifth of that spent in Stagehand.
     let panelFrame: CGRect
 
-    /// The bar inside the panel, in the panel's coordinates.
     var contentInPanel: CGRect {
         contentFrame.offsetBy(dx: -panelFrame.minX, dy: -panelFrame.minY)
     }
@@ -42,7 +37,6 @@ struct NavigationHUDGeometry {
             return CGRect(x: left, y: top - height, width: width, height: height)
         }
         let contentFrame = frame(width: min(limit, desiredWidth))
-        // Centered and clamped the same way, a narrower bar lies within the widest one.
         let padded = (warningHeight == nil ? frame(width: limit) : contentFrame)
             .insetBy(dx: -padding, dy: -padding)
         return Self(contentFrame: contentFrame, attachedToNotch: attached,

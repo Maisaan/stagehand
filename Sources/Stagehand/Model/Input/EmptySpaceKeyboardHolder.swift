@@ -7,7 +7,6 @@ struct KeyboardHolderFocus: Equatable {
     var isConfirmed: Bool { applicationActive && windowKey }
 }
 
-/// Owns the keyboard on an empty space so typing cannot reach a parked app's window.
 @MainActor
 protocol EmptySpaceKeyboardHolding: AnyObject {
     var isFocused: Bool { get }
@@ -15,8 +14,6 @@ protocol EmptySpaceKeyboardHolding: AnyObject {
     func release()
 }
 
-/// An invisible 1-point window that keeps Stagehand active and key on an empty space.
-/// Clicks pass through to the desktop; typing and command keys go nowhere.
 @MainActor
 final class EmptySpaceKeyboardHolder: EmptySpaceKeyboardHolding {
     private let window: NSWindow = {
@@ -63,6 +60,5 @@ private final class KeyboardSinkWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
     override func keyDown(with event: NSEvent) {}
-    // Stagehand's menu would otherwise act on ⌘Q, ⌘, and Edit keys typed on an empty space.
     override func performKeyEquivalent(with event: NSEvent) -> Bool { true }
 }

@@ -2,7 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// Draws the focus border over one window and caches that window's native corner shape.
 @MainActor
 final class FocusBorderController {
     private let overlays: any NavigationPresenting
@@ -11,7 +10,6 @@ final class FocusBorderController {
     private let reportSquareWindow: (String, CGSize) -> Void
     private var reportedSquareWindowIDs: Set<String> = []
     private(set) var windowID: String?
-    /// The window frame the border was last drawn for, without its sheet.
     private(set) var frame: CGRect?
     private var windowCorner = CachedCorner()
     private var sheetCorner = CachedCorner()
@@ -30,9 +28,6 @@ final class FocusBorderController {
         self.reportSquareWindow = reportSquareWindow
     }
 
-    /// `refreshShape` re-reads the corner radius when the size changed or it is still
-    /// unresolved. A new window identity always reads it. `sheet` is an attached sheet
-    /// that gets its own edge-light outline unless `avoidsOverlay` is set.
     func show(windowID: String, frame: CGRect, sheet: AttachedSheetInfo? = nil, color: NSColor,
               refreshShape: Bool = true, raise: Bool = false) {
         overlays.setBorderColor(color)
@@ -67,7 +62,6 @@ final class FocusBorderController {
         overlays.updateBorder(frame: .zero, visible: false)
     }
 
-    /// Forgets the cached window without changing what is on screen.
     func reset() {
         windowID = nil
         frame = nil

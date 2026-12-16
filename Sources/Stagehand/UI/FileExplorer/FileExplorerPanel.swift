@@ -29,7 +29,6 @@ final class FileExplorerPanel: NSPanel, NSDraggingSource {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    // The header occupies the menu bar on either side of the physical camera.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     func present(on screen: NSScreen, reduceMotion: Bool) {
@@ -82,7 +81,6 @@ final class FileExplorerPanel: NSPanel, NSDraggingSource {
         }
     }
 
-    // Release the entire drop target immediately, even when Reduce Motion is off.
     func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
         dismiss(animated: false)
     }

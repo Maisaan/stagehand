@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A space's number on glass tinted with its colour, wherever a space is named.
 struct SpaceChip: View {
     let number: Int
     let color: NSColor

@@ -17,7 +17,6 @@ final class FocusBorderPanels {
 
     private func panel(at index: Int) -> OverlayPanel {
         if panels.indices.contains(index) { return panels[index] }
-        // Stay above clicked normal windows and below floating windows such as picture-in-picture.
         let panel = OverlayPanel(level: NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1))
         let borderView = BorderView()
         borderView.color = color
@@ -43,8 +42,6 @@ final class FocusBorderPanels {
             ? BorderView.sheetOwnerOpacity : 1
         let primaryTop = primary.frame.maxY
         let shown = pieces.indices.map(panel(at:))
-        // Frame changes remain synchronous, including throughout a native live resize.
-        // Each is a WindowServer round trip, which queues behind a slow window-list call.
         MainThreadActivity.during("borderWindow setFrame") {
             for (panel, piece) in zip(shown, pieces) {
                 let converted = AccessibilityCoordinates.flipped(piece.panel, primaryTop: primaryTop)
@@ -60,8 +57,6 @@ final class FocusBorderPanels {
         }
         let raised = shown.filter { !$0.isVisible || focusChanged || raiseBorder }
         if !raised.isEmpty {
-            // Relative ordering does not reliably raise a panel above another app's
-            // window. Front ordering is confined to the border's window level.
             MainThreadActivity.during("borderWindow orderFront") { raised.forEach { $0.orderFrontRegardless() } }
         }
         if focusChanged {

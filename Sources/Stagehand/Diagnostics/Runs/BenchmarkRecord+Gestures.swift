@@ -3,8 +3,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension BenchmarkRecord {
-    /// Synthetic swipes: fixed displacement schedules through the model's gesture handler, so the
-    /// production follow and settle run. Not trackpad recognition or delivery.
     struct GesturePhase: Encodable {
         let coverage = "modelPath"
         var gestures: [Gesture] = []
@@ -17,11 +15,8 @@ extension BenchmarkRecord {
 
     struct Gesture: Encodable {
         enum Outcome: String, Encodable {
-            /// The release queued the swipe's change.
             case commit
-            /// The follow was handed to `gesture.preview.restore`.
             case restore
-            /// A change that was not the swipe's own cut its follow.
             case interrupted
             case none
         }
@@ -30,14 +25,10 @@ extension BenchmarkRecord {
         var expected: Outcome
         var outcome: Outcome = .none
         var gestureID: Int?
-        /// The change the release queued; nil when it queued none.
         var changeID: Int?
-        /// Stimulus times from the gesture's planned start; actual is when main ran the handler.
         var plannedStimulusMs: [Double] = []
         var actualStimulusMs: [Double] = []
-        /// Nil when no live follow ran.
         var follow: Follow?
-        /// From the release, measured as a switch is.
         var release = Switch()
 
         var largestStimulusLagMs: Double { zip(actualStimulusMs, plannedStimulusMs).map { $0 - $1 }.max() ?? 0 }
@@ -47,7 +38,6 @@ extension BenchmarkRecord {
                  actualStimulusMs, largestStimulusLagMs, follow, release
         }
 
-        /// From what ended the follow and what the release queued.
         static func outcome(changeID: Int?, follow: Follow?) -> Outcome {
             if let follow, follow.handoff == "change", follow.handoffChangeID != changeID { return .interrupted }
             if changeID != nil { return .commit }
@@ -70,7 +60,6 @@ extension BenchmarkRecord {
         }
     }
 
-    /// A gesture's live follow, from `gesture_follow_ended`'s numbers. Touch times are the stimulus's planned start.
     struct Follow: Encodable {
         var handoff: String
         var settleOperation: String?
@@ -141,7 +130,6 @@ extension BenchmarkRecord {
         }
     }
 
-    /// A gesture that did not do what its schedule should, had no live follow, or whose commit was not confirmed.
     static func gestureFailures(_ phase: GesturePhase) -> [String] {
         var failures: [String] = []
         for (index, gesture) in phase.gestures.enumerated() {

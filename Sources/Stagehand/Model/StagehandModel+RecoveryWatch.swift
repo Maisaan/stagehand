@@ -1,9 +1,5 @@
 import AppKit
 
-/// Window recovery that has to wait for the user to come back. Accessibility reaches only
-/// the current Space's windows: a pause or quit while the user is on another Space or the
-/// lock screen cannot put windows back, and before this nothing tried again until Start
-/// (2026-10-26 11:56Z: seven windows stayed parked at the screen edges).
 extension StagehandModel {
     func armRecoveryWatch() {
         guard recoveryWatchTask == nil else { return }
@@ -52,7 +48,6 @@ extension StagehandModel {
         finishRecoveryIfReady()
     }
 
-    /// Once nothing is pending: stop watching, and start if launch was waiting for it.
     func finishRecoveryIfReady() {
         guard !windowSystem.hasPendingRecovery else { return }
         disarmRecoveryWatch()

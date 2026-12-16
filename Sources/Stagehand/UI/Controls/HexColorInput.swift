@@ -5,7 +5,6 @@ enum RGBHexColor {
     static func parse(_ text: String) -> NSColor? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let digits = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
-        // UInt32(_:radix:) also accepts a sign, so "+FFFFF" would parse.
         guard digits.count == 6, digits.allSatisfy(\.isHexDigit),
               let value = UInt32(digits, radix: 16) else { return nil }
         return NSColor(

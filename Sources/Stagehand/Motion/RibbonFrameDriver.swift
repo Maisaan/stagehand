@@ -6,7 +6,6 @@ import StagehandPlatform
 protocol RibbonFrameDriving: AnyObject {
     func start(display: CGDirectDisplayID, onFrame: @escaping (TimeInterval) -> Void) -> Bool
     func stop()
-    /// The display link's own interval for the tick being delivered, if it reports one.
     var frameInterval: TimeInterval? { get }
 }
 
@@ -32,10 +31,6 @@ final class SystemRibbonFrameDriver: NSObject, RibbonFrameDriving {
         }
         self.onFrame = onFrame
         self.displayLink = displayLink
-        // AX window moves are synchronous cross-process messages, not cheap layer
-        // updates. On a 120 Hz display, driving several visible ribbon windows at
-        // the panel maximum can exhaust the main-run-loop frame budget. A stable
-        // 60 Hz cadence is smoother than intermittently missing 120 Hz deadlines.
         let preferred = preferredRibbonFrameRate(maximum: screen.maximumFramesPerSecond)
         displayLink.preferredFrameRateRange = CAFrameRateRange(
             minimum: preferred,

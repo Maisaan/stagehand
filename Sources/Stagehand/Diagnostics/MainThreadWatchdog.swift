@@ -3,17 +3,6 @@ import Foundation
 import QuartzCore
 import StagehandPlatform
 
-/// Reports main-thread stalls to the diagnostic log. The keyboard tap, gestures,
-/// and ribbon frames all run on the main thread, so a stall there delays typing
-/// in every app. A background thread posts a block every 50 ms and measures how
-/// long it waited; a wait of `threshold` or more is recorded as
-/// `main_thread_stall` with the last diagnostic event before it, which names the
-/// phase that blocked, and with the `MainThreadActivity` labels sampled every
-/// 10 ms while it waited, which name the call that blocked. Idle while logging
-/// is off. Each stall also carries the main thread's own CPU time during the wait
-/// and the load average: CPU close to the wait means Stagehand was computing, CPU
-/// near zero means it was waiting, on another app's reply or, under high load, for
-/// a CPU at all.
 final class MainThreadWatchdog: @unchecked Sendable {
     static let interval: TimeInterval = 0.05
     static let thresholdMilliseconds = 50
@@ -21,11 +10,8 @@ final class MainThreadWatchdog: @unchecked Sendable {
 
     private let lock = NSLock()
     private var enabled = false
-    /// Labels sampled while the current post waits; read by the posted block.
     private var samples: [String: Int] = [:]
     private let report: @MainActor (_ waitedMilliseconds: Int, _ activity: String, _ details: [String: String]) -> Void
-    /// The main thread's Mach port, for reading its CPU time from the watchdog thread.
-    /// Captured in init, which the model runs on the main thread; kept for the process.
     private let mainThreadPort: thread_act_t = Thread.isMainThread ? pthread_mach_thread_np(pthread_self()) : 0
 
     init(report: @escaping @MainActor (_ waitedMilliseconds: Int, _ activity: String, _ details: [String: String]) -> Void) {
@@ -70,8 +56,6 @@ final class MainThreadWatchdog: @unchecked Sendable {
         MainThreadActivity.setEnabled(value)
     }
 
-    /// Most-sampled labels first, each with its share of the samples, e.g.
-    /// "observe AXWindowCreated pid=20569 x9, unlabeled x1".
     static func summary(_ samples: [String: Int]) -> String {
         guard !samples.isEmpty else { return "none" }
         return samples.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }

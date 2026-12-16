@@ -16,12 +16,9 @@ extension ShortcutBinding {
 
     public struct LoadResult: Sendable {
         public let bindings: [ShortcutBinding]
-        /// Saved bindings that were turned off or replaced, in user-facing words.
         public let issues: [String]
     }
 
-    /// Saved chords that fail validation revert to their default chord and are turned off,
-    /// so a stale or hand-edited preference can never capture ordinary typing or a system chord.
     public static func loadReportingIssues(from userDefaults: UserDefaults = .standard) -> LoadResult {
         guard let data = userDefaults.data(forKey: preferenceKey) else {
             return LoadResult(bindings: defaults, issues: [])
@@ -59,9 +56,6 @@ extension ShortcutBinding {
             if let owner = usedChords[chord] {
                 bindings[index].isEnabled = false
                 issues.append("\(bindings[index].title) was turned off because \(bindings[index].label) is also assigned to \(owner).")
-                // A binding added after these were saved has no saved state, so it
-                // would collide and be reported again at every launch. Saving it as
-                // off reports it once; the user can record another chord for it.
                 if savedByID[bindings[index].id] == nil { newDefaultTurnedOff = true }
             } else {
                 usedChords[chord] = bindings[index].title

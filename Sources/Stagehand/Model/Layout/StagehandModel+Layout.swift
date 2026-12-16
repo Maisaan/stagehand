@@ -2,7 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// The change queue and the layout, focus, parking, and ribbon motion of each change.
 extension StagehandModel {
     func failLayout(_ reason: String, details: [String: String] = [:]) -> LayoutOutcome {
         var context = workspaceDetails()
@@ -16,7 +15,6 @@ extension StagehandModel {
                              slideFrom: [String: CGRect]? = nil,
                              focusAlongsideSlide: Bool = false) async -> LayoutOutcome {
         let layoutStart = ContinuousClock.now
-        // Read before any await: work that outlives the change keeps its own ID.
         let changeID = activeChange?.id
         guard confirmHomeDesktop() else { return .interrupted }
         let arrangement = displayArrangement
@@ -30,8 +28,6 @@ extension StagehandModel {
             arrangement: arrangement, display: display, availableFrame: display.visibleFrame,
             sharedEdges: arrangement.sharedEdges(of: display.id)
         )
-        // Native frame setters and focus confirmation are separate operations. Never
-        // leave the old outline on screen or follow their intermediate notifications.
         isLayingOutWindows = true
         overlays.updateBorder(frame: .zero, visible: false)
         defer { isLayingOutWindows = false }
@@ -41,8 +37,6 @@ extension StagehandModel {
         return await finishLayout(context, layout)
     }
 
-    // Capture a new window's preferred height before the first managed size write.
-    // Accepted constraints belong to this layout pass, not the saved preference.
     private func captureMissingPreferredHeights() {
         let knownIDs = Set(windows.map(\.id))
         preferredHeights = preferredHeights.filter { knownIDs.contains($0.key) }
@@ -74,7 +68,6 @@ extension StagehandModel {
         }
         guard preferenceFocusStillMatches(context.request) else { return .completed }
         preferencesNeedLayout = false
-        // The destination is known now; focus is confirmed only after the slide.
         if context.request == .navigation { overlays.showNavigation(state: state, windows: windows) }
         if context.slideFrom != nil {
             if let outcome = await runSlideTransition(context, layout, visibleIDs: visibleIDs, sliding: sliding) {
@@ -107,14 +100,11 @@ extension StagehandModel {
         overlays.settleDesktopCards(state: state)
     }
 
-    /// Records a frame a layout wrote and verified, or accepted as matching.
     func noteAppliedFrame(_ frame: CGRect?, windowID: String) {
         frameMemory.lastApplied[windowID] = frame
         if let frame { frameMemory.known[windowID] = frame }
     }
 
-    /// The frame Stagehand last wrote or scanned; a parked window's logical frame.
-    /// Reads from the app only for a window it has never placed or scanned.
     func knownFrame(windowID: String) -> CGRect? {
         if windowSystem.isParked(windowID: windowID) { return windowSystem.frame(windowID: windowID) }
         return frameMemory.known[windowID] ?? windowSystem.frame(windowID: windowID)

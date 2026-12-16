@@ -51,8 +51,6 @@ struct NavigationHUD: View {
                                 if tile.windows.count == 1, let window = tile.windows.first {
                                     windowButton(window, appBarColor: appBarColor)
                                 } else {
-                                    // A multi-pane tile: its windows side by side on one shared
-                                    // backing, each still its own button.
                                     HStack(spacing: 0) {
                                         ForEach(tile.windows) { window in
                                             windowButton(window, appBarColor: appBarColor)
@@ -172,7 +170,6 @@ struct NavigationHUD: View {
     }
 }
 
-/// The black notch bar keeps its flat top against the camera; elsewhere the bar is glass.
 private struct AppBarSurface: ViewModifier {
     let attachedToNotch: Bool
 

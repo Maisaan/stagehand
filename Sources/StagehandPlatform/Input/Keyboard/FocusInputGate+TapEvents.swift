@@ -2,12 +2,8 @@ import AppKit
 import StagehandCore
 
 extension FocusInputGate {
-    /// Runs on the tap thread. Returns true when the event is consumed. Internal so tests
-    /// can drive the off-main path with synthetic events.
     nonisolated func receiveFromTap(type: CGEventType, event: CGEvent) -> Bool {
         if type.disablesTap {
-            // Events may have bypassed the tap already. Drop held input, stop protecting,
-            // and let the main actor re-enable the tap with backoff.
             let discarded = core.withLockUnchecked { state -> Int in
                 state.tapIsAvailable = false
                 return state.reset()
@@ -54,7 +50,6 @@ extension FocusInputGate {
             MainActor.assumeIsolated {
                 guard let self, self.tapGeneration == generation, let tapThread = self.tapThread else { return }
                 tapThread.reenable()
-                // Protection resumes only once macOS confirms the tap is enabled again.
                 guard tapThread.isEnabled else {
                     self.scheduleTapReenable(attempt: attempt + 1, generation: generation)
                     return
@@ -64,14 +59,12 @@ extension FocusInputGate {
         }
     }
 
-    /// Main-actor half of a tap-thread routing decision.
     func deliver(_ effects: RoutingEffects) {
         for token in effects.cancelledTokens { cancelDeadline(for: token) }
         if let token = effects.expiredToken { cancelDeadline(for: token) }
         if let token = effects.reservedToken {
             scheduleDeadline(token)
             startAvailabilityWatch()
-            // The handoff runs synchronously and adopts the reservation through beginTransfer.
             if let action = effects.navigationAction {
                 deliverNavigation(action, arrival: effects.navigationArrival)
             } else {
@@ -91,8 +84,6 @@ extension FocusInputGate {
         InputArrival.delivering(arrival) { onNavigationAction?(action) }
     }
 
-    /// No navigation claimed the typing, so it belongs to the window that had focus when it
-    /// was typed. Replay it there in order, as passing it through would have done.
     private func releaseReservedTransferIfUnadopted(_ token: UInt64) {
         let reserved = core.withLockUnchecked { state -> Bool in
             guard state.reservedTokens.contains(token) else { return false }

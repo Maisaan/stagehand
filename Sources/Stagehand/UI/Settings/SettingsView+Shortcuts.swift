@@ -36,7 +36,6 @@ extension SettingsView {
         }
     }
 
-    /// The rows of each group in turn, so a binding added later still sits with its group.
     private func shortcutRows(groups: [ShortcutBinding.Group]) -> some View {
         let bindings = groups.flatMap { group in model.shortcutBindings.filter { $0.group == group } }
         return Group {

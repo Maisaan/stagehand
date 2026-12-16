@@ -13,7 +13,6 @@ extension StagehandModel {
         return Int((window.frame.width / availableFrame.width * 100).rounded())
     }
 
-    /// Keys alone cross displays at a ribbon's end (owner decision 5); swipes never do.
     func navigateFromKeyboard(_ action: NavigationAction) {
         navigate(action, crossingDisplays: action == .focusNext || action == .focusPrevious)
     }
@@ -29,8 +28,6 @@ extension StagehandModel {
                   desktopScope.refresh() == .home else { return }
             overlays.toggleFileExplorer(requiresNotchHover: fileExplorerRequiresNotchHover)
         default:
-            // Tile changes go through the tile change queue, which refuses a tile
-            // that would not fit instead of pausing.
             if let tileChange = TileChange(action) {
                 changeTiles(tileChange, gestureID: gestureID)
                 return
@@ -90,9 +87,6 @@ extension StagehandModel {
     func adjustFocusedWindowHeight(growing: Bool) -> Bool {
         guard let windowID = state.focusedWindowID,
               let availableFrame else { return false }
-        // The height shortcuts set a lone window's preferred height. A pane's
-        // height is its share of the tile; changing the preference there would
-        // only change the height it takes when it is alone again.
         if let tile = state.currentSpace.tileIndex(of: windowID),
            state.currentSpace.tiles[tile].isMultiPane { return false }
         let currentHeight = windowSystem.frame(windowID: windowID)?.height

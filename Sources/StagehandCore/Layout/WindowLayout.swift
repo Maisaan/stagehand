@@ -21,18 +21,6 @@ public enum WindowLayout {
                    minimumHeights: minimumHeights)
     }
 
-    /// Uses the caller's coordinate system without converting between AppKit and
-    /// Accessibility; y grows downward, as in Accessibility coordinates.
-    ///
-    /// A tile of one window is placed as a lone window always was: its observed
-    /// or requested width, its observed or preferred height, centered vertically.
-    /// A multi-pane tile fills the available height and its requested width,
-    /// widened to its panes' minimums up to the available width. Each split
-    /// divides its extent by weight, less `max(0, paneGap)` between children, and
-    /// no child gets less than its minimum. A pane's minimum is the larger of its
-    /// window's minimum and observed size. A window smaller than its pane is
-    /// centered in it; a larger one starts at the pane's origin.
-    /// A lone tile narrower than the available width is centered horizontally.
     public static func placements(
         for space: SpaceState,
         availableFrame: CGRect,
@@ -66,7 +54,6 @@ public enum WindowLayout {
             if tile.windowIDs.count == 1 {
                 let windowID = tile.windowIDs[0]
                 let width = observedWidths[windowID]?.positiveFinite ?? requestedWidth
-                // Accepted app constraints take precedence over either requested size.
                 let requestedHeight = preferredHeights[windowID]?.positiveFinite ?? availableFrame.height
                 let height = observedHeights[windowID]?.positiveFinite ?? requestedHeight
                 let frame = CGRect(x: cursor, y: availableFrame.midY - height / 2, width: width, height: height)
@@ -87,8 +74,6 @@ public enum WindowLayout {
                 }
                 totalWidth = max(totalWidth, tileFrame.maxX)
             }
-            // A focus change inside a tile keeps the tile's place, so it never
-            // scrolls the ribbon.
             if holdsFocus {
                 focusedStart = cursor
                 focusedWidth = tileWidth
@@ -117,8 +102,6 @@ public enum WindowLayout {
         return placements
     }
 
-    /// The least size a tile's panes can take: each window's known minimum (none
-    /// counts as zero) and the pane gaps between them.
     public static func minimumTileSize(_ tile: Tile, paneGap: CGFloat, minimumWidths: [String: CGFloat],
                                        minimumHeights: [String: CGFloat]) -> CGSize {
         PaneMetrics(paneGap: usablePaneGap(paneGap), observedWidths: [:], observedHeights: [:],

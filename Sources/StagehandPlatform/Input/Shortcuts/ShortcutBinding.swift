@@ -30,7 +30,6 @@ public struct ShortcutBinding: Identifiable, Equatable, Sendable {
             .joined(separator: " ")
     }
 
-    /// The modifiers as shown beside the key. Shift is implied by "+".
     public var modifierLabel: String {
         Self.modifierLabel(keyLabel == "+" ? modifiers & ~UInt32(shiftKey) : modifiers)
     }

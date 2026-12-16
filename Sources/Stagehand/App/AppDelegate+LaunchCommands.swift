@@ -92,14 +92,10 @@ extension AppDelegate {
 
     private func deliverRunReport(_ report: String, named name: String, arguments: [String], model: StagehandModel) {
         print(report)
-        // Launched through LaunchServices so macOS checks Stagehand's own
-        // Accessibility grant; stdout is not attached then.
         guard let output = acceptanceOutputPath(in: arguments) else { return }
         do {
             try Data((report + "\n").utf8).write(to: URL(fileURLWithPath: output))
         } catch {
-            // The runner reads only this file; a silent failure would
-            // look like a hung or passing run.
             FileHandle.standardError.write(Data(
                 "Stagehand could not write the \(name) report to \(output): \(error.localizedDescription)\n".utf8
             ))

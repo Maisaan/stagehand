@@ -2,14 +2,9 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// The display arrangement in the workspace state: which displays are managed, and
-/// what the app bar shows on each.
 extension StagehandModel {
     static let unsupportedArrangementWarning = "Stagehand paused: the display it manages has other displays on both sides, so there is no free edge to hide windows at. Arrange displays in System Settings > Displays so it has a free left or right edge, then press Start."
 
-    /// Sets the state's displays from `arrangement`. A new display takes a space only when
-    /// `anchoringNewDisplays`, after a change has settled. Returns false when it paused
-    /// because no display has a free edge Stagehand could park at.
     @discardableResult
     func applyDisplays(_ arrangement: DisplayArrangement, anchoringNewDisplays: Bool) -> Bool {
         let managed = arrangement.managedDisplays
@@ -39,7 +34,6 @@ extension StagehandModel {
         return true
     }
 
-    /// What the app bar needs per managed display; before Start, the fallback display alone.
     func navigationDisplays() -> [NavigationDisplay] {
         guard !state.displays.ids.isEmpty else {
             let arrangement = displayArrangement
@@ -53,7 +47,6 @@ extension StagehandModel {
         }
     }
 
-    /// The tiles of `index` on screen on the display that shows it, if another one does.
     func visibleTileRange(ofSpace index: Int) -> ClosedRange<Int>? {
         guard let layout = otherDisplayLayouts(in: displayArrangement).first(where: { $0.spaceIndex == index }) else {
             return nil
@@ -74,8 +67,6 @@ extension StagehandModel {
 
     var displayArrangement: DisplayArrangement { displayArrangementProvider() }
 
-    /// The display showing the focused space; before Start sets the displays, the
-    /// arrangement's fallback: the built-in display, else the menu-bar display.
     var focusedDisplay: Display? { focusedDisplay(in: displayArrangement) }
 
     func focusedDisplay(in arrangement: DisplayArrangement) -> Display? {

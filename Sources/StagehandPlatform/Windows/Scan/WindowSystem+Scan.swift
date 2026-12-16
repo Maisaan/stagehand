@@ -10,9 +10,6 @@ extension WindowSystem {
         return applyScan(plan, reads: plan.reads.readAll())
     }
 
-    /// Reads Accessibility data on a background queue, then applies it on the main
-    /// actor. Returns nil when windows changed availability or another scan ran
-    /// during the read; callers should scan again later.
     public func scanWindowsOffMain() async -> [WindowRecord]? {
         guard isAccessibilityTrusted else { return scanWindows() }
         let visibleWindows = await VisibleWindowList.readOffMain(includingModalPanels: true)
@@ -31,8 +28,6 @@ extension WindowSystem {
         let reads: ApplicationWindowReader
     }
 
-    /// `visibleWindows` is the window list including modal panels, which count only
-    /// toward a standalone dialog's admission.
     private func beginScan(visibleWindows: [VisibleWindow]) -> ScanPlan {
         let runningApps = MainThreadActivity.during("runningApplications") { NSWorkspace.shared.runningApplications }
         let accessoryPIDs = Set(visibleWindows.filter { !$0.isModalPanel }.map(\.pid))
@@ -103,12 +98,10 @@ extension WindowSystem {
         return withManagedNativeWindows(outcome.records)
     }
 
-    /// Stagehand's own windows join only when management is not restricted to named apps.
     private func withManagedNativeWindows(_ external: [WindowRecord]) -> [WindowRecord] {
         external + (managedBundleIdentifiers == nil ? nativeWindows.records : [])
     }
 
-    /// A temporarily busy application must not lose its space memberships.
     private func keepBusyApplication(pid appPID: pid_t, in outcome: inout ScanOutcome) {
         for tracked in windows.values where tracked.record.pid == appPID {
             outcome.seen.insert(tracked.record.id)
@@ -155,13 +148,10 @@ extension WindowSystem {
         let appPID = scanned.pid
         let existingID = existingWindowID(of: candidate, pid: appPID)
         let existing = existingID.flatMap { windows[$0] }
-        // Presence in AXWindows means the window still exists, even if an
-        // individual attribute temporarily times out. Keep restoration data.
         if let existingID { outcome.seen.insert(existingID) }
         guard let subrole = candidate.metadata.subrole,
               let currentFrame = candidate.metadata.frame,
               let minimized = candidate.metadata.minimized else {
-            // Reported above, once per change, with the window number and errors.
             if let existing, existing.isAdmitted { outcome.records.append(existing.record) }
             return
         }
@@ -171,8 +161,6 @@ extension WindowSystem {
             if let existing, existing.isAdmitted { outcome.records.append(existing.record) }
             return
         }
-        // Only Dock apps qualify, so agent prompts such as Gatekeeper's stay floating.
-        // An admitted standalone dialog stays when its app later opens a standard window.
         let standaloneDialog = candidate.isUnattachedDialog && scanned.app.activationPolicy == .regular &&
             (!scanned.hasStandardWindow || existing?.isAdmitted == true)
         guard subrole == kAXStandardWindowSubrole || (candidate.hostsTrackedChild && existing?.isAdmitted == true) ||
@@ -225,9 +213,6 @@ extension WindowSystem {
                                  frame currentFrame: CGRect, subrole: String, standaloneDialog: Bool,
                                  into outcome: inout ScanOutcome) -> Bool {
         let appPID = scanned.pid
-        // PID and bounds remain available without Screen Recording access.
-        // Reject ambiguous geometry rather than accidentally admitting a
-        // same-sized window belonging to another native macOS Desktop.
         let visibleMatch = scanned.visibleWindows.contains { visible in
             guard visible.pid == appPID,
                   !visible.isModalPanel || standaloneDialog else { return false }
@@ -311,8 +296,6 @@ extension WindowSystem {
 
     private func linkChildWindows(of candidates: [ApplicationWindowRead.Candidate], pid appPID: pid_t,
                                   into outcome: inout ScanOutcome) {
-        // Match owners against the current tracked windows, which may include
-        // windows admitted earlier in this scan.
         let identities = identitySnapshot()
         if focusDiagnosticsEnabled {
             for candidate in candidates where candidate.isChild {

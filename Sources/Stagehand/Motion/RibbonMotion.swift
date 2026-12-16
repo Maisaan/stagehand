@@ -3,7 +3,6 @@ import QuartzCore
 import StagehandCore
 import StagehandPlatform
 
-/// Short-lived horizontal animation. No resize calls, snapshots or idle timer.
 @MainActor
 final class RibbonMotion {
     private struct Animation {
@@ -27,15 +26,9 @@ final class RibbonMotion {
     private(set) var frames: [String: CGRect] = [:]
     var isRunning: Bool { animation != nil || followingUpdate != nil }
     var isAnimating: Bool { animation != nil }
-    /// A display link stops ticking while the display sleeps. An animation
-    /// that has not finished this long after its duration is cancelled so the
-    /// awaiting layout worker is released.
     var watchdogGrace: Duration = .seconds(1)
-    /// Called before a stalled animation is cancelled.
     var onStall: (() -> Void)?
-    /// Benchmark hook: each display tick's timestamp and main-thread seconds spent in it.
     var onFrameTiming: ((_ timestamp: TimeInterval, _ work: TimeInterval) -> Void)?
-    /// Each gesture follow, measured from its start until a cancel or an animation ends it.
     var onFollowStarted: (() -> Void)?
     var onFollowEnded: ((RibbonFollowSummary) -> Void)?
     private var followMeter: RibbonFollowMeter?
@@ -78,7 +71,6 @@ final class RibbonMotion {
                                                  gap: gap, paneGap: paneGap, displacement: displacement) {
             distance = transition.distance
         } else {
-            // At the active ribbon's end, linked ribbons elsewhere may still step.
             var destination = state
             guard linkedRibbons, destination.stepRibbon(by: displacement < 0 ? 1 : -1, linked: true) else { return nil }
             distance = 0
@@ -154,8 +146,6 @@ final class RibbonMotion {
         onFollowEnded?(meter.summary(ended: currentTime(), handedToAnimation: handedToAnimation))
     }
 
-    /// Trackpad callbacks can arrive between display refreshes. Keep only the newest
-    /// geometry and write it once on the next refresh instead of queueing stale positions.
     func follow(on display: CGDirectDisplayID?, frames: @escaping () -> [String: CGRect],
                 update: @escaping ([String: CGRect]) -> Void) {
         if animation != nil { cancel() }
@@ -220,14 +210,11 @@ final class RibbonMotion {
         }
     }
 
-    /// Cancels only the animation started under `watched`; a later one is left alone.
     private func cancel(ifCurrent watched: UInt64) {
         guard generation == watched, animation != nil else { return }
         cancel()
     }
 
-    /// Without a running animation, `cancel()` has no callback to report. If the
-    /// update cancels this motion, report that here so every caller is resumed.
     private func finishImmediately(to: [String: CGRect], generation currentGeneration: UInt64,
                                    update: ([String: CGRect]) -> Void,
                                    cancellation: () -> Void, completion: () -> Void) {
@@ -236,8 +223,6 @@ final class RibbonMotion {
         if generation == currentGeneration { completion() } else { cancellation() }
     }
 
-    /// Resumes false when the motion is cancelled, when the awaiting task is
-    /// cancelled, or when the display link stalls past the watchdog.
     func animate(on display: CGDirectDisplayID?, from: [String: CGRect], to: [String: CGRect],
                  configuration: RibbonAnimationConfiguration = .default,
                  update: @escaping ([String: CGRect]) -> Void) async -> Bool {
@@ -260,7 +245,6 @@ final class RibbonMotion {
                 started.generation = generation
             }
         } onCancel: {
-            // Runs on the cancelling thread; hop to the main actor for the state.
             Task { @MainActor in
                 guard let generation = started.generation else { return }
                 self.cancel(ifCurrent: generation)
@@ -268,13 +252,11 @@ final class RibbonMotion {
         }
     }
 
-    /// The generation of the animation an async call started, for its cancellation handler.
     @MainActor
     private final class StartedAnimation {
         var generation: UInt64?
     }
 
-    /// Without a display there is no display link, so motion finishes at once.
     private func startFrameDriver(display: CGDirectDisplayID?) -> Bool {
         guard let display else { return false }
         return frameDriver.start(display: display) { [weak self] timestamp in
@@ -320,7 +302,6 @@ final class RibbonMotion {
         frames.reserveCapacity(to.count)
         for (id, target) in to {
             let start = from[id] ?? target
-            // Layout owns vertical alignment; a restored app may still report its parking Y.
             frames[id] = CGRect(x: start.minX + (target.minX - start.minX) * eased,
                                 y: target.minY, width: target.width, height: target.height)
         }

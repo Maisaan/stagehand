@@ -19,7 +19,6 @@ final class BenchmarkSwitchRecorder {
         expectedChangeID = nil
     }
 
-    /// The change the switch queued; nil when it queued none.
     func expectChange(_ id: Int?) {
         expectedChangeID = id
     }

@@ -3,7 +3,6 @@ import AppKit
 import os
 
 extension WindowSystem {
-    /// Moves a restored window without resizing it or requesting keyboard focus.
     @discardableResult
     public func setPosition(windowID: String, position: CGPoint) -> Bool {
         guard position.x.isFinite, position.y.isFinite else { return false }
@@ -24,8 +23,6 @@ extension WindowSystem {
         return tracked.logicalFrame ?? accessibility.readFrame(tracked.element)
     }
 
-    /// frame(windowID:) for each window, with the Accessibility reads on a background queue,
-    /// concurrently. Windows it cannot answer for are left out.
     public func framesOffMain(_ windowIDs: [String]) async -> [String: CGRect] {
         var frames: [String: CGRect] = [:]
         var appReads: [(windowID: String, element: AXUIElement)] = []
@@ -66,13 +63,11 @@ extension WindowSystem {
         windows[windowID]?.isDialog == true
     }
 
-    /// Returns the WindowServer identity captured from Accessibility discovery.
     public func windowNumber(for windowID: String) -> CGWindowID? {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.windowNumber(for: windowID) }
         return windows[windowID]?.windowNumber
     }
 
-    /// Reads the window's current physical frame, including its parking position.
     public func observedFrame(windowID: String) -> CGRect? {
         if nativeWindows.contains(windowID: windowID) { return nativeWindows.observedFrame(windowID: windowID) }
         guard let tracked = windows[windowID] else { return nil }

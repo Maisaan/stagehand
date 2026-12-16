@@ -31,9 +31,6 @@ final class DesktopCardModel: ObservableObject {
     }
 }
 
-/// One card per display showing an empty space.
-/// Cards sit just above the desktop icons, so windows always cover them, and appear at once
-/// when the ribbon motion ends, never during it.
 @MainActor
 final class DesktopCards {
     private struct Card {
@@ -65,7 +62,6 @@ final class DesktopCards {
         if !card.model.spaceColor.isEqual(color) { card.model.spaceColor = color }
     }
 
-    /// Fades out every card whose display will no longer show the same card.
     func fadeOut(keeping wanted: [CGDirectDisplayID: DesktopCardContent]) {
         for (number, card) in cards where card.panel.isVisible && !card.isLeaving
             && wanted[number] != card.model.content {
@@ -92,7 +88,6 @@ final class DesktopCards {
         MainThreadActivity.during("desktopCard orderOut") { visible.forEach { $0.orderOut(nil) } }
     }
 
-    /// Closes the panels so the next card is created on the current native Desktop.
     func release() {
         orderOutAll()
         cards.values.forEach { $0.panel.close() }

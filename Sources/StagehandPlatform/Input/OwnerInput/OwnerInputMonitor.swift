@@ -2,7 +2,6 @@ import AppKit
 import Carbon
 import os
 
-/// HIDIdleTime cannot tell a touched run from an untouched one: synthetic events reset it.
 public final class OwnerInputMonitor: @unchecked Sendable {
     struct Environment {
         var inputHiddenReason: () -> String?
@@ -17,7 +16,6 @@ public final class OwnerInputMonitor: @unchecked Sendable {
                     return nil
                 },
                 createTap: { mask, callback, context in
-                    // HID level sees real input before any session tap, Stagehand's included, can hold or drop it.
                     CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .listenOnly,
                                       eventsOfInterest: mask, callback: callback, userInfo: context)
                 }
@@ -41,7 +39,6 @@ public final class OwnerInputMonitor: @unchecked Sendable {
         self.environment = environment
     }
 
-    /// Call once, from the thread that will call `stop()`.
     public func start() {
         guard !started else { return }
         started = true
@@ -61,7 +58,6 @@ public final class OwnerInputMonitor: @unchecked Sendable {
     public func stop() -> OwnerInputReading {
         if let finalReading { return finalReading }
         if let hidden = environment.inputHiddenReason() { noteBlindSpot(hidden) }
-        // Close the recording before teardown: disabling the tap makes macOS call back with tapDisabledByUserInput.
         let reading = recorder.withLock { recording in
             defer { recording = nil }
             return recording?.reading

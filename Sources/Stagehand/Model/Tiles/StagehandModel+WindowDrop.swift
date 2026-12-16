@@ -3,11 +3,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
-    /// Applies a title-bar drop of `windowID` at `frame` against the ribbon as it
-    /// was laid out before the drag. A window alone in its tile moves its tile
-    /// to where it was dropped. A window of a multi-pane tile dropped within its
-    /// tile's span swaps with the pane under the drop; dropped outside it, it
-    /// becomes its own tile there. Never joins a tile.
     func applyWindowDrop(windowID: String, frame: CGRect, placements: [WindowPlacement]) {
         let space = state.currentSpace
         guard let tileIndex = space.tileIndex(of: windowID), space.tiles[tileIndex].isMultiPane else {
@@ -34,8 +29,6 @@ extension StagehandModel {
         }
     }
 
-    /// A title-bar drop that lands mostly on another managed display joins the space
-    /// that display shows, as a tile of its own at the drop position, and takes focus there.
     func applyDropOnOtherDisplay(windowID: String, frame: CGRect) -> Bool {
         let arrangement = displayArrangement
         guard let display = managedDisplay(holding: frame, in: arrangement), display != state.focusedDisplay,
@@ -47,8 +40,6 @@ extension StagehandModel {
                                 atTile: position)
     }
 
-    /// A window alone in its tile sets the tile's width and its own preferred
-    /// height; a pane's resize goes through `paneResize`.
     func applyPaneResize(windowID: String, previous: CGRect, observed: CGRect, available: CGRect) {
         forgetMinimumSize(windowID: windowID, seen: observed.size)
         let space = state.currentSpace

@@ -1,6 +1,5 @@
 import Foundation
 
-/// Ready-made tile layouts. Each builds a tree from windows in reading order.
 public enum PaneLayout: String, Codable, Sendable, CaseIterable {
     case single, sideBySide, stacked, grid, wideOverTwo
 
@@ -13,10 +12,8 @@ public enum PaneLayout: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// Whether the layout has two pane columns, so its tile takes the whole width.
     var spansTwoColumns: Bool { self == .sideBySide || self == .grid || self == .wideOverTwo }
 
-    /// Nil unless there are exactly `paneCount` windows.
     public func tree(_ windowIDs: [String]) -> PaneTree? {
         guard windowIDs.count == paneCount else { return nil }
         let panes = windowIDs.map { PaneTree.pane(windowID: $0) }

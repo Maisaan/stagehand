@@ -1,7 +1,5 @@
 import AppKit
 
-// Private ABI reference: https://github.com/cyanyux/trident/blob/main/Sources/TridentCore/TouchModels.swift
-// The runtime checks the layout before starting. Missing symbols disable gestures, not keyboard controls.
 private struct RawPoint { var x: Float; var y: Float }
 private struct RawVector { var position: RawPoint; var velocity: RawPoint }
 private struct RawContact {
@@ -23,7 +21,6 @@ private struct RawContact {
     var density: Float
 }
 
-/// Layout of the private contact record, checked before any frame is read.
 private let rawContactStride = 96
 private let rawContactNormalizedOffset = 32
 private let rawContactAbsoluteOffset = 68
@@ -34,9 +31,7 @@ func rawContactLayoutMatches() -> Bool {
         && MemoryLayout<RawContact>.offset(of: \.absolute) == rawContactAbsoluteOffset
 }
 
-/// MultitouchSupport reports more contacts than any trackpad has only when the frame is corrupt.
 private let maximumContactsPerFrame: Int32 = 32
-/// Contact states that mean a finger is on the surface: 3 is "make" (just landed), 4 is "touching".
 private let touchStateMake: UInt32 = 3
 private let touchStateTouching: UInt32 = 4
 

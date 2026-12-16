@@ -26,10 +26,6 @@ extension WindowSystem {
         let deadline: ContinuousClock.Instant
     }
 
-    /// AX reports a new window before the window server shows it, so the scan that
-    /// AXWindowCreated starts can reject it as not on this Desktop, and no notification
-    /// says when it appears: a new Terminal window waited 155 ms and System Settings 891 ms
-    /// for an unrelated scan (2026-11-21). Watch the window list until it shows up.
     func awaitVisibility(of awaited: [AwaitedWindow]) {
         awaitedWindows = awaited
         guard !awaited.isEmpty, visibilityWatch == nil else { return }
@@ -58,8 +54,6 @@ extension WindowSystem {
         }
     }
 
-    /// Seconds until the next inventory poll after `unchangedPolls` polls in a row
-    /// found nothing new: the base cadence, doubling up to the maximum.
     nonisolated static func inventoryPollSeconds(unchangedPolls: Int) -> Int {
         let base = WindowTuning.applicationInventoryPollSeconds
         let doubled = base << min(max(unchangedPolls, 0), 8)
@@ -80,13 +74,10 @@ extension WindowSystem {
                 do { try await Task.sleep(for: .seconds(Self.inventoryPollSeconds(unchangedPolls: unchangedPolls))) }
                 catch { return }
                 guard let self, self.started, !Task.isCancelled else { return }
-                // A skipped poll keeps the base cadence: a switch that just ended may
-                // have been the moment a window appeared.
                 if self.inventoryPaused || self.wantsInventory?() == false {
                     unchangedPolls = 0
                     continue
                 }
-                // The window list is read off the main thread; the rest is cheap.
                 let visibleWindows = await VisibleWindowList.readOffMain()
                 guard self.started, !Task.isCancelled else { return }
                 let eligible = self.eligibleApplications(from: NSWorkspace.shared.runningApplications,

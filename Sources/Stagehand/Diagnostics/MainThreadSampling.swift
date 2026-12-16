@@ -1,7 +1,6 @@
 import Darwin
 
 enum MainThreadSampling {
-    /// User plus system CPU time a thread has used, or nil if the kernel does not answer.
     static func cpuMicroseconds(_ thread: thread_act_t) -> Int64? {
         guard thread != 0 else { return nil }
         var info = thread_basic_info()

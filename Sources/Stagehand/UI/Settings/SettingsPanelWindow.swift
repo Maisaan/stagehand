@@ -20,8 +20,6 @@ final class SettingsPanelWindow: NSWindow {
         isDismissing = false
         restoreContentViewIfNeeded()
 
-        // A display change or a resolution switch while the window was closed can
-        // leave its last frame outside every screen. Bring it back before showing.
         if !wasVisible, !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
             center()
         }
@@ -65,16 +63,10 @@ final class SettingsPanelWindow: NSWindow {
 
     override func close() {
         super.close()
-        // The window stays allocated for reopening, and a hosting view that is
-        // still in a window re-renders on every model change even while hidden.
-        // Detach it so hidden Settings cost nothing; its SwiftUI state, such as
-        // the selected page, survives for the next open.
         dormantContent.detach(from: self)
     }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        // The open and close animation must not be nudged mid-flight. Otherwise keep
-        // AppKit's constraint so the window cannot be placed off screen.
         isTransitioning ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
 
@@ -154,7 +146,6 @@ final class SettingsPanelWindow: NSWindow {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { [weak self] in
-            // A newer transition may already be running; only it may clear the flag.
             if let self, self.transitionGeneration == generation { self.isTransitioning = false }
             completion?()
         }

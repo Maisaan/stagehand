@@ -1,8 +1,6 @@
 import Foundation
 import ApplicationServices
 
-/// Contains only process IDs, timing, AX return codes, and focus identity checks.
-/// No window titles, text-field contents, or keyboard events are collected.
 public struct WindowFocusReport: Codable, Equatable, Sendable {
     public enum Outcome: String, Codable, Sendable {
         case focused, timedOut, cancelled, unavailable
@@ -23,7 +21,6 @@ public struct WindowFocusReport: Codable, Equatable, Sendable {
     public struct Observation: Codable, Equatable, Sendable {
         public let frontmostPID: Int32?
         public let focusedApplicationPID: Int32?
-        /// Accessibility statuses are nil when they were not read.
         public let focusedApplicationStatus: Int32?
         public let focusedWindowStatus: Int32?
         public let directFocusedWindowStatus: Int32?
@@ -34,8 +31,6 @@ public struct WindowFocusReport: Codable, Equatable, Sendable {
         func confirmsFocus(targetPID: Int32) -> Bool {
             guard targetApplicationActive else { return false }
             if targetWindowMatches { return true }
-            // Trust the target app's own focused window only when AppKit also
-            // says that app is active and frontmost.
             return Self.readsTargetDirectly(focusedApplicationPID: focusedApplicationPID,
                                             focusedApplicationStatus: focusedApplicationStatus,
                                             focusedWindowStatus: focusedWindowStatus,
@@ -44,13 +39,6 @@ public struct WindowFocusReport: Codable, Equatable, Sendable {
                 directFocusedWindowStatus == AXError.success.rawValue && directTargetWindowMatches
         }
 
-        /// Whether the global AX read cannot say which window of the target app has
-        /// focus, so the target app's own focused window is the evidence. Global AX
-        /// can name another process while the target app is frontmost: Stagehand
-        /// just after its Start menu closes, the previous app while activation
-        /// settles, or a non-activating panel such as Raycast or Spotlight that
-        /// holds the keyboard until it closes. A successful global read of the
-        /// target app is never overridden.
         static func readsTargetDirectly(focusedApplicationPID: Int32?, focusedApplicationStatus: Int32?,
                                         focusedWindowStatus: Int32?, targetPID: Int32) -> Bool {
             if focusedApplicationStatus.map(isUnavailable) == true { return true }
@@ -91,7 +79,6 @@ public struct WindowFocusReport: Codable, Equatable, Sendable {
 
     public var summary: String {
         let encoder = JSONEncoder()
-        // Embedded in a JSONL log line; indentation only adds escaped bytes.
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(self), let text = String(data: data, encoding: .utf8) else {
             return "Focus outcome: \(outcome.rawValue); elapsed: \(elapsedMilliseconds) ms"
@@ -105,16 +92,12 @@ struct WindowFocusResync: Equatable, Sendable {
     let operations: [WindowFocusReport.Operation]
 }
 
-/// The live driver performs AX calls; tests supply observed focus and a virtual clock.
 @MainActor
 protocol WindowFocusDriving {
     var targetPID: Int32 { get }
     var elapsedMilliseconds: Int { get }
-    /// True after the target app let an Accessibility request time out.
     var targetUnresponsive: Bool { get }
-    /// The app is marked as not answering: a request would land whenever it wakes.
     var targetNotAnswering: Bool { get }
-    /// The target process exited or its window was destroyed during the attempt.
     var targetUnavailable: Bool { get }
     func prepare() async -> [WindowFocusReport.Operation]
     func requestFocus(attempt: Int) async -> [WindowFocusReport.Operation]
@@ -140,8 +123,6 @@ enum WindowFocusAttempt {
         var shouldActivate: Bool { self == .headlessLoginWindow || self == .conflictingFocus }
     }
 
-    /// A target can still claim AXFrontmost behind a system dialog. Only a
-    /// successful WindowServer read can establish that loginwindow is headless.
     nonisolated static func recoveryDecision(
         targetReportsAXFrontmost: Bool,
         frontmostPID: pid_t?,
@@ -181,9 +162,6 @@ enum WindowFocusAttempt {
         let preparationOperations = await driver.prepare()
         operations = recordDiagnostics ? preparationOperations : []
         if let stop = interruption() { return report(stop) }
-        // Most switches finish in the fast phase. Allow slow activation some
-        // time without repeatedly sending AX setters, then extend only while
-        // the target is active or AX itself is temporarily unavailable.
         let startElapsed = driver.elapsedMilliseconds
         let fastDeadline = startElapsed + WindowTuning.focusFastPhaseMilliseconds
         let resyncAfter = startElapsed + WindowTuning.focusActivationResyncDelayMilliseconds
@@ -203,8 +181,6 @@ enum WindowFocusAttempt {
             }
             if driver.targetNotAnswering { break }
             let elapsed = driver.elapsedMilliseconds
-            // Each request to a busy app blocks the main thread until AX times out.
-            // Once it stops answering, let activation finish before asking again.
             let awaitingBusyTarget = driver.targetUnresponsive && !targetBecameActive
             let shouldRequest = !awaitingBusyTarget && lastRequestAt.map {
                 (elapsed < fastDeadline && !targetBecameActive) || elapsed - $0 >= WindowTuning.focusRequestRepeatMilliseconds

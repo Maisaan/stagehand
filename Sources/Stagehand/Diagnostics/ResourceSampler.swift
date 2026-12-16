@@ -1,17 +1,12 @@
 import Darwin
 import Foundation
 
-/// Records how heavy Stagehand is while it runs: memory footprint, CPU use, wakeups
-/// and threads, once a minute while diagnostic logging is on, as `resource_sample`.
-/// `analyze-log.py --split` compares them across builds. Each sample is two
-/// syscalls; between samples the task sleeps.
 @MainActor
 final class ResourceSampler {
     static let interval: Duration = .seconds(60)
 
     struct Usage: Equatable {
         var footprintBytes: UInt64
-        /// User plus system CPU time, in nanoseconds.
         var cpuNanoseconds: UInt64
         var idleWakeups: UInt64
         var interruptWakeups: UInt64
@@ -44,7 +39,6 @@ final class ResourceSampler {
         }
     }
 
-    /// Records one sample; CPU and wakeup rates cover the time since the previous one.
     func sample() {
         guard let usage = read() else { return }
         record("resource_sample", Self.details(usage, since: previous))
@@ -80,7 +74,6 @@ final class ResourceSampler {
         var task = proc_taskinfo()
         let size = Int32(MemoryLayout<proc_taskinfo>.size)
         let threads = proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &task, size) == size ? task.pti_threadnum : 0
-        // rusage CPU times are in Mach absolute time units.
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         let ticks = info.ri_user_time + info.ri_system_time

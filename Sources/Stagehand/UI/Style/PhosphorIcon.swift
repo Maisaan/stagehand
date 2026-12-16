@@ -42,8 +42,6 @@ struct PhosphorIcon: View {
     }
 }
 
-/// Parses each SVG once per process. View bodies run on every model change, and
-/// reading and decoding the file each time was the cost the audit flagged.
 @MainActor
 enum PhosphorIconCache {
     private static var images: [PhosphorIconName: NSImage] = [:]
@@ -57,10 +55,6 @@ enum PhosphorIconCache {
         return image
     }
 
-    /// The installed app carries Phosphor in Contents/Resources. `swift test` and
-    /// `swift run` keep it in the SwiftPM resource bundle next to the executable.
-    /// The generated `Bundle.module` accessor traps when that bundle is absent, so
-    /// resolve the directories by hand and fall through to nil instead.
     static func url(for name: PhosphorIconName) -> URL? {
         let filename = name.rawValue
         if let url = Bundle.main.url(forResource: filename, withExtension: "svg", subdirectory: "Phosphor") {

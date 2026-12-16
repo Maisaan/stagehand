@@ -54,9 +54,6 @@ extension WindowLayout {
             }
         }
 
-        /// Divides `extent` by weight. A child whose share is below its minimum
-        /// takes the minimum, and the rest is shared again, until every share is
-        /// at least its minimum.
         private static func shares(of extent: CGFloat, weights: [Double], minimums: [CGFloat]) -> [CGFloat] {
             var held = [Bool](repeating: false, count: weights.count)
             var fixed: CGFloat = 0
@@ -65,8 +62,6 @@ extension WindowLayout {
             var changed = true
             while changed {
                 changed = false
-                // Summed again rather than subtracted, so no rounding residue is
-                // left to share once every child is held.
                 flexibleWeight = 0
                 for index in weights.indices where !held[index] { flexibleWeight += weights[index] }
                 flexible = flexibleWeight > 0 ? max(0, extent - fixed) : 0

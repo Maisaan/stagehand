@@ -1,8 +1,6 @@
 import AppKit
 import QuartzCore
 
-/// One piece of the focus outline: the window's whole edge light, offset so only the
-/// part inside this panel shows.
 final class BorderView: NSView {
     static let defaultColor = NSColor(srgbRed: 0.44, green: 0.85, blue: 0.71, alpha: 0.95)
     var color = defaultColor {
@@ -12,12 +10,9 @@ final class BorderView: NSView {
         }
     }
 
-    /// The window's outline beside its sheet, fainter so the sheet's ring reads as focused.
     static let sheetOwnerOpacity: CGFloat = 0.45
     private static let coreWidth: CGFloat = 1
-    /// The core line runs from a near-white tint of the colour at the top to the colour itself.
     private static let coreHighlight: CGFloat = 0.67
-    /// The glow is strongest at the top edge and falls to this share at the bottom.
     private static let glowBottomShare: CGFloat = 0.5
 
     private let outline = CALayer()
@@ -63,8 +58,6 @@ final class BorderView: NSView {
                        color.withAlphaComponent(0.55).cgColor]
     }
 
-    /// `window` and `piece` in screen coordinates with y growing downward; the light lies
-    /// inside the window so it stays visible at display edges.
     func showOutline(of window: CGRect, radius: CGFloat, from piece: CGRect, opacity: CGFloat = 1) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)

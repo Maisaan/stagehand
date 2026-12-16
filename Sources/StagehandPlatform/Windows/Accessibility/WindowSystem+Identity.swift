@@ -2,7 +2,6 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 extension WindowSystem {
-    /// An AX callback's window, labeled apart from the reads that follow it.
     func identifiedWindowID(_ element: AXUIElement) -> String? {
         MainThreadActivity.during("identify window") { identityMatcher().directWindowID(of: element) }
     }

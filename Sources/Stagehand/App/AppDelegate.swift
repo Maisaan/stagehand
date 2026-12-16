@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var onboardingWindow: NSWindow?
     var model: StagehandModel?
     var activationObserver: NSObjectProtocol?
-    /// Held for the process lifetime so a second Stagehand cannot manage the same windows.
     var instanceLock: InstanceLock?
 
     override init() {
@@ -32,8 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             launchFinishedMilliseconds = Int(Date().timeIntervalSince(started) * 1_000)
         }
         let arguments = ProcessInfo.processInfo.arguments
-        // Diagnostics start and pause against disposable windows. They must not
-        // save that layout over the user's, nor flip the logging preference.
         let isDiagnosticRun = arguments.contains {
             $0.hasPrefix("--diagnose-") || $0 == "--acceptance" || $0 == "--benchmark" || $0 == "--render-previews"
         }
@@ -41,8 +38,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             refuseToLaunch(refusal, arguments: arguments, diagnostic: isDiagnosticRun)
             return
         }
-        // Diagnostics need the same completed AppKit launch as normal operation.
-        // A main-actor Task created before NSApplication.run can execute earlier.
         if startFocusDiagnostics(arguments) { return }
         let modelBegan = Date()
         let model = StagehandModel(
@@ -75,10 +70,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !UserDefaults.standard.bool(forKey: PreferenceKey.onboardingComplete) {
             openOnboarding()
         } else if model.accessibilityGranted, interrupted, lastSessionEnd == "application_termination" {
-            // The previous session ended by quitting, so this launch would have started;
-            // it was only waiting for windows the quit could not reach (another Space,
-            // the lock screen). Start once they are back. After a pause or a crash,
-            // Stagehand stays paused as before.
             model.startAfterRecovery = true
             model.finishRecoveryIfReady()
         } else if model.accessibilityGranted && !interrupted {

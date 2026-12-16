@@ -27,8 +27,6 @@ extension StagehandModel {
         case failed(details: [String: String])
     }
 
-    /// Parks every managed window outside `keeping` and off the other displays, on its parking
-    /// display, on the side its layout frame falls. One that turns out minimized or closed leaves the ribbon.
     func parkHiddenWindows(keeping keptIDs: Set<String>,
                                    layoutFrames: [String: CGRect]) async -> HiddenWindowParking {
         let arrangement = displayArrangement

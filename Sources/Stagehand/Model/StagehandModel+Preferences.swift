@@ -2,15 +2,12 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// UserDefaults keys owned by the model. Keep every literal here so a renamed
-/// key cannot silently split a preference between its reader and writer.
 enum PreferenceKey {
     static let fileExplorerRequiresNotchHover = "fileExplorerRequiresNotchHover"
     static let fileExplorerHotCornerEnabled = "fileExplorerHotCornerEnabled"
     static let gesturesEnabled = "gesturesEnabled"
     static let shortcutSwipesEnabled = "shortcutSwipesEnabled"
     static let reverseShortcutSwipeDirection = "reverseShortcutSwipeDirection"
-    // The stored key keeps its old name, so saved gaps carry over.
     static let tileGap = "windowGap"
     static let paneGap = "paneGap"
     static let linkedRibbons = "linkedRibbons"
@@ -29,7 +26,6 @@ extension StagehandModel {
         return min(max(value.rounded(), wideParkedEdgeWidthBounds.lowerBound), wideParkedEdgeWidthBounds.upperBound)
     }
 
-    /// The visible strip parking may leave for a window of this app.
     func parkedRemnantWidth(forBundleIdentifier bundleIdentifier: String) -> CGFloat {
         wideParkedEdgeBundleIdentifiers.contains(bundleIdentifier)
             ? CGFloat(wideParkedEdgeWidth) : WindowTuning.parkedRemnantWidth

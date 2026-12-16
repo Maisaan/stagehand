@@ -33,8 +33,6 @@ extension StagehandModel {
             return self.desktopScope.refresh() == .home
         }
         pointer.onCarriesDropChanged = { InputController.setHeldClickCarriesDrop($0) }
-        // Answered every time: a report made before the trackpad saw the button go down
-        // was ignored there, and the tracker reports each press only once.
         input.onDropCheckRequested = { [weak self] in
             guard let self, self.pointer.isDragAndDrop else { return }
             InputController.setHeldClickCarriesDrop(true)
@@ -53,8 +51,6 @@ extension StagehandModel {
     func wireWindowLifecycle() {
         input.onStatusChange = { [weak self] in self?.updateInputStatus() }
         windowSystem.onChange = { [weak self] in self?.scheduleRefresh() }
-        // A new window is what a launch waits for; moves and resizes come in bursts
-        // and keep the debounce.
         windowSystem.onWindowCreated = { [weak self] in self?.scheduleRefresh(immediately: true) }
         windowSystem.onApplicationTerminated = { [weak self] pid in
             self?.applicationTerminated(pid: pid)
@@ -90,7 +86,6 @@ extension StagehandModel {
             return !self.changes.isProcessing && !self.ribbonMotion.isRunning && self.gestureBase == nil
         }
         windowSystem.onSheetChange = { [weak self] id in
-            // Redraw from the last frame: reading it now would wait on the app mid-animation.
             guard let self, self.isManaging,
                   self.focusBorder.windowID == id, self.state.focusedWindowID == id,
                   let frame = self.focusBorder.frame else { return }
@@ -110,8 +105,6 @@ extension StagehandModel {
                 self.nativeDesktopChanged()
                 return
             }
-            // Geometry follows native notifications immediately. Corner metadata is
-            // refreshed by the coalesced reconciliation after the resize settles.
             self.updateFocusBorder(windowID: id, frame: frame, refreshShape: false)
         }
         windowSystem.onAccessoryActivation = { [weak self] pid in
@@ -147,7 +140,6 @@ extension StagehandModel {
             ].merging(measured) { current, _ in current })
         }
         resourceSampler = ResourceSampler { [weak self] name, details in
-            // The launch event ages out of a long-running session's log.
             self?.diagnostics.record(name, details: details.merging(BuildIdentity.running.diagnosticDetails) { value, _ in value })
         }
         mainThreadWatchdog?.setEnabled(diagnosticLoggingEnabled)
@@ -179,9 +171,6 @@ extension StagehandModel {
             self?.warning = "Stagehand couldn't confirm the new window, so it did not send \(count) buffered key \(count == 1 ? "event" : "events"). Check your last input."
             NSSound.beep()
         }
-        // The gate has already dropped any held keys, the only thing the deadline
-        // protects. The switch itself keeps going: an expired timer means the system
-        // was slow, not that Stagehand lost track of its windows.
         focusGate.onTransferExpired = { [weak self] token in
             guard let self else { return }
             self.expiredTokens.insert(token)
@@ -198,8 +187,6 @@ extension StagehandModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.systemWillSleep() }
         }
-        // Unlocking the screen posts no NSWorkspace notification. Without this, a
-        // long lock leaves resume to the 5 s backoff check.
         unlockObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
         ) { [weak self] _ in

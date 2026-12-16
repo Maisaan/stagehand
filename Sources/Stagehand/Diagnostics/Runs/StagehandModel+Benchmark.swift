@@ -4,13 +4,9 @@ import SwiftUI
 import StagehandCore
 import StagehandPlatform
 
-/// Time from the kernel's process start to applicationDidFinishLaunching.
 @MainActor var launchFinishedMilliseconds: Int?
-/// Time to construct the model in applicationDidFinishLaunching.
 @MainActor var modelInitMilliseconds: Int?
 
-/// `--benchmark`: measures startup, navigation latency, ribbon frame cost, main-thread
-/// stalls, and interface load times against the disposable acceptance probe windows.
 extension StagehandModel {
     func runBenchmark(probeURL: URL, options: BenchmarkOptions, switches: Int = 24) async -> String {
         var record = BenchmarkRecord()
@@ -60,7 +56,6 @@ extension StagehandModel {
         record.stallKindThresholds = stallKinds
         diagnostics.isEnabled = options.logging
         windowSystem.focusDiagnosticsEnabled = options.logging
-        // Marks the probe-driven run so scripts/analyze-log.py can leave it out of real usage.
         diagnostics.record("diagnostic_run_began", details: ["kind": "benchmark"])
         let reports = FileManager.default.temporaryDirectory
             .appendingPathComponent("stagehand-benchmark-\(UUID().uuidString)", isDirectory: true)
@@ -172,8 +167,6 @@ extension StagehandModel {
     static let probeLabels = ["a", "b", "c"]
     static let defaultProbeWindowCount = 4
 
-    /// `total` windows over the probe processes, the first ones taking one more when it
-    /// does not divide: 4 is 2+1+1, 12 is 4+4+4. Nil when a process would have none.
     static func probeWindows(total: Int) -> [Int]? {
         let processes = probeLabels.count
         guard total >= processes else { return nil }
@@ -181,10 +174,8 @@ extension StagehandModel {
     }
 
     static let idleDuration: Duration = .seconds(10)
-    /// Lets the app bar shown by the interface phase dismiss (after 1.5 s) before idle is measured.
     static let idleSettleDelay: Duration = .seconds(2)
 
-    /// Runs `count` navigations, each settled before the next, and times motion, focus and frames.
     func measureSwitchPhase(count: Int, busy: Bool, probes: [NSRunningApplication], measuresStacking: Bool,
                                     monitor: MainThreadLatencyMonitor, frameInterval: Double,
                                     stallKinds: BenchmarkRecord.StallKind.Thresholds,
@@ -236,7 +227,6 @@ extension StagehandModel {
         return phase
     }
 
-    /// The waits over `MainThreadLatencyMonitor.stallMilliseconds`, attributed to the phase, change step and call.
     static func stalls(in waits: [MainThreadLatencyMonitor.Wait], recorder: BenchmarkSwitchRecorder,
                        thresholds: BenchmarkRecord.StallKind.Thresholds) -> [BenchmarkRecord.Stall] {
         waits.filter { $0.milliseconds > MainThreadLatencyMonitor.stallMilliseconds }.map {
@@ -254,7 +244,6 @@ extension StagehandModel {
         }
     }
 
-    /// Nil when macOS reports the ribbon's focused window; otherwise what each side says.
     func finalFocusMismatch() -> String? {
         guard isRunning else { return "Stagehand is not running" }
         let observed = windowSystem.focusedWindowID()
@@ -262,15 +251,6 @@ extension StagehandModel {
         return "macOS reports \(observed ?? "no readable focused window"), the ribbon \(state.focusedWindowID ?? "none")"
     }
 
-    /// Milliseconds from `since` until WindowServer lists the window frontmost among the
-    /// probes' on-screen windows (nil if not within a second), and how many times the
-    /// probes' front-to-back order changed after that during the next 600 ms: a
-    /// reordering the user can see as a flicker.
-    /// Polls the window list off the main thread, so neither the polling nor its
-    /// 600 ms hold after the destination comes to the front shows up as time to
-    /// settled. Only with --stacking: polling every 4 ms from any thread still
-    /// froze the main thread for ~500 ms at the start of motion in 4 of 6 busy
-    /// runs, and none in 2 runs without it.
     private func frontmostPoll(_ windowID: String?, since: Double,
                                probes: [NSRunningApplication]) -> Task<(front: Double?, reorders: Int), Never> {
         let number = windowID.flatMap { windowSystem.windowNumber(for: $0) }
@@ -306,11 +286,8 @@ extension StagehandModel {
         return (front, reorders)
     }
 
-    /// The tile width the `--tiles` run sets, one of the default presets.
     static let tileBenchmarkWidthFraction = 0.75
 
-    /// Every tile in the current space at `tileBenchmarkWidthFraction`. Three
-    /// such tiles overflow the screen for any gap in `GapInput.tileGapBounds`.
     static func widenedForTileBenchmark(_ state: WorkspaceState) -> WorkspaceState {
         var widened = state
         for tile in state.currentSpace.tiles {
@@ -319,9 +296,6 @@ extension StagehandModel {
         return widened
     }
 
-    /// Whether focusing each tile puts the ribbon at a different offset from its
-    /// neighbors', so every switch between adjacent tiles slides. False when the
-    /// whole ribbon fits on screen, or a clamped end leaves two tiles at one offset.
     static func everyTileSwitchScrolls(_ state: WorkspaceState, availableFrame: CGRect,
                                        gap: Double, paneGap: Double) -> Bool {
         let tiles = state.currentSpace.tiles

@@ -114,11 +114,9 @@ final class ShortcutRecorderButton: NSButton {
     }
 
     private func record(_ event: NSEvent) {
-        // NSEvent's device-independent modifier bits match CGEventFlags.
         let modifiers = ShortcutBinding.carbonModifiers(
             for: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
         )
-        // Caps Lock is a recordable modifier, but it must not turn Esc into a shortcut.
         if event.keyCode == UInt16(kVK_Escape), modifiers & ~UInt32(alphaLock) == 0 {
             stopRecording()
             return

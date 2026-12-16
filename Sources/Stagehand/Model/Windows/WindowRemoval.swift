@@ -14,8 +14,6 @@ func removeTerminatedApplication(
                   trackedWindowIDs: trackedWindowIDs, forgettingRemoved: true)
 }
 
-/// The app's windows leave the layout but stay tracked, so their memberships are
-/// remembered for when it answers again.
 func removeApplicationWindows(
     pid: Int32,
     windows: inout [WindowRecord],

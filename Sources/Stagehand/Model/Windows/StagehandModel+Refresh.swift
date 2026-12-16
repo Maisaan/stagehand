@@ -3,8 +3,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
-    /// Delay before retrying a refresh. Waits for a busy worker stay short; a
-    /// stale background scan backs off exponentially from 100 ms to 2 s.
     static func refreshRetryDelay(staleScans: Int) -> Duration {
         guard staleScans > 0 else { return .milliseconds(100) }
         return .milliseconds(min(2_000, 100 << min(staleScans, 10)))
@@ -37,21 +35,17 @@ extension StagehandModel {
                 }
                 delay = Self.refreshRetryDelay(staleScans: staleScans)
                 guard !self.refreshMustWait else { continue }
-                // Scanning on another Desktop could admit its windows.
                 guard self.confirmHomeDesktop() else { return }
                 let current: [WindowRecord]
                 self.endImmediateRefreshWait(generation)
                 self.refreshScanningGeneration = generation
                 defer { if self.refreshScanningGeneration == generation { self.refreshScanningGeneration = nil } }
-                // Windows changed during an off-main read (closed, minimized, another scan)
-                // make it stale; try again.
                 guard let scanned = await self.readWindowsForRefresh(staleScans: staleScans) else {
                     staleScans += 1
                     delay = Self.refreshRetryDelay(staleScans: staleScans)
                     continue
                 }
                 current = scanned
-                // Focus, like the scan, is read off the main thread.
                 let observedFocus = await self.windowSystem.focusedWindowIDOffMain()
                 guard !Task.isCancelled, self.isRunning, !self.isSuspended else { return }
                 guard !self.refreshMustWait else { continue }
@@ -67,16 +61,11 @@ extension StagehandModel {
     }
 
     private func refreshAlreadyCovers(immediately: Bool) -> Bool {
-        // A change during a read: keep that read and scan once more after it.
-        // Cancelling it threw the read away and waited out the debounce again
-        // (a launch on 2026-10-26 15:25:15 local lost ~110 ms and a full scan).
         if let scanning = refreshScanningGeneration, scanning == refreshGeneration,
            refreshTask?.isCancelled == false {
             refreshRescanRequested = true
             return true
         }
-        // A scan due at once already covers a later change; restarting the debounce
-        // delayed a new window's scan 100 ms (observer registration, 2026-11-21 09:45:20 local).
         if !immediately, refreshImmediateGeneration == refreshGeneration, refreshTask?.isCancelled == false {
             return true
         }
@@ -87,8 +76,6 @@ extension StagehandModel {
         changes.isProcessing || ribbonMotion.isRunning || gestureBase != nil || isLayingOutWindows
     }
 
-    // Something has kept the ribbon busy or unreadable for the whole
-    // budget. Stop polling; the next window change schedules again.
     private func recordRefreshStarved(attempts: Int, staleScans: Int) {
         diagnostics.record("refresh_starved", details: [
             "attempts": String(attempts - 1),
@@ -101,8 +88,6 @@ extension StagehandModel {
 
     private func readWindowsForRefresh(staleScans: Int) async -> [WindowRecord]? {
         guard staleScans >= refreshStaleScanFallback else { return await windowSystem.scanWindowsOffMain() }
-        // Windows keep changing under the background reader. One
-        // synchronous scan cannot be invalidated the same way.
         diagnostics.record("refresh_scan_fallback", details: ["staleScans": String(staleScans)])
         return windowSystem.scanWindows()
     }
@@ -116,11 +101,6 @@ extension StagehandModel {
         applyRefresh(windowSystem.scanWindows(), forceLayout: forceLayout)
     }
 
-    /// Reconciles the workspace with a completed scan.
-    /// `forceLayout` lays the ribbon out even when nothing changed, as after
-    /// returning to the Desktop, instead of only redrawing the border.
-    /// `observedFocusedWindowID` is the focus read with the scan; nil reads it now, on
-    /// the main thread, for the synchronous callers (resume, launch, fallbacks).
     func applyRefresh(_ scanned: [WindowRecord], forceLayout: Bool = false,
                       observedFocusedWindowID observed: String?? = nil) {
         let current = scanned.filter { !setAsidePIDs.contains($0.pid) }
@@ -128,21 +108,15 @@ extension StagehandModel {
         let oldState = state
         let unchangedActiveSpaceIndex = adoptRefreshedWindows(current, previousState: oldState)
         let observedFocusedWindowID = observed ?? windowSystem.focusedWindowID()
-        // A window restored from the Dock takes focus even if macOS has not reported it yet.
         let placedRestoredWindow = placeRestoredWindows()
         if !placedRestoredWindow, unchangedActiveSpaceIndex == state.activeSpaceIndex {
             followObservedFocus(observedFocusedWindowID, among: current)
         }
-        // Do not fight a title-bar drag or resize. Observe the window while the
-        // mouse is held, then apply its drop to the ribbon after mouse-up. A
-        // drag-and-drop moves no window, so the ribbon follows it as usual.
         let dragAndDrop = pointer.isButtonDown && pointer.isDragAndDrop
         if pointer.isButtonDown, !dragAndDrop {
             deferLayoutDuringPointerHold(previousState: oldState)
             return
         }
-        // A deferral begun earlier in this press, before its drag session started,
-        // keeps its pending layout but has no window drop to apply.
         let interaction = dragAndDrop ? nil : pointerInteraction
         var needsLayout = pointerInteraction?.needsLayout ?? false
         pointerInteraction = nil
@@ -161,15 +135,12 @@ extension StagehandModel {
         onStateChange?()
     }
 
-    /// A window outside the space a display shows, back on that display, as when an app moves a parked window.
     private func adoptRefreshedWindows(_ current: [WindowRecord], previousState: WorkspaceState) -> Int {
         let currentIDs = Set(current.map(\.id))
         relaunchPlaces.windowsLeft(windows.filter { !currentIDs.contains($0.id) }, layout: previousState,
                                    preferredHeights: preferredHeights, at: now())
         windows = current
-        // The scan read every frame off the main thread; the next slide starts from them.
         for window in current { frameMemory.known[window.id] = window.frame }
-        // The active space before this scan, renumbered for spaces a relaunch reopened.
         var unchangedActiveSpaceIndex = previousState.activeSpaceIndex
         if state.currentSpace.windowIDs.isEmpty {
             let forgotten = relaunchPlaces.forgetPlaces(ofAppsOpening: current, in: state)
@@ -200,7 +171,6 @@ extension StagehandModel {
         return unchangedActiveSpaceIndex
     }
 
-    // External app activation follows an existing membership; shared windows stay in this space.
     private func followObservedFocus(_ observedFocusedWindowID: String?, among current: [WindowRecord]) {
         guard let focused = observedFocusedWindowID, current.contains(where: { $0.id == focused }) else { return }
         if let space = state.spaceIndex(followingFocusTo: focused,
@@ -262,7 +232,6 @@ extension StagehandModel {
             refreshTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(450))
                 guard !Task.isCancelled, let self else { return }
-                // The refresh worker waits out a swipe, motion or layout before it scans.
                 self.scheduleRefresh(immediately: true)
             }
         }
@@ -278,7 +247,6 @@ extension StagehandModel {
             if !removedFromCurrentSpace.isEmpty {
                 enqueue(.windowRemoval, transitionFrom: previousState, motionStart: motionStart)
             } else {
-                // Preferences layouts follow the old system focus; a restored window must win.
                 enqueue(preferencesNeedLayout && !placedRestoredWindow ? .preferences : .refresh)
             }
         } else if preferencesNeedLayout,

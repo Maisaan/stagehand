@@ -4,7 +4,6 @@ import StagehandCore
 import StagehandPlatform
 
 extension StagehandModel {
-    /// Stall time by kind and by the call most often running.
     static func stallAttributionLines(_ stalls: [BenchmarkRecord.Stall]) -> [String] {
         guard !stalls.isEmpty else { return ["  stalls by kind: none", "  stalls by call: none"] }
         func total(_ group: [BenchmarkRecord.Stall]) -> Int { Int(group.reduce(0) { $0 + $1.waitedMs }) }
@@ -81,7 +80,6 @@ extension StagehandModel {
             + " max=" + String(format: format, sorted.last!) + " ms"
     }
 
-    /// The whole process's CPU and wakeups over a phase, the latency monitor's own included unless stopped.
     static func costSummary(_ cost: BenchmarkRecord.ResourceCost) -> String {
         guard let cpu = cost.cpuMs, let percent = cost.cpuPercent, let idle = cost.idleWakeupsPerSecond,
               let interrupt = cost.interruptWakeupsPerSecond else {
@@ -91,7 +89,6 @@ extension StagehandModel {
                       cpu, percent, cost.durationMs / 1_000, idle, interrupt)
     }
 
-    /// Main-thread wait for a posted block: the worst cases and total time beyond one frame.
     static func stallSummary(_ samples: [Double]) -> String {
         guard !samples.isEmpty else { return "no samples" }
         let sorted = samples.sorted()

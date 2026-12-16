@@ -1,7 +1,5 @@
 import CoreGraphics
 
-/// Where an attached sheet sits on its window. AppKit centers a sheet below the
-/// title bar and moves it with the window, so it is kept relative to the top center.
 struct SheetPlacement: Equatable, Sendable {
     let midXOffset: CGFloat
     let minYOffset: CGFloat

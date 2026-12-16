@@ -2,8 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// `--acceptance`: the short focus and navigation check from docs/ACCEPTANCE.md,
-/// driven against disposable probe windows. Only the probe's windows are managed.
 extension StagehandModel {
     private static let acceptanceProbeID = "dev.stagehand.AcceptanceProbe"
 
@@ -24,8 +22,6 @@ extension StagehandModel {
         let ownerInput = OwnerInputMonitor()
         ownerInput.start()
         defer { _ = ownerInput.stop() }
-        // Log this run without persisting the preference; the published property's
-        // observer writes UserDefaults. Restored after the deferred pause below.
         let loggingWasEnabled = diagnostics.isEnabled
         diagnostics.isEnabled = true
         windowSystem.focusDiagnosticsEnabled = true
@@ -34,7 +30,6 @@ extension StagehandModel {
             windowSystem.focusDiagnosticsEnabled = diagnosticLoggingEnabled
         }
         let startedAt = Date().ISO8601Format(.init(includingFractionalSeconds: true))
-        // Marks the probe-driven run so scripts/analyze-log.py can leave it out of real usage.
         diagnostics.record("diagnostic_run_began", details: ["kind": "acceptance"])
         defer { diagnostics.record("diagnostic_run_ended", details: ["kind": "acceptance"]) }
         let reports = FileManager.default.temporaryDirectory
@@ -50,7 +45,6 @@ extension StagehandModel {
             _ = previousApp?.activate(options: [])
         }
 
-        // Two apps, one with two windows, as in the manual procedure.
         for (label, count) in [("a", 2), ("b", 1)] {
             guard let probe = await Self.launchProbe(probeURL, label: label, windows: count, reports: reports) else {
                 return "FAIL: could not launch the acceptance probe."
@@ -118,9 +112,6 @@ extension StagehandModel {
 
         let spacesReady = await acceptanceSpaceSwitching(typed: &typed, lines: &failureLines)
 
-        // Tiles, after the checks above so they run as before: all three windows into
-        // one tile with a layout shortcut, typing during and after pane switches and
-        // a swap, then back to one window per tile.
         let tile = await acceptanceTiles(system: system, typed: &typed)
         failureLines += tile.failures
         await waitUntilIdle()
@@ -170,8 +161,6 @@ extension StagehandModel {
     }
 
     private func acceptanceRapidSwitches(_ switches: Int, typed: inout [TypedProbe]) async {
-        // Rapid switches in both directions, reversing during transitions. Typing right
-        // after a switch belongs to that switch's destination once focus is verified.
         var predicted = state
         for index in 0..<switches {
             navigate(Self.nextRapidSwitch(index, predicted: &predicted))
@@ -196,8 +185,6 @@ extension StagehandModel {
     static let acceptanceSpaceSwitches = 12
 
     private func acceptanceSpaceSwitching(typed: inout [TypedProbe], lines: inout [String]) async -> Bool {
-        // Space switching: one window in space 2, the other two in space 1. Space
-        // changes park the whole outgoing space instead of sliding the ribbon.
         navigate(.moveToSpace(index: 1, follow: false))
         await waitUntilIdle()
         var spacesReady = state.spaces[1].windowIDs.count == 1 && state.currentSpace.windowIDs.count == 2
@@ -259,7 +246,6 @@ extension StagehandModel {
         "Owner input during run: \(reading.summary)" + (reading.touched ? "; result INVALID" : "")
     }
 
-    /// A touched run is not evidence either way, so it is neither PASS nor FAIL.
     static func acceptanceVerdict(failures: Int, ownerInput: OwnerInputReading) -> String {
         if ownerInput.touched { return "INVALID (owner input)" }
         let verdict = failures == 0 ? "PASS" : "FAIL"
@@ -267,10 +253,7 @@ extension StagehandModel {
         return verdict
     }
 
-    /// Lowercase letters only: harmless if focus ever escapes to another app.
     static func probeText(_ index: Int) -> String {
-        // Inner letters exclude q and z, so text typed next to another probe's
-        // cannot contain a third probe's string by accident.
         let letters = Array("abcdefghijklmnop")
         var value = index
         var text = "q"
@@ -291,10 +274,8 @@ extension StagehandModel {
                 event.flags = []
                 event.post(tap: .cghidEventTap)
             }
-            // Let the keyboard tap on the main run loop see each key in order.
             try? await Task.sleep(for: .milliseconds(4))
         }
-        // Drain the last key before the next switch begins another transfer.
         try? await Task.sleep(for: .milliseconds(30))
     }
 

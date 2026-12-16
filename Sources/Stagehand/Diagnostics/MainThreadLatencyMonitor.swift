@@ -3,18 +3,11 @@ import Foundation
 import QuartzCore
 import StagehandPlatform
 
-/// Posts a block to the main thread every 4 ms from a background thread and
-/// records how long each waited. The keyboard tap, gestures, and ribbon frames
-/// all run on the main thread, so this delay is the input latency users feel.
-/// While a post waits, the `MainThreadActivity` label is sampled every 2 ms, so a
-/// stall names the call that was running. A stall also carries the main thread's own
-/// CPU during the wait and the load average, as `MainThreadWatchdog` records them.
 final class MainThreadLatencyMonitor: @unchecked Sendable {
     struct Wait: Sendable {
         let postedUptime: Double
         let milliseconds: Double
         let label: String
-        /// Read only for a wait over `stallMilliseconds`; nil otherwise or when the kernel does not answer.
         var mainThreadCPUMilliseconds: Double?
         var loadAverage: Double?
     }
@@ -26,7 +19,6 @@ final class MainThreadLatencyMonitor: @unchecked Sendable {
     private var lastRun = 0
     private var recorded: [Wait] = []
     private var samplers = 0
-    /// Captured on the main thread, where the benchmark creates the monitor.
     private let mainThreadPort: thread_act_t = Thread.isMainThread ? pthread_mach_thread_np(pthread_self()) : 0
 
     var liveSamplers: Int { lock.withLock { samplers } }

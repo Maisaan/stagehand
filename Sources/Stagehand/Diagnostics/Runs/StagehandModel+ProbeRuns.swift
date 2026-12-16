@@ -20,7 +20,6 @@ extension StagehandModel {
         return system.scanWindows().count == windowCount
     }
 
-    // At an end of the ribbon; turn around.
     static func nextRapidSwitch(_ index: Int, predicted: inout WorkspaceState) -> NavigationAction {
         let action: NavigationAction = index % 7 == 3 || index % 11 == 5 ? .focusPrevious : .focusNext
         guard predicted.apply(action) else {
@@ -31,7 +30,6 @@ extension StagehandModel {
         return action
     }
 
-    /// False when the change queue or ribbon motion was still busy at the timeout.
     @discardableResult
     func waitUntilIdle(timeout: Duration = .seconds(6), polling interval: Duration = .milliseconds(10)) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: timeout)

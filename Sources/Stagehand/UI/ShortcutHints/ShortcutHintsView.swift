@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A short list grouped like macOS Settings: a heading over a rounded box per group,
-/// faint lines between rows, and each row's chord right-aligned against a key column.
 struct ShortcutHintsView: View {
     @ObservedObject var model: ShortcutHintsModel
     static let width: CGFloat = 300
@@ -82,7 +80,6 @@ struct ShortcutHintsView: View {
     }
 }
 
-/// A trackpad outline with three fingertips.
 private struct TrackpadGlyph: View {
     var body: some View {
         ZStack {

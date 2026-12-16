@@ -6,8 +6,6 @@ enum PaymentSheetGuard {
         path.hasSuffix("/com.apple.PassKit.PaymentAuthorizationUIExtension")
     }
 
-    /// Read the process table once. The kernel stores a truncated executable name,
-    /// so verify only matching candidates by path instead of opening every process.
     static func paymentExtensionPIDs() -> Set<pid_t>? {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
         var bytes = 0
@@ -34,8 +32,6 @@ enum PaymentSheetGuard {
         return matches
     }
 
-    /// A hosted payment view may have no separate WindowServer entry. In that
-    /// case, or when the lookup failed, do not draw on a possibly protected sheet.
     static func avoidsSheetOverlay(
         sheetPID: pid_t, frame: CGRect, paymentPIDs: Set<pid_t>?,
         windows: [(pid: pid_t, windowNumber: CGWindowID, frame: CGRect)]

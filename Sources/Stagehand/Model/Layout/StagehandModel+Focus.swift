@@ -6,11 +6,8 @@ extension StagehandModel {
     func focusManagedWindow(_ record: WindowRecord, token: UInt64?,
                                     request: LayoutRequestPolicy, operation: String,
                                     changeID: Int? = nil) async -> LayoutOutcome {
-        // Diagnostics use the focus already observed; a new read would wait on the
-        // outgoing app, on the main thread, before the attempt even starts.
         let observedFocusBefore = diagnostics.isEnabled ? windowSystem.lastObservedFocusedWindowID : nil
         stampTrace(changeID) { $0.focusRequested = $0.focusRequested ?? ChangeTrace.now }
-        // A no-op confirmation leaves lastFocusReport pointing at an older switch.
         var focusReport: WindowFocusReport?
         let confirmation = await request.confirmFocus(
             windowID: record.id,
@@ -50,8 +47,6 @@ extension StagehandModel {
 
     private func recordNavigationFocus(_ record: WindowRecord, focused: Bool, observedFocusBefore: String?,
                                        operation: String, focusReport: WindowFocusReport?, changeID: Int?) {
-        // A confirmed focus already observed the target. Avoid another
-        // synchronous AX read while the newly active app may still be busy.
         let observedFocusAfter = focused ? record.id : windowSystem.lastObservedFocusedWindowID
         var details = [
             "focusConfirmed": String(focused),
@@ -87,7 +82,6 @@ extension StagehandModel {
         return failLayout("focus_confirmation_failed", details: details)
     }
 
-    /// Gives the keyboard to the invisible holder on an empty space.
     func takeKeyboardForEmptySpace(on availableFrame: CGRect, token: UInt64?,
                                         changeID: Int?) async -> LayoutOutcome {
         guard confirmHomeDesktop() else { return .interrupted }

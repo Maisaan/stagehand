@@ -10,10 +10,7 @@ extension StagehandModel {
             return
         }
         if gestureBase == nil, pointer.isButtonDown, !pointer.isDragAndDrop {
-            // A real pointer interaction takes over from decorative settling. A
-            // drag-and-drop moves no window, so a switch made during one keeps sliding.
             if diagnostics.isEnabled {
-                // Logged because the slide then ends without ribbon_animation_completed.
                 diagnostics.record("ribbon_motion_yielded_to_pointer", details: [
                     "focusedWindowID": state.focusedWindowID ?? "none"
                 ].merging(pointerDetails()) { current, _ in current })
@@ -29,16 +26,12 @@ extension StagehandModel {
             backingScaleFactor: motionBackingScaleFactor,
             setPosition: { windowSystem.setMotionPosition(windowID: $0, position: $1) }
         )
-        // The border is a Stagehand overlay, so it can follow the destination at
-        // display cadence without activating that app or disturbing ribbon motion.
         if gestureBase == nil,
            let focused = state.focusedWindowID,
            focusBorder.windowID == focused,
            var frame = frames[focused] {
             frame.origin = motionWrittenPositions[focused]
                 ?? RibbonMotion.pixelAligned(frame.origin, backingScaleFactor: motionBackingScaleFactor)
-            // Motion is horizontal, so the shape cannot change. An unresolved radius
-            // would otherwise query WindowServer on every display tick.
             updateFocusBorder(windowID: focused, frame: frame, refreshShape: false)
         }
     }
@@ -65,7 +58,6 @@ extension StagehandModel {
         prepareMotionWrites(from: slide.from, on: display)
         var animationConfiguration = ribbonAnimationConfiguration
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { animationConfiguration.duration = 0 }
-        // A follow this settle replaces ends inside animate(), after the reset below.
         settleStart = SettleStart(operation: operation, changeID: changeID,
                                   writesBefore: windowSystem.motionWriteSummary(reset: false))
         _ = windowSystem.motionWriteStatistics(reset: true, focusedWindowID: nil)
@@ -87,7 +79,6 @@ extension StagehandModel {
             update: { [weak self] in self?.applyMotionFrames($0) }
         )
         let motionEnded = ChangeTrace.now
-        // Let the last motion writes land so the commit reads settled positions.
         if completed { await windowSystem.finishMotionWrites() }
         let writes = windowSystem.motionWriteSummary(reset: false)
         stampTrace(changeID) { trace in
@@ -109,8 +100,6 @@ extension StagehandModel {
                 actualFrame: failure.actualFrame,
                 details: ["attempts": String(attempts), "frameUnreadable": String(failure.actualFrame == nil)]
             )
-            // Motion ends here without pausing. Rewrite the ribbon with verified frame
-            // writes and parking so no window stays outside its place in the ribbon.
             enqueue(.refresh)
             return false
         case .committed: break
@@ -125,7 +114,6 @@ extension StagehandModel {
             return false
         case .completed: break
         }
-        // The commit verified each position; sizes were written and verified by the layout pass.
         for id in visibleIDs { noteAppliedFrame(to[id], windowID: id) }
         lastTransition = Date()
         return true
@@ -146,9 +134,6 @@ extension StagehandModel {
             observedFrame: { windowSystem.observedFrame(windowID: $0) }
         )
         var attempts = 1
-        // Only a window that answered with the wrong position is tried again. One that
-        // cannot be read (closing, or its app not answering) would cost a main-thread
-        // round trip per try; parking defers the same case, and the refresh places it.
         var unreadable = commitFailures.filter { $0.actualFrame == nil }
         commitFailures.removeAll { $0.actualFrame == nil }
         for delay in windowWriteRetryDelays where !commitFailures.isEmpty {

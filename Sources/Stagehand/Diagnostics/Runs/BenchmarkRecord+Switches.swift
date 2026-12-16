@@ -24,7 +24,6 @@ extension BenchmarkRecord {
         var largestGapMs: Double?
         var frontmostMs: Double?
         var reordersAfterFrontmost: Int?
-        /// From the change's trace, measured from when it was queued; logged or not.
         var changeOutcome: String?
         var queueWaitMs: Double?
         var firstAcknowledgedWriteMs: Double?
@@ -43,7 +42,6 @@ extension BenchmarkRecord {
                  motionWritesAcknowledged, motionWritesUnacknowledged, motionWritesFailed
         }
 
-        // Nil is written as null so a switch without motion or focus stays visible as one.
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(slid, forKey: .slid)
@@ -83,14 +81,10 @@ extension BenchmarkRecord {
     struct Stall: Encodable {
         var waitedMs: Double
         var label: String
-        /// The last diagnostic event before the stall; events recorded only with logging on are missing without it.
         var phase: String
-        /// The last step of the change running then, from its trace, logged or not; nil outside any change.
         var changeStep: String?
-        /// The main thread's own CPU during the wait; nil when the kernel did not answer.
         var mainThreadCPUMs: Double?
         var loadAverage: Double?
-        /// Nil without the main thread's CPU.
         var kind: StallKind?
 
         private enum CodingKeys: String, CodingKey {
@@ -109,13 +103,9 @@ extension BenchmarkRecord {
         }
     }
 
-    /// What the main thread did during a stall, by its own CPU time, as analyze-log.py splits logged stalls.
     enum StallKind: String, Encodable {
-        /// CPU for at least half the wait: Stagehand's own work.
         case computing
-        /// Less: most likely an Accessibility reply from another app.
         case waiting
-        /// CPU under a tenth of the wait at a 1-minute load of at least the CPU count: waiting for a CPU.
         case starved
 
         struct Thresholds: Encodable {
@@ -143,7 +133,6 @@ extension BenchmarkRecord {
         var resourceCost: ResourceCost?
     }
 
-    /// Failures for switches that timed out, had focus rejected, or never attempted focus.
     static func switchFailures(_ phase: SwitchPhase, name: String) -> [String] {
         var failures: [String] = []
         for (index, timing) in phase.switches.enumerated() {

@@ -10,10 +10,6 @@ extension WindowSystem {
         return id
     }
 
-    /// focusedWindowID() with its Accessibility read on the focus-observation queue. The
-    /// refresh after a change asks the app that was just activated, while it is busiest;
-    /// on the main thread that wait delayed typing in every app (21 stalls, 1.75 s in
-    /// real use since 2026-10-25T12:10).
     public func focusedWindowIDOffMain() async -> String? {
         if NSApp?.isActive == true {
             let id = nativeWindows.focusedWindowID
@@ -45,8 +41,6 @@ extension WindowSystem {
                 if let sheet {
                     attachSheet(sheet, to: id, source: "focus")
                 } else if windows[id]?.sheet != nil {
-                    // Focus on the window itself: its sheet is gone even if the app
-                    // posted no destroyed notification for it.
                     detachSheet(from: id, reason: "focus")
                 }
             }
@@ -64,10 +58,6 @@ extension WindowSystem {
         return frontmost.resolvedProcessIdentifier
     }
 
-    /// Reports focus changes macOS made, such as a click or Command-Tab. The newly
-    /// active app answers AX only once its run loop is free, which can take hundreds
-    /// of milliseconds, so the read runs off the main thread where the input taps
-    /// live. Notifications arriving during a read coalesce into one more read.
     func reportCurrentFocus() {
         guard onFocusedWindowChange != nil, wantsObservedFocus?() ?? true else { return }
         if NSApp?.isActive == true {
@@ -102,16 +92,12 @@ extension WindowSystem {
             onFocusedWindowChange?(id)
             return
         }
-        // An app's delayed focus notification can arrive after it lost activation.
-        // Resolve actual focus and independently reject background remembered windows.
         guard let tracked = windows[id], tracked.isAdmitted,
               let frontmost = NSWorkspace.shared.frontmostApplication,
               frontmost.isActive, frontmost.resolvedProcessIdentifier == tracked.record.pid else { return }
         onFocusedWindowChange?(id)
     }
 
-    /// Returns success only after the target application and its exact window own focus.
-    /// Callers must not report a successful transition before this confirmation.
     public func focus(windowID: String) async -> Bool {
         lastFocusReport = nil
         guard !Task.isCancelled else { return false }
@@ -136,12 +122,6 @@ extension WindowSystem {
             recordUnavailableFocus(pid: windows[windowID]?.record.pid, [.init("resolveTarget", accepted: false)])
             return false
         }
-        // Only a confirmed minimize or a destroyed element stops the focus here, so
-        // the caller's unavailability check drops the window without pausing. A
-        // busy app answers this read with cannotComplete, as Chrome does for its
-        // remaining windows just after one closes; that is not a minimized window,
-        // and the attempt below already waits for the app to answer. The read runs
-        // on the focus queue like the attempt's own calls, not on the main thread.
         let availability = await Self.readAvailability(ElementRead(accessibility: accessibility, element: tracked.element))
         guard !Task.isCancelled else { return false }
         let targetGone = !ProcessLiveness.isLive(app) || windows[windowID] == nil
@@ -185,9 +165,6 @@ extension WindowSystem {
                                             operations: operations(), initialObservation: nil, observations: [])
     }
 
-    /// A busy app can let the unparking write or its readback time out. Retry for
-    /// the same recovery window focus confirmation allows a busy target, and stop
-    /// early once the window is confirmed minimized or closed.
     static func restoreForFocus(budgetMilliseconds: Int = WindowTuning.focusRecoveryDeadlineMilliseconds,
                                 restore: () -> Bool, unavailable: () -> Bool) async -> (restored: Bool, attempts: Int) {
         let deadline = ContinuousClock.now + .milliseconds(budgetMilliseconds)

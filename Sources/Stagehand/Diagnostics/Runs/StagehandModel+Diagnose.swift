@@ -2,10 +2,7 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// `--diagnose-*` commands. They drive the real Start path against disposable windows.
 extension StagehandModel {
-    /// Closes only a disposable Stagehand window after moving it to its own logical
-    /// space. Discovery and empty-space handoff use the real notification path.
     func diagnoseLastClose() async -> String {
         guard accessibilityGranted else {
             return "Accessibility permission is missing for this build. No windows were changed."
@@ -46,7 +43,6 @@ extension StagehandModel {
             return "Last-close setup did not isolate the disposable window. Warning: \(warning ?? "none")"
         }
         disposable.close()
-        // No forced scan or refresh here. Closing the window must notify the model.
         let closeDeadline = ContinuousClock.now.advanced(by: .seconds(2))
         repeat {
             try? await Task.sleep(for: .milliseconds(20))
@@ -62,7 +58,6 @@ extension StagehandModel {
         """
     }
 
-    /// Runs the actual Start path, prints no window titles or input, then restores all frames.
     func diagnoseStartup(includeSettings: Bool = false) async -> String {
         windowSystem.focusDiagnosticsEnabled = true
         guard accessibilityGranted else {
@@ -120,8 +115,6 @@ extension StagehandModel {
         return result
     }
 
-    /// Launches only our disposable delayed-window fixture and observes the normal refresh path.
-    /// The final assertion intentionally does not scan: that would conceal a missed notification.
     func diagnoseDiscovery(probeURL: URL, settlingWindow: Bool = false,
                            standaloneDialog: Bool = false) async -> String {
         let probeID = "dev.stagehand.DiscoveryProbe"

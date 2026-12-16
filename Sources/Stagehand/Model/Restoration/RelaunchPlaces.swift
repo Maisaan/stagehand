@@ -2,45 +2,24 @@ import Foundation
 import StagehandCore
 import StagehandPlatform
 
-/// Remembers where a quitting app's windows sat in the ribbon, so the windows of
-/// its next launch (an update's relaunch, a crash restart, a quit and reopen)
-/// return to the same spaces, order, widths, and heights instead of joining the
-/// active space next to the focused window.
-///
-/// A relaunched window has a new ID (a new process), so it is matched to the
-/// departed one by bundle identifier, then by title, then in ribbon order. Its
-/// place is found from the neighbors it had, not from a space number: spaces close
-/// and renumber when the app leaves the last one empty.
 struct RelaunchPlaces {
     struct DepartedWindow: Equatable {
         let id: String
         let title: String
-        /// The layout just before the window left the ribbon.
         let layout: WorkspaceState
         let preferredHeight: CGFloat?
-        /// The layout just before the first window of its app's quit left. Windows
-        /// close one at a time, so only this one still shows the tiles the app's
-        /// windows shared; `layout` alone has lost the mates that closed first.
         var quitLayout: WorkspaceState?
     }
 
     struct Placement: Equatable {
         let windowID: String
         let departedWindowID: String
-        /// Final spaces the window joined.
         let spaceIndices: [Int]
-        /// Spaces opened for it, in order; each moved that space and later ones up.
         let openedSpaceIndices: [Int]
         let preferredHeight: CGFloat?
     }
 
-    /// Windows an app closes while quitting usually report their destruction before
-    /// the process ends, so a window that left this long before its app quit counts
-    /// as part of the quit. A window closed earlier stays closed on relaunch.
     static let quitInterval: TimeInterval = 10
-    /// A relaunch restores its windows in a burst. Once the first one has returned,
-    /// places its later windows do not claim within this interval are dropped, so a
-    /// window opened much later is placed as usual.
     static let claimInterval: TimeInterval = 15
 
     private struct Leaving {
@@ -53,8 +32,6 @@ struct RelaunchPlaces {
     private struct Departure {
         let pid: Int32
         var windows: [DepartedWindow]
-        /// Departed IDs already back, mapped to their new IDs, so a later window
-        /// can use an earlier one as its neighbor.
         var returnedIDs: [String: String] = [:]
         var claimant: Int32?
         var claimEnds: Date?
@@ -65,7 +42,6 @@ struct RelaunchPlaces {
 
     var rememberedBundleIdentifiers: Set<String> { Set(departures.keys) }
 
-    /// Records ribbon members that just left `layout`, in case their app is quitting.
     mutating func windowsLeft(_ windows: [WindowRecord], layout: WorkspaceState,
                               preferredHeights: [String: CGFloat], at now: Date) {
         guard !windows.isEmpty || !leaving.isEmpty else { return }
@@ -83,8 +59,6 @@ struct RelaunchPlaces {
         }
     }
 
-    /// The process quit: the windows it closed while quitting become its places,
-    /// replacing any remembered from its app's earlier quit. Returns their count.
     @discardableResult
     mutating func applicationTerminated(pid: Int32, at now: Date) -> (bundleIdentifier: String, count: Int)? {
         let quitting = leaving.filter { $0.pid == pid && now.timeIntervalSince($0.leftAt) <= Self.quitInterval }
@@ -100,8 +74,6 @@ struct RelaunchPlaces {
         return (bundleIdentifier, windows.count)
     }
 
-    /// A window opened while the active space is empty belongs there, so its
-    /// app's remembered places are dropped. Returns the forgotten apps.
     mutating func forgetPlaces(ofAppsOpening windows: [WindowRecord], in state: WorkspaceState) -> [String] {
         let members = Set(state.spaces.flatMap(\.windowIDs))
         let opening = Set(windows.filter { !members.contains($0.id) }.map(\.bundleIdentifier))
@@ -110,10 +82,6 @@ struct RelaunchPlaces {
         return forgotten
     }
 
-    /// Puts windows that are not yet members back into the places their app's
-    /// previous process left. Windows without a place are left for the usual
-    /// placement. Spaces opened here go through `restoration` so remembered
-    /// memberships stay aligned.
     mutating func place(_ windows: [WindowRecord], state: inout WorkspaceState,
                         restoration: inout WorkspaceRestoration, at now: Date) -> [Placement] {
         departures = departures.filter { _, departure in
@@ -159,8 +127,6 @@ struct RelaunchPlaces {
         static func < (lhs: Self, rhs: Self) -> Bool { (lhs.space, lhs.position) < (rhs.space, rhs.position) }
     }
 
-    /// Adds `windowID` to the current spaces that match the departed window's
-    /// memberships. Returns the spaces it joined and the spaces opened for it.
     private static func place(_ windowID: String, as departed: DepartedWindow, returnedIDs: [String: String],
                               state: inout WorkspaceState,
                               restoration: inout WorkspaceRestoration) -> (joined: [Int], opened: [Int]) {
@@ -178,7 +144,6 @@ struct RelaunchPlaces {
                                                      state: &state, restoration: &restoration) {
                 target = index
                 if isNew {
-                    // Opening a space shifts the ones already joined.
                     joined = joined.map { $0 >= index ? $0 + 1 : $0 }
                     opened.append(index)
                 }
@@ -187,7 +152,6 @@ struct RelaunchPlaces {
             }
             let space = state.spaces[target]
             guard !space.contains(windowID: windowID) else { continue }
-            // A window from a multi-pane tile goes back into the tile holding its tile-mates.
             if let savedTile = multiPaneTile(of: departed, in: savedSpace),
                state.rejoin(windowID: windowID,
                             savedTile: Tile(id: savedTile.id,
@@ -199,8 +163,6 @@ struct RelaunchPlaces {
                 joined.append(target)
                 continue
             }
-            // Otherwise it is a tile of its own next to the tile of its nearest
-            // remaining neighbor.
             let earlier = neighbors[..<savedPosition].reversed().first { space.contains(windowID: $0) }
             let later = neighbors[(savedPosition + 1)...].first { space.contains(windowID: $0) }
             let position = earlier.flatMap { space.tileIndex(of: $0) }.map { $0 + 1 }
@@ -214,14 +176,9 @@ struct RelaunchPlaces {
         return (joined, opened)
     }
 
-    /// The multi-pane tile the departed window was in, in the space of its
-    /// layout that is `savedSpace`, as it was before its app's first window left.
-    /// Nil when it was alone in its tile.
     private static func multiPaneTile(of departed: DepartedWindow, in savedSpace: SpaceState) -> Tile? {
         var candidates = [savedSpace]
         if let quitLayout = departed.quitLayout {
-            // The same space before the quit: it holds the window and, of every
-            // space that does, the most of the members it still had on leaving.
             let members = Set(savedSpace.windowIDs)
             if let before = quitLayout.spaces.filter({ $0.contains(windowID: departed.id) })
                 .max(by: { $0.windowIDs.count(where: members.contains) < $1.windowIDs.count(where: members.contains) }) {
@@ -236,7 +193,6 @@ struct RelaunchPlaces {
         return nil
     }
 
-    /// The current space holding most of `ids`, the nearest to `savedIndex` on a tie.
     private static func bestSpace(containing ids: [String], in state: WorkspaceState,
                                   near savedIndex: Int, excluding windowID: String) -> Int? {
         let wanted = Set(ids).subtracting([windowID])
@@ -248,9 +204,6 @@ struct RelaunchPlaces {
         }?.0
     }
 
-    /// The departed window's space closed when it left. Reopens it between the
-    /// spaces that were its neighbors, using an empty space already there.
-    /// `isNew` is false for an empty space, which renumbers nothing.
     private static func openSpace(for savedIndex: Int, from layout: WorkspaceState, resolve: (String) -> String,
                                   state: inout WorkspaceState,
                                   restoration: inout WorkspaceRestoration) -> (index: Int, isNew: Bool)? {

@@ -6,12 +6,7 @@ enum ContestedHolderTrigger: String {
     case layout, pointer, click
 }
 
-/// A window shown on two displays at once (spec 1.2): the real window on its holder
-/// display, a placeholder on every other one, and the pointer watch that moves it.
 extension StagehandModel {
-    /// Picks every contested window's holder, moves the windows leaving `display` to
-    /// their holders, and shows the placeholders, the focused display's at the frames
-    /// its slide starts from. Returns the windows `display` must not write or slide.
     func holdContestedWindows(on display: Display, placements: [WindowPlacement],
                               slideFrom: [String: CGRect]?, slideStarts: [String: CGRect]?,
                               in arrangement: DisplayArrangement) -> Set<String> {
@@ -44,7 +39,6 @@ extension StagehandModel {
         return heldElsewhere
     }
 
-    /// After the layout: the placeholders at the frames it settled on.
     func settleContestedPlaceholders(on display: Display, placements: [WindowPlacement],
                                      heldElsewhere: Set<String>, otherLayouts: [DisplayLayout]) {
         guard !otherLayouts.isEmpty || !placeholderFrames.isEmpty else { return }
@@ -55,8 +49,6 @@ extension StagehandModel {
         showPlaceholders(on: display.id, frames: frames, otherLayouts: otherLayouts)
     }
 
-    /// Which visible windows each other display writes: its own, and each contested
-    /// window on its holder. `focusedDisplayWindowIDs` are written by the focused display.
     func otherDisplayTargets(_ layouts: [DisplayLayout],
                              besides focusedDisplayWindowIDs: Set<String>) -> [(display: DisplayID, frames: [String: CGRect])] {
         var placed = focusedDisplayWindowIDs
@@ -76,8 +68,6 @@ extension StagehandModel {
         state.focusedDisplay.flatMap { placeholderFrames[$0] } ?? [:]
     }
 
-    /// Sends the frames of windows the focused display shows as placeholders to their
-    /// placeholders; returns the rest, which are real windows.
     func movePlaceholders(in frames: [String: CGRect]) -> [String: CGRect] {
         guard let display = state.focusedDisplay, let shown = placeholderFrames[display], !shown.isEmpty else { return frames }
         var windowFrames = frames
@@ -91,8 +81,6 @@ extension StagehandModel {
         return windowFrames
     }
 
-    /// Windows another display holds that the focused display does not show as a
-    /// placeholder; a swipe preview must not pull them onto the focused display.
     func windowsOnlyOnOtherDisplays(in arrangement: DisplayArrangement) -> Set<String> {
         guard let focused = state.focusedDisplay else { return [] }
         let shownAsPlaceholders = focusedDisplayPlaceholderFrames
@@ -112,9 +100,6 @@ extension StagehandModel {
         enqueue(.contestedWindowsFollowPointer)
     }
 
-    /// Re-picks the holders of contested windows other than the focused one, and swaps
-    /// each window that changes holder with its placeholder. Nothing else is laid out.
-    /// Returns whether a window moved.
     func moveContestedWindowsToPointer() -> Bool {
         guard gestureBase == nil, !contestedHolders.isEmpty, let focusedDisplay = state.focusedDisplay else {
             return false
@@ -152,7 +137,6 @@ extension StagehandModel {
         contestedHolderTrigger = .layout
         contestedHolders = holders
         presentPlaceholders()
-        // Negative tile gaps overlap neighbors; keep the focused window above the arrival.
         if movedOntoFocusedDisplay, let focusedWindowID = state.focusedWindowID {
             windowSystem.raiseWithoutActivating(windowID: focusedWindowID)
         }

@@ -38,9 +38,6 @@ extension StagehandModel {
         input.shortcutSwipesEnabled = shortcutSwipesEnabled
         focusGate.start()
         input.start()
-        // Reconcile only after returning to the bound Desktop; away windows never enter state.
-        // One layout after returning: the Desktop may have changed while away. A
-        // second, separate reveal of the border before it would flash it.
         let refreshBegan = ProcessInfo.processInfo.systemUptime
         MainThreadActivity.during("resume refresh") { refreshWindows(forceLayout: true) }
         diagnostics.record("desktop_resume_refreshed", details: [
@@ -67,7 +64,6 @@ extension StagehandModel {
         focusGate.stop()
         input.stop()
         focusBorder.reset()
-        // Resume returns to this Desktop; keep the panels instead of rebuilding them.
         overlays.suspend()
         emptySpace.release()
         clearContestedWindows()
@@ -75,11 +71,6 @@ extension StagehandModel {
         onStateChange?()
     }
 
-    // WindowServer can report an unavailable Desktop throughout the lock
-    // screen and briefly after unlock. Keep checking until it reports the
-    // bound Desktop instead of relying on one early session notification,
-    // but not at 500 ms forever: a long lock or a broken private API
-    // would otherwise poll indefinitely.
     private func checkDesktopAgainIfUnknown() {
         if desktopScope.relation == .unknown {
             desktopCheckAttempts += 1
@@ -103,14 +94,12 @@ extension StagehandModel {
     }
 
     func screenParametersChanged() {
-        // A display that left can no longer hold Stagehand away, and a new one starts home.
         if desktopScope.bind(displays: desktopScope.connectedDisplays), isRunning, isSuspended {
             nativeDesktopChanged()
         }
         guard isRunning else { return }
         let previousDisplays = Set(state.displays.ids)
         let arrangement = displayArrangement
-        // At once, even while away: a layout must never target a display that left.
         guard applyDisplays(arrangement, anchoringNewDisplays: false), !isSuspended else { return }
         diagnostics.record("screen_parameters_changed", details: [
             "builtInDisplay": String(arrangement.builtIn != nil),

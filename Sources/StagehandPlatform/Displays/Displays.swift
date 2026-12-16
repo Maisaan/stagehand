@@ -1,8 +1,6 @@
 import AppKit
 import StagehandCore
 
-/// A connected display. Frames are in Accessibility coordinates: y grows downward
-/// from the top of the menu-bar display.
 public struct Display: Equatable, Sendable {
     public let id: DisplayID
     public let number: CGDirectDisplayID
@@ -13,7 +11,6 @@ public struct Display: Equatable, Sendable {
     public let maximumFramesPerSecond: Int
 }
 
-/// A screen as AppKit reports it, in AppKit coordinates (y grows upward).
 public struct ScreenDescription: Equatable, Sendable {
     public let id: DisplayID
     public let number: CGDirectDisplayID

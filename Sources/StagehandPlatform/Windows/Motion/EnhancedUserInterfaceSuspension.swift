@@ -1,12 +1,6 @@
 import ApplicationServices
 import Foundation
 
-/// An assistive client can turn on AXEnhancedUserInterface for an app (Chrome
-/// keeps it on once any client asks). AppKit then animates every accessibility
-/// move and resize while answering the write at once, so ribbon motion lands in
-/// the app late and readbacks see the frame mid-animation. The attribute is off
-/// while Stagehand writes an app's frames and comes back on once the app's
-/// windows have been still for `quietPeriod`.
 final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
     private struct Burst {
         var suspended: Bool
@@ -26,9 +20,6 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
         self.responsiveness = responsiveness
     }
 
-    /// Call before writing a frame to one of the app's windows. The first write
-    /// of a burst reads the attribute once; later writes cost only the lock.
-    /// Returns whether the app's attribute is held off.
     @discardableResult
     func prepareForFrameWrite(pid: pid_t) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
@@ -37,7 +28,6 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
             return bursts[pid]
         }
         if let existing { return existing.suspended }
-        // The frame write that follows is not sent either.
         guard !responsiveness.isNotAnswering(pid) else { return false }
         lock.withLock { bursts[pid] = Burst(suspended: false, lastWrite: now) }
         let app = AXUIElementCreateApplication(pid)
@@ -53,8 +43,6 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
         return suspended
     }
 
-    /// Turns the attribute back on for every app now; for Stop and quit. An app that
-    /// is not answering keeps its obligation and is turned back on once it answers.
     func restoreAll() {
         let pids: [pid_t] = lock.withLock {
             let suspended = bursts.filter(\.value.suspended).map(\.key)
@@ -87,8 +75,6 @@ final class EnhancedUserInterfaceSuspension: @unchecked Sendable {
         }
     }
 
-    /// Keeps the obligation until the app answers the write, so a write not sent or
-    /// timed out is tried again; it ends with the process (`forget`).
     private func setEnabled(pid: pid_t) {
         let result = responsiveness.call(pid: pid, .write) {
             AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), Self.attributeName as CFString, kCFBooleanTrue)

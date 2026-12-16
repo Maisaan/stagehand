@@ -1,7 +1,6 @@
 import Foundation
 import CoreGraphics
 
-/// Original external window frames written before Stagehand first moves each window.
 struct WindowRecoveryRecord: Codable, Equatable {
     let windowID: String
     let bundleIdentifier: String
@@ -12,10 +11,6 @@ struct WindowRecoveryRecord: Codable, Equatable {
     let windowNumber: UInt32
     let frame: CGRect
 
-    /// The window ID is the tracking key. It is normally "pid:windowNumber", but a
-    /// window first seen before WindowServer reported its number keeps its
-    /// "pid:fallback:N" key for life, so only the pid prefix is required here.
-    /// Recovery locates the window through `windowNumber`, never through the key.
     var isValid: Bool {
         pid > 0 && windowNumber > 0 && ownerPID > 0 &&
         (windowID == "\(pid):\(windowNumber)" || windowID.hasPrefix("\(pid):fallback:")) &&
@@ -25,8 +20,6 @@ struct WindowRecoveryRecord: Codable, Equatable {
         frame.width > 0 && frame.height > 0
     }
 
-    /// The journal entry that lets a later process put the window back. Nil when
-    /// any identity is missing, which means the window must not be moved.
     static func validated(
         windowID: String, bundleIdentifier: String, pid: pid_t, windowNumber: CGWindowID?,
         launchDate: Date?, ownerPID: pid_t, ownerLaunchDate: Date?, frame: CGRect
@@ -52,16 +45,10 @@ struct WindowRecoveryRecord: Codable, Equatable {
 final class WindowRecoveryJournal {
     enum JournalError: Error, Equatable {
         case invalidRecord
-        /// The on-disk journal could not be read or set aside. Saving would overwrite
-        /// the only copy of frames an earlier session may have left displaced.
         case unreadable(String)
-        /// No per-user Application Support directory. A journal in a temporary
-        /// directory would not survive to the next launch, so refuse instead.
         case noStorage
     }
 
-    /// Unreadable journals set aside for manual recovery. Older copies are deleted
-    /// once this many exist, so a repeatedly corrupt file cannot fill the disk.
     static let quarantineLimit = 5
     static let quarantinePrefix = "window-recovery.unreadable-"
 
@@ -73,7 +60,6 @@ final class WindowRecoveryJournal {
     }
 
     private(set) var records: [String: WindowRecoveryRecord] = [:]
-    /// Set when the journal cannot be trusted. `save` throws until the process restarts.
     private(set) var failure: JournalError?
     private let url: URL?
 
@@ -98,10 +84,7 @@ final class WindowRecoveryJournal {
             failure = .unreadable(error.localizedDescription)
             return
         }
-        // Decode each record on its own so one unreadable entry cannot discard the rest.
         guard let decoded = try? JSONDecoder().decode([LossyRecord].self, from: data) else {
-            // This file may hold the only copy of displaced frames. Keep it for manual
-            // recovery instead of letting the next save overwrite it.
             let preserved = url.deletingLastPathComponent().appendingPathComponent(
                 "\(Self.quarantinePrefix)\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json"
             )
@@ -132,7 +115,6 @@ final class WindowRecoveryJournal {
         try store(record)
     }
 
-    /// Writes over a record under the same ID that belongs to an earlier process or window.
     func replace(_ record: WindowRecoveryRecord) throws {
         try checkWritable(record)
         try store(record)
@@ -163,8 +145,6 @@ final class WindowRecoveryJournal {
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(Array(records.values))
-        // Write through a sibling with owner-only permissions, then swap it in so the
-        // journal is never observed half-written and never world-readable.
         let staging = directory.appendingPathComponent(".window-recovery.\(ProcessInfo.processInfo.processIdentifier).tmp")
         guard FileManager.default.createFile(atPath: staging.path, contents: data,
                                              attributes: [.posixPermissions: 0o600]) else {
@@ -178,7 +158,6 @@ final class WindowRecoveryJournal {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
-    /// Keeps the newest `quarantineLimit` set-aside journals, by name, which embeds the time.
     private static func pruneQuarantine(in directory: URL) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
         let quarantined = names.filter { $0.hasPrefix(quarantinePrefix) && $0.hasSuffix(".json") }.sorted()

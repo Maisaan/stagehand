@@ -2,7 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// Reactions to windows and apps changing outside a layout pass.
 extension StagehandModel {
     func windowTitleChanged(windowID: String, title: String) {
         guard isManaging,
@@ -11,8 +10,6 @@ extension StagehandModel {
         overlays.updateNavigation(state: state, windows: windows)
     }
 
-    /// Called for every process that ends, including one whose windows already
-    /// reported their destruction while it quit.
     func applicationTerminated(pid: Int32) {
         if setAsidePIDs.remove(pid) != nil { updateSetAsideNotice() }
         guard isManaging else { return }
@@ -43,7 +40,6 @@ extension StagehandModel {
         }, details: { _ in ["windowID": windowID] })
     }
 
-    /// A minimized window keeps its focus history so it can return to its membership.
     @discardableResult
     func windowMiniaturized(windowID: String) -> Bool {
         let removed = removeFromRibbon(forgetFocus: false, event: "window_unavailable", remove: {
@@ -56,7 +52,6 @@ extension StagehandModel {
         return removed
     }
 
-    /// Applies a removal immediately and animates the remaining ribbon closed.
     @discardableResult
     func removeFromRibbon(
         forgetFocus: Bool,
@@ -87,8 +82,6 @@ extension StagehandModel {
         return true
     }
 
-    /// Handles a minimize or close that the app never reported, found while
-    /// focusing or parking the window.
     @discardableResult
     func dropUnavailableWindow(_ windowID: String, reason: WindowUnavailability,
                                        detectedBy source: String) -> Bool {
@@ -119,7 +112,6 @@ extension StagehandModel {
             initialWidthFractions: initialWidthFractions(for: [window])
         ) else { return }
         if !placeRestoredWindows() {
-            // Minimized while paused: it returns to its saved place.
             if state.currentSpace.windowIDs.contains(windowID) {
                 state.focus(windowID: windowID)
             } else if let spaceIndex = state.spaces.firstIndex(where: { $0.windowIDs.contains(windowID) }) {
@@ -131,8 +123,6 @@ extension StagehandModel {
         onStateChange?()
     }
 
-    /// Puts windows that returned from the Dock directly after the focused window
-    /// of their space and focuses them. Returns whether any window was placed.
     @discardableResult
     func placeRestoredWindows() -> Bool {
         minimizedWindowIDs.formIntersection(windowSystem.trackedWindowIDs)
@@ -176,8 +166,6 @@ extension StagehandModel {
         guard isManaging, !changes.isProcessing, gestureBase == nil,
               windows.contains(where: { $0.id == windowID }), desktopScope.refresh() == .home else { return }
         if windowID == state.focusedWindowID {
-            // Activating the already-selected app can raise its window above the
-            // still-visible border without changing logical focus.
             if let frame = windowSystem.frame(windowID: windowID) {
                 updateFocusBorder(
                     windowID: windowID,
@@ -193,8 +181,6 @@ extension StagehandModel {
         ribbonMotion.cancel()
         let original = windowSystem.frame(windowID: windowID)
         observedFocusTask = Task { [weak self] in
-            // Let the click finish before moving its target. During a title-bar drag,
-            // leave geometry to the existing drop/reorder path instead.
             while NSEvent.pressedMouseButtons & 1 != 0 {
                 do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
             }
@@ -206,8 +192,6 @@ extension StagehandModel {
                 return
             }
             self.refreshTask?.cancel()
-            // macOS already owns the click/focus handoff. Do not activate again or
-            // intercept typing to follow an observed, verified focus change.
             self.enqueue(.observedFocus(windowID))
         }
     }

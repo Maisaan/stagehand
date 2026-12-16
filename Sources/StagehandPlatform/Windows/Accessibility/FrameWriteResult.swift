@@ -10,8 +10,6 @@ enum FrameWriteResult: Equatable {
     static func write(frame: CGRect, resizeFirst: Bool = true, readFrame: () -> CGRect?,
                       setSize: (CGSize) -> Bool, setPosition: (CGPoint) -> Bool) -> FrameWriteResult {
         func readBack() -> CGRect? { MainThreadActivity.during("frame write readback") { readFrame() } }
-        // Navigation usually changes only position. Avoid native resize animations
-        // from the parking side, using layout's one-point size tolerance.
         if let current = MainThreadActivity.during("frame read before write", { readFrame() }),
            FrameTolerance.withinOnePoint(current.size, frame.size) {
             if FrameTolerance.withinOnePoint(current.origin, frame.origin) { return .matched }
@@ -21,8 +19,6 @@ enum FrameWriteResult: Equatable {
                 && FrameTolerance.withinOnePoint(actual.size, frame.size)
             return matched ? .matched : .failed
         }
-        // Parked windows must leave the side before resizing. Other frame writes
-        // retain size, position, size for display-dependent minimum sizes.
         if resizeFirst { _ = setSize(frame.size) }
         _ = setPosition(frame.origin)
         guard let moved = readBack(), FrameTolerance.withinOnePoint(moved.origin, frame.origin) else { return .failed }

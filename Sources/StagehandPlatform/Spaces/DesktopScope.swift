@@ -8,8 +8,6 @@ public enum DesktopRelation: Equatable, Sendable {
     case unknown
 }
 
-/// Where each display's current Space is read from. `currentSpace` is nil when the
-/// private per-display symbol is missing.
 public struct DisplaySpaceSource {
     public var connectedDisplays: () -> [DisplayID]
     public var screensHaveSeparateSpaces: () -> Bool
@@ -29,7 +27,6 @@ public struct DisplaySpaceSource {
         self.managedDisplaySpaces = managedDisplaySpaces
     }
 
-    /// No displays to track: the active Space alone decides, as with one display.
     public static var activeSpaceOnly: DisplaySpaceSource {
         DisplaySpaceSource(connectedDisplays: { [] }, screensHaveSeparateSpaces: { true }, currentSpace: nil)
     }
@@ -42,7 +39,6 @@ public struct DisplaySpaceSource {
         managedDisplaySpaces: { ManagedDisplaySpacesReader.managedDisplaySpaces() })
 }
 
-/// What WindowServer reported when the scope bound its displays.
 public struct NativeSpaceReadings: Equatable, Sendable {
     public var activeSpace: UInt64?
     public var displaySpaces: [DisplayID: UInt64]
@@ -52,26 +48,15 @@ public struct NativeSpaceReadings: Equatable, Sendable {
     public var tracksEachDisplay: Bool
 }
 
-/// Tracks the native Desktop each display showed when Stagehand started. Refreshing
-/// never rebinds it. The relation is home only when every tracked display is on its
-/// home Desktop, so a switch on one display suspends every display.
-///
-/// A home or away answer is reused for `cacheMaxAge` unless `invalidate()` is
-/// called first; the model calls it on every Desktop, session, lock and sleep
-/// notification. Unknown is never cached: the lock screen clears its flag
-/// after the session notification, so those callers must keep re-reading.
 @MainActor
 public final class DesktopScope {
     public private(set) var relation = DesktopRelation.unknown
-    /// How long a home or away answer stands without a notification. One switch
-    /// asks several times; a missed notification costs at most this much.
     public var cacheMaxAge: Duration = .milliseconds(250)
     public var onReadings: ((NativeSpaceReadings) -> Void)?
     private let currentDesktopID: () -> UInt64?
     private let displaySource: DisplaySpaceSource
     private let userSessionIsActive: () -> Bool
     private let now: () -> ContinuousClock.Instant
-    /// The active Space at bind, compared while one reading covers every display.
     private var homeDesktopID: UInt64?
     private var trackedDisplays: [DisplayID] = []
     private var displayHomes: [DisplayID: UInt64] = [:]
@@ -97,8 +82,6 @@ public final class DesktopScope {
     public var connectedDisplays: [DisplayID] { displaySource.connectedDisplays() }
 
     public func bindToCurrentDesktop() -> Bool {
-        // Repeated starts must not silently adopt a different Desktop. Only reset permits
-        // an explicit new binding, such as after the user has disabled Stagehand.
         if homeDesktopID != nil {
             bind(displays: connectedDisplays)
             return refresh() == .home
@@ -120,8 +103,6 @@ public final class DesktopScope {
         return true
     }
 
-    /// Tracks exactly `displays`: a display seen for the first time is bound to the
-    /// Desktop it shows now, and a removed one is forgotten. Returns whether the set changed.
     @discardableResult
     public func bind(displays: [DisplayID]) -> Bool {
         guard homeDesktopID != nil, Set(displays) != Set(trackedDisplays) else { return false }
@@ -130,7 +111,6 @@ public final class DesktopScope {
         let addedSpaces = readDisplaySpaces(added)
         trackedDisplays = displays
         displayHomes = displayHomes.filter { displays.contains($0.key) }.merging(addedSpaces) { old, _ in old }
-        // Back to one reading: the remaining display's home is in the per-display reader's terms.
         if wasTrackingEachDisplay, !tracksEachDisplay, displays.count == 1, let home = displayHomes[displays[0]] {
             homeDesktopID = home
         }
@@ -143,11 +123,7 @@ public final class DesktopScope {
     @discardableResult
     public func refresh() -> DesktopRelation {
         if let answeredAt, relation != .unknown, now() - answeredAt < cacheMaxAge { return relation }
-        // Both reads are WindowServer round trips; a loaded WindowServer answers late.
         guard MainThreadActivity.during("desktopScope session", userSessionIsActive) else {
-            // The session-active notification can arrive before WindowServer clears
-            // its locked flag. Keep this retryable instead of treating the lock
-            // screen as another Desktop.
             relation = .unknown
             answeredAt = nil
             return relation
@@ -177,7 +153,6 @@ public final class DesktopScope {
         return relation
     }
 
-    /// The Desktop or session may have changed: the next refresh reads again.
     public func invalidate() {
         answeredAt = nil
     }
@@ -190,8 +165,6 @@ public final class DesktopScope {
         answeredAt = nil
     }
 
-    /// With Spaces shared across displays, or one display, the active Space is every
-    /// display's Space. A display whose reading failed at bind keeps that single reading.
     private var tracksEachDisplay: Bool {
         screensHaveSeparateSpaces && trackedDisplays.count > 1 && displaySource.currentSpace != nil
             && trackedDisplays.allSatisfy { displayHomes[$0] != nil }

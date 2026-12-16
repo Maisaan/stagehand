@@ -8,11 +8,8 @@ extension AppDelegate {
     private static let quickControlsPreviewHeight: CGFloat = 400
     private static let previewSettleDelay = Duration.milliseconds(250)
 
-    /// Render the real native settings views without starting window management or input monitoring.
     func renderPreviews(directory: String, model: StagehandModel) {
         let originalApp = NSWorkspace.shared.frontmostApplication
-        // Keep the preview window conventional. Full-size transparent title bars rely on
-        // WindowServer compositing, which `cacheDisplay` cannot capture reliably.
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: SettingsWindow.minimumContentSize),
             styleMask: [.titled, .closable, .resizable],

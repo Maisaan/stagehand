@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 
-/// A keyboard shortcut posted as real key events, as if typed.
 public struct SpaceSwitchShortcut: Equatable, Sendable {
     public var keyCode: CGKeyCode
     public var flags: CGEventFlags
@@ -20,7 +19,6 @@ public struct SpaceSwitchShortcut: Equatable, Sendable {
             .joined(separator: "+")
     }
 
-    /// False when CoreGraphics could not make the events.
     public func post() -> Bool {
         let source = CGEventSource(stateID: .hidSystemState)
         let events = [true, false].compactMap { CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: $0) }
@@ -33,7 +31,6 @@ public struct SpaceSwitchShortcut: Equatable, Sendable {
     }
 }
 
-/// Mission Control's "Move left a space" and "Move right a space".
 public enum SpaceSwitchDirection: String, Equatable, Sendable {
     case left, right
 
@@ -51,8 +48,6 @@ public enum SymbolicHotKeyReading: Equatable, Sendable {
     case missing
 }
 
-/// The system keyboard shortcuts in the com.apple.symbolichotkeys preferences. Each entry
-/// is `{enabled, value = {parameters = (character, key code, modifier flags)}}`.
 public enum SymbolicHotKeys {
     private static let noKeyCode = 65_535
     private static let modifierMask: CGEventFlags = [
@@ -86,8 +81,6 @@ public enum DesktopSwitchReadiness: Equatable, Sendable {
     case ready(DesktopSwitchPlan)
     case notRun(String)
 
-    /// Leaves toward the neighboring Space that exists, rightward when both do, and
-    /// needs both directions' shortcuts so it can come back.
     public static func check(displays: [DisplaySpaces]?, builtInIdentifier: String?,
                              hotKeys: [String: Any]?) -> DesktopSwitchReadiness {
         guard let displays else { return .notRun("WindowServer did not list the Desktops") }

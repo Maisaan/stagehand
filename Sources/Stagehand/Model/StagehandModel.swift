@@ -5,7 +5,6 @@ import StagehandPlatform
 
 @MainActor
 final class StagehandModel: ObservableObject {
-    // Written only by StagehandModel and its extensions; views treat these as read-only.
     @Published var state = WorkspaceState() {
         didSet { if isRunning, state != oldValue { scheduleLayoutSave() } }
     }
@@ -69,21 +68,16 @@ final class StagehandModel: ObservableObject {
             if isRunning && !isSuspended { enqueue(.preferences) }
         }
     }
-    /// A step left or right in the active space steps every other space's ribbon too.
     @Published var linkedRibbons: Bool {
         didSet { preferences.set(linkedRibbons, forKey: PreferenceKey.linkedRibbons) }
     }
-    /// Width fractions the preset shortcuts step through; see `SpaceState.normalizedWidthPresets`.
     @Published var widthPresets: [Double] {
         didSet {
-            // Observers re-enter on assignment for a wrapped property; normalize once.
             let normalized = SpaceState.normalizedWidthPresets(widthPresets)
             if normalized != widthPresets { widthPresets = normalized; return }
             preferences.set(widthPresets, forKey: PreferenceKey.widthPresets)
         }
     }
-    /// Apps whose parked windows may keep a strip up to `wideParkedEdgeWidth` visible
-    /// instead of failing the layout. For apps that clamp their windows onscreen.
     @Published var wideParkedEdgeBundleIdentifiers: [String] {
         didSet {
             var seen = Set<String>()
@@ -133,34 +127,23 @@ final class StagehandModel: ObservableObject {
     let overlays: any NavigationPresenting
     let diagnostics: DiagnosticLogger
     let ribbonMotion: RibbonMotion
-    /// Whether a held left button is carrying a drag-and-drop or moving a window.
     let pointer: PointerDragTracker
     var presentationFrames: [String: CGRect]?
     var gestureBase: [String: CGRect]? {
         didSet { gesturePreviewCache = nil }
     }
-    /// The last complete preview. Resting fingers repeat a displacement every display tick.
     var gesturePreviewCache: (displacement: Double, frames: [String: CGRect])?
     var gesturePrepared: Set<String> = []
-    /// Windows the preview never writes: ones only another display shows, and ones whose
-    /// first move was refused and whose frame could not be read (closing, or their app
-    /// is not answering), which it stops retrying.
     var gestureUnwritable: Set<String> = []
-    /// Windows the preview held back from an edge shared with another display, logged once each.
     var gestureSharedEdgeSnaps: Set<String> = []
     let placeholders: any ContestedPlaceholderPresenting
-    /// The display each window shown on two displays is on, as the last layout picked it.
     var contestedHolders: [String: DisplayID] = [:]
-    /// The placeholders shown, by display, at the frames last given to them.
     var placeholderFrames: [DisplayID: [String: CGRect]] = [:]
     var contestedHolderTrigger = ContestedHolderTrigger.layout
-    /// The managed displays and the one under the pointer, while some window is contested.
     var contestedPointerDisplays: [Display] = []
     var contestedPointerDisplay: DisplayID?
-    /// The displays the last arrangement left Stagehand to manage, and their numbers.
     var managedDisplays: ManagedDisplays?
     var managedDisplayNumbers: [DisplayID: CGDirectDisplayID] = [:]
-    /// In Accessibility coordinates. Tests substitute it.
     var pointerLocationProvider: @MainActor () -> CGPoint = {
         AccessibilityCoordinates.flipped(NSEvent.mouseLocation, primaryTop: NSScreen.screens.first?.frame.maxY ?? 0)
     }
@@ -169,34 +152,20 @@ final class StagehandModel: ObservableObject {
     var motionBackingScaleFactor: CGFloat = 1
     let emptySpace: any EmptySpaceKeyboardHolding
     var refreshTask: Task<Void, Never>?
-    /// While paused with window recovery pending: notification tokens and a fallback
-    /// timer that retry it when the user returns to the windows' Desktop.
     var recoveryWatchTokens: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     var recoveryWatchTask: Task<Void, Never>?
-    /// Start once pending recovery completes: set at launch when the previous session
-    /// ended by quitting, the case in which launch would have started.
     var startAfterRecovery = false
-    /// How the last session ended: a pause or quit reason, written by stop and cleared by
-    /// start, so a crash leaves none. Read at launch to decide startAfterRecovery.
     static let lastSessionEndKey = "StagehandLastSessionEnd"
     var lastSessionEnd: String? { preferences.string(forKey: Self.lastSessionEndKey) }
-    /// Which refresh task is reading windows right now, and whether a change arrived
-    /// during that read, so it scans once more instead of being cancelled.
     var refreshGeneration = 0
     var refreshScanningGeneration: Int?
     var refreshRescanRequested = false
-    /// The refresh task that was asked to scan at once and has not started reading yet.
     var refreshImmediateGeneration: Int?
-    /// Refresh attempts (busy waits and stale scans together) before the loop
-    /// gives up and logs refresh_starved.
     var refreshRetryLimit = 60
-    /// Stale off-main scans before one refresh falls back to a synchronous scan.
     var refreshStaleScanFallback = 3
     let layoutStore: WorkspaceLayoutStore?
     let preferences: UserDefaults
     var layoutSaveTask: Task<Void, Never>?
-    /// The saved layout is applied only to the first start after launch. Later
-    /// starts resume the in-memory layout.
     var savedLayoutConsidered = false
     var observedFocusTask: Task<Void, Never>?
     let changes = ChangeQueue<PendingChange>()
@@ -204,12 +173,8 @@ final class StagehandModel: ObservableObject {
     var preferredHeights: [String: CGFloat] = [:] {
         didSet { if isRunning, preferredHeights != oldValue { scheduleLayoutSave() } }
     }
-    /// Sizes apps refused to go below, learned from layouts and kept across
-    /// them, so a multi-pane tile is sized to fit at once and a tile that cannot
-    /// fit is refused before it is made. Only in memory; forgotten with the window.
     var learnedMinimumWidths: [String: CGFloat] = [:]
     var learnedMinimumHeights: [String: CGFloat] = [:]
-    /// A tile change was refused instead of applied; Stagehand keeps running.
     var onTileChangeRefused: ((TileRefusal) -> Void)?
     var lastTransition = Date.distantPast
     var automaticResumeTask: Task<Void, Never>?
@@ -219,29 +184,17 @@ final class StagehandModel: ObservableObject {
     var sleepObserver: NSObjectProtocol?
     var unlockObserver: NSObjectProtocol?
     var lockObserver: NSObjectProtocol?
-    /// Logs main-thread stalls while diagnostic logging is on (the app session only).
     var mainThreadWatchdog: MainThreadWatchdog?
     var resourceSampler: ResourceSampler?
-    /// AXIsProcessTrusted() is cheap; macOS sends no notification when the user
-    /// revokes Accessibility, and didBecomeActive only fires when Stagehand's own
-    /// windows come forward.
     var accessibilityMonitorTask: Task<Void, Never>?
     var accessibilityPollInterval: Duration = .seconds(2)
     static let accessibilityRevokedWarning = "macOS revoked Stagehand's Accessibility permission, so Stagehand paused and restored your windows. Allow Stagehand in Privacy & Security > Accessibility, then press Start."
     static let accessibilityRevokedPendingWarning = "macOS revoked Stagehand's Accessibility permission, so Stagehand paused. Some windows couldn't be moved back without it; they return once you allow Stagehand in Privacy & Security > Accessibility again."
-    /// Read live, as NSScreen is: visible frames change with the Dock and menu bar. Tests substitute displays.
     var displayArrangementProvider: @MainActor () -> DisplayArrangement = { DisplayArrangement.current() }
     var displayCheckTask: Task<Void, Never>?
-    /// Display sets change in steps (clamshell, wake, a cable). Wait this long after
-    /// the set changes before giving a new display a space and laying out again.
     var displayCheckDelay: Duration = .seconds(1)
-    /// Consecutive checks that found no Desktop identity. The first few repeat
-    /// quickly for the unlock case; after that, checks slow down and session
-    /// notifications carry the recovery.
     var desktopCheckAttempts = 0
     static let quickDesktopChecks = 6
-    /// Checks left at the unlock interval. Unlocking posts a notification, but
-    /// WindowServer can keep reporting the lock for a moment after it.
     var unlockDesktopChecks = 0
     static let unlockDesktopCheckCount = 40
     var desktopCheckDelay: Duration {
@@ -249,24 +202,17 @@ final class StagehandModel: ObservableObject {
         return desktopCheckAttempts <= Self.quickDesktopChecks ? .milliseconds(500) : .seconds(5)
     }
     var workspaceRestoration = WorkspaceRestoration()
-    /// Ribbon places of apps that quit, for the windows of their next launch.
     var relaunchPlaces = RelaunchPlaces()
     var now: () -> Date = Date.init
     var focusHistory = WindowFocusHistory()
-    /// Windows that left the ribbon by minimizing. When one returns, it joins next
-    /// to the focused window instead of its old place in the ribbon.
     var minimizedWindowIDs: Set<String> = []
-    /// Apps whose windows left the layout because they stopped answering. Their
-    /// windows stay tracked, so they return to their places when the app answers.
     var setAsidePIDs: Set<pid_t> = []
     var setAsideNotice: String?
     var lastLayoutMilliseconds = 0
     var lastFocusTokenExpired = false
     var lastChangeID = 0
     var activeChange: ActiveChange?
-    /// Receives every change's trace as it ends, logged or not.
     var changeTraceSink: ((EndedChangeTrace) -> Void)?
-    /// Receives every gesture follow as it ends, logged or not.
     var gestureFollowSink: ((GestureFollowEnded) -> Void)?
     var lastGestureID = 0
     var gestureFollow: GestureFollowStart?
@@ -290,12 +236,8 @@ final class StagehandModel: ObservableObject {
         var needsLayout: Bool
     }
 
-    /// Whether this model may read and write the user's saved layout.
     enum Persistence: Equatable {
-        /// The normal app session.
         case standard
-        /// Diagnostic and acceptance runs: they start and pause against
-        /// disposable windows and must not replace the real saved layout.
         case ephemeral
     }
 
@@ -317,9 +259,6 @@ final class StagehandModel: ObservableObject {
     ) {
         self.preferences = preferences
         windowSystem = injectedWindowSystem ?? WindowSystem()
-        // An injected window system means a test run and an ephemeral model a
-        // diagnostic run; neither may read or replace the user's saved layout
-        // unless given a store explicitly.
         self.layoutStore = layoutStore
             ?? (injectedWindowSystem == nil && persistence == .standard ? WorkspaceLayoutStore() : nil)
         emptySpace = injectedEmptySpace ?? EmptySpaceKeyboardHolder()

@@ -228,9 +228,6 @@ struct AccessibilityOnboardingPage: View {
             .padding(.top, 20)
 
             if !model.accessibilityGranted {
-                // macOS sometimes reports a fresh grant only to a new process, and a
-                // rebuild with a different signature needs the grant again. Without
-                // these the step had no way forward but the disabled Continue button.
                 VStack(spacing: 6) {
                     HStack(spacing: 14) {
                         Text("Still not detected?")

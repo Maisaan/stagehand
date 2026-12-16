@@ -8,10 +8,7 @@ struct ApplicationWindowReader: Sendable {
 
     private var accessibility: AccessibilityClient { identities.accessibility }
 
-    /// Apps are read in parallel: each slow app waits out the messaging timeout, and read
-    /// one after another those waits added up (three at once made a 330 ms scan, 2026-11-21).
     func readAll() -> [pid_t: ApplicationWindowRead] {
-        // A pid listed twice must not trap mid-scan with windows parked: it is read once.
         let pids = Array(Set(self.pids))
         let reads = OSAllocatedUnfairLock(initialState: [pid_t: ApplicationWindowRead]())
         DispatchQueue.concurrentPerform(iterations: pids.count) { index in
@@ -22,7 +19,6 @@ struct ApplicationWindowReader: Sendable {
     }
 
     private func read(pid: pid_t) -> ApplicationWindowRead {
-        // Read like a busy app's list, so its windows keep their places; the probe asks it instead.
         guard !accessibility.responsiveness.isNotAnswering(pid) else { return ApplicationWindowRead(windowsStatus: .cannotComplete, candidates: nil) }
         let appElement = AXUIElementCreateApplication(pid)
         let windowList = accessibility.copyAttribute(appElement, kAXWindowsAttribute)

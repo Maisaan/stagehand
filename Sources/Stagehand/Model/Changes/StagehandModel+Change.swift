@@ -13,11 +13,7 @@ extension StagehandModel {
         case removeMembership(windowID: String, fromSpaceIndex: Int)
         case reorderWindow(windowID: String, toIndex: Int, spaceIndex: Int)
         case focusInSpace(windowID: String, spaceIndex: Int)
-        /// The pointer crossed onto a display showing a placeholder: only the contested
-        /// windows move to their holders. No app bar, typing hold or focus change.
         case contestedWindowsFollowPointer
-        /// A change to the active space's tiles that is refused, without
-        /// pausing, when a tile would not fit.
         case tiles(TileChange)
         case observedFocus(String)
         case windowRemoval
@@ -64,8 +60,6 @@ extension StagehandModel {
 
         var focusesAlongsideRibbon: Bool { self == .windowRemoval }
 
-        /// Who asked: a command (shortcut, click, menu or a test driver) or Stagehand itself.
-        /// A gesture's change is marked by its gestureID instead.
         var diagnosticOrigin: String {
             switch self {
             case .observedFocus, .windowRemoval, .refresh, .preferences: "system"
@@ -81,16 +75,13 @@ extension StagehandModel {
         let previousState: WorkspaceState?
         let motionStart: [String: CGRect]?
         let trace: ChangeTrace
-        /// ⌃⌥←/→ from the keyboard: at the ribbon's end, focus crosses to the next display.
         let crossesDisplays: Bool
     }
 
-    /// How a queued change ended, other than `change_completed`.
     enum ChangeEnd: String {
         case noEffect, merged, superseded, refused, skipped, interrupted, failed, cancelled
     }
 
-    /// The change being processed until its terminal event is logged.
     struct ActiveChange {
         let id: Int
         let operation: String

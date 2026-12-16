@@ -2,8 +2,6 @@ import AppKit
 import StagehandCore
 import StagehandPlatform
 
-/// Wakes the system stage on Stagehand's events and the system notifications it waits
-/// for. Each wait ends when its condition holds or at its deadline.
 @MainActor
 final class AcceptanceEvents {
     static let screenParametersChanged = "screen_parameters_notification"
@@ -27,7 +25,6 @@ final class AcceptanceEvents {
         resume(returning: true)
     }
 
-    /// False when `timeout` passed before `condition` held.
     func wait(for timeout: Duration, until condition: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while !condition() {
@@ -60,8 +57,6 @@ final class AcceptanceEvents {
     }
 }
 
-/// `--acceptance-system`: a display scaling change and a native Desktop switch, each
-/// reported as ok, FAIL, or not run with the missing prerequisite.
 extension StagehandModel {
     private static let displayChangeTimeout: Duration = .seconds(10)
     private static let desktopSwitchTimeout: Duration = .seconds(5)
@@ -97,8 +92,6 @@ extension StagehandModel {
         await acceptanceDesktopSwitch(system: system, events: events, typed: &typed, report: &report)
         return report
     }
-
-    // MARK: Scaling
 
     private func acceptanceScalingChange(system: WindowSystem, events: AcceptanceEvents,
                                          report: inout StageReport) async {
@@ -137,8 +130,6 @@ extension StagehandModel {
             + "\(parked.count) parked window\(parked.count == 1 ? "" : "s") read again each time")
     }
 
-    /// Moves the focused probe window to another space, which parks it, and returns
-    /// every parked probe window.
     private func parkProbeWindow(system: WindowSystem, events: AcceptanceEvents) async -> [String] {
         navigate(.moveToSpace(index: state.activeSpaceIndex == 0 ? 1 : 0, follow: false))
         _ = await events.wait(for: Self.layoutTimeout) { self.layoutIsIdle }
@@ -191,15 +182,12 @@ extension StagehandModel {
         return failures
     }
 
-    /// Each screen's visible frame with a top-left origin, as Accessibility reports windows.
     private static func visibleFramesInWindowCoordinates() -> [CGRect] {
         let screens = NSScreen.screens
         guard let primaryTop = screens.first?.frame.maxY else { return [] }
         return screens.map { AccessibilityCoordinates.flipped($0.visibleFrame, primaryTop: primaryTop) }
     }
 
-    /// Parking leaves at most a side strip of `remnantWidth` showing so macOS does not
-    /// clamp the window back; anything more is visible content.
     static func parkedFrameShowsOnlyRemnant(_ frame: CGRect, visibleFrames: [CGRect], remnantWidth: CGFloat) -> Bool {
         visibleFrames.allSatisfy { visible in
             let shown = frame.intersection(visible)
@@ -208,8 +196,6 @@ extension StagehandModel {
             return atSide && shown.width <= remnantWidth
         }
     }
-
-    // MARK: Desktop switch
 
     private func acceptanceDesktopSwitch(system: WindowSystem, events: AcceptanceEvents,
                                          typed: inout [TypedProbe], report: inout StageReport) async {
@@ -273,8 +259,6 @@ extension StagehandModel {
             + "while away" + (unreadableAway > 0 ? ", \(unreadableAway) frames unreadable while away" : ""))
     }
 
-    /// Switches back whenever Stagehand's Desktop is not showing, also after a failure,
-    /// and never when the first switch did not happen.
     private func returnToStagehandDesktop(plan: DesktopSwitchPlan, events: AcceptanceEvents) async -> [String] {
         desktopScope.invalidate()
         switch desktopScope.refresh() {

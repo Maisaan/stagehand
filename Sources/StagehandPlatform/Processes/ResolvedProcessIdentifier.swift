@@ -2,11 +2,6 @@ import AppKit
 import Darwin
 
 extension NSRunningApplication {
-    /// The app's pid. AppKit reports -1 for some apps that are launched from inside
-    /// another app's bundle, such as Xcode's Device Hub, both in the workspace list and
-    /// from `NSRunningApplication(processIdentifier:)`. Their pid is then found
-    /// from the kernel process table by executable path. Stays -1 when no
-    /// process matches.
     public var resolvedProcessIdentifier: pid_t {
         let pid = processIdentifier
         return pid > 0 ? pid : ProcessIdentifierResolver.shared.pid(for: self)
@@ -23,7 +18,6 @@ final class ProcessIdentifierResolver: @unchecked Sendable {
 
     private let lock = NSLock()
     private var resolved: [Key: pid_t] = [:]
-    /// Bounds the process-table walk for an app whose process cannot be found.
     private var failedAt: [Key: TimeInterval] = [:]
     private static let retrySeconds: TimeInterval = 2
 
@@ -33,8 +27,6 @@ final class ProcessIdentifierResolver: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let pid = resolved[key] {
-            // A dead process keeps its pid so termination can still be matched;
-            // a pid reused by another executable is looked up again.
             switch Self.executablePath(pid: pid) {
             case nil, path?: return pid
             default: resolved.removeValue(forKey: key)
@@ -51,7 +43,6 @@ final class ProcessIdentifierResolver: @unchecked Sendable {
         return pid
     }
 
-    /// Among processes running `path`, the one that started closest to `launchDate`.
     static func findProcess(path: String, launchDate: Date?) -> pid_t? {
         let capacity = proc_listallpids(nil, 0)
         guard capacity > 0 else { return nil }

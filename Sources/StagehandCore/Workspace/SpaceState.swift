@@ -1,36 +1,25 @@
 import Foundation
 
-/// A space's ribbon: ordered tiles. A window appears at most once per space,
-/// tiles are never empty, and the focused window is its tile's active pane.
-/// A window can belong to several spaces; tile layouts are per space.
 public struct SpaceState: Codable, Equatable, Sendable {
     public static let minimumWidthFraction = 0.25
     public static let maximumWidthFraction = 1.0
     public static let defaultWidthFraction = 0.95
     public static let defaultWidthPresets: [Double] = [0.5, 0.75, 1.0]
 
-    /// Presets as the preset shortcuts use them: within the supported width range,
-    /// rounded to whole percent, without duplicates, ascending. An empty or
-    /// unusable list falls back to the defaults.
     public static func normalizedWidthPresets(_ presets: [Double]) -> [Double] {
         let usable = presets.filter(\.isFinite).map { clampedWidth($0) }
         let normalized = Array(Set(usable.map { ($0 * 100).rounded() / 100 })).sorted()
         return normalized.isEmpty ? defaultWidthPresets : normalized
     }
 
-    /// The ribbon's tiles, left to right.
     public internal(set) var tiles: [Tile] {
         didSet { indexMembers() }
     }
-    /// Every window, tile by tile, in reading order. Derived from `tiles` and
-    /// rebuilt on each change, so per-frame readers do not allocate.
     public private(set) var windowIDs: [String] = []
     private var tileIndexByWindowID: [String: Int] = [:]
     public internal(set) var focusedWindowID: String?
-    /// The display the space belongs to. Nil means the fallback display.
     public internal(set) var displayAnchor: DisplayID?
 
-    /// A space whose windows each have a tile of their own.
     public init(
         windowIDs: [String] = [],
         focusedWindowID: String? = nil,
@@ -44,8 +33,6 @@ public struct SpaceState: Codable, Equatable, Sendable {
         )
     }
 
-    /// Drops empty tiles and any window already placed in an earlier tile,
-    /// and makes tile IDs unique.
     public init(tiles: [Tile], focusedWindowID: String? = nil, displayAnchor: DisplayID? = nil) {
         var seen = Set<String>()
         var usedIDs = Set<String>()
@@ -78,13 +65,10 @@ public struct SpaceState: Codable, Equatable, Sendable {
         focusedWindowID.flatMap(tileIndex(of:))
     }
 
-    /// The width keys, presets and `setWidthFraction` act on this width.
     public func tileWidthFraction(containing windowID: String) -> Double {
         tileIndex(of: windowID).map { tiles[$0].widthFraction } ?? Self.defaultWidthFraction
     }
 
-    /// The width a window takes when it leaves its tile: its pane's share of the
-    /// tile's width, so it keeps roughly the width it had.
     public func paneWidthFraction(of windowID: String) -> Double {
         tileIndex(of: windowID).map { tiles[$0].paneWidthFraction(of: windowID) } ?? Self.defaultWidthFraction
     }
@@ -114,14 +98,12 @@ public struct SpaceState: Codable, Equatable, Sendable {
         tileIndexByWindowID = index
     }
 
-    /// Focuses a window and makes it its tile's active pane.
     mutating func setFocus(windowID: String) {
         guard let index = tileIndex(of: windowID) else { return }
         if tiles[index].activeWindowID != windowID { tiles[index].activeWindowID = windowID }
         focusedWindowID = windowID
     }
 
-    /// A one-window tile for `windowID` with an ID unused in this space.
     func newTile(windowID: String, width: Double) -> Tile {
         Tile(id: Self.uniqueTileID(windowID, used: Set(tiles.map(\.id))), windowID: windowID, widthFraction: width)
     }

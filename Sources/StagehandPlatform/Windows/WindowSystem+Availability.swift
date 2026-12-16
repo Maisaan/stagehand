@@ -2,8 +2,6 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 extension WindowSystem {
-    /// Some apps minimize or close a window without posting the matching AX
-    /// notification. Report only confirmed states; a busy app returns nil.
     public func unavailability(windowID: String) -> WindowUnavailability? {
         if nativeWindows.contains(windowID: windowID) {
             return nativeWindows.record(windowID: windowID) == nil ? .closed : nil
@@ -24,10 +22,6 @@ extension WindowSystem {
         case available, minimized, closed, unknown
     }
 
-    /// Interprets one read of kAXMinimized. Only a successful read reports a
-    /// state, and a destroyed element is closed. Any other error, including
-    /// cannotComplete from an app that is busy, is unknown: callers must not
-    /// treat it as minimized, because that turns a transient stall into a pause.
     nonisolated static func availability(minimizedStatus: AXError, minimized: Bool?) -> TargetAvailability {
         switch minimizedStatus {
         case .success: return minimized == true ? .minimized : .available
@@ -41,7 +35,6 @@ extension WindowSystem {
         let element: AXUIElement
     }
 
-    /// One kAXMinimized read on the focus queue, interpreted as `availability`.
     nonisolated static func readAvailability(_ read: ElementRead) async -> TargetAvailability {
         await WindowQueues.result(on: WindowQueues.focusAccessibility) {
             let minimized = read.accessibility.copyAttribute(read.element, kAXMinimizedAttribute)

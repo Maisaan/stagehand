@@ -31,8 +31,6 @@ extension WindowSystem {
             }
         }
         if name == NSWorkspace.didTerminateApplicationNotification {
-            // Without the process there is nothing to drop; pid 0 would
-            // otherwise flow into removeObserver and the journal.
             guard let pid else { return }
             applicationTerminated(pid: pid)
         }

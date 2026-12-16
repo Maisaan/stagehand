@@ -10,9 +10,6 @@ struct GapInput: NSViewRepresentable {
         return min(max(value, bounds.lowerBound), bounds.upperBound)
     }
 
-    /// Accepts the period and the current locale's decimal separator, so "2,5" is
-    /// 2.5 where the keyboard produces a comma. Grouping separators are rejected
-    /// rather than silently dropped.
     nonisolated static func parse(_ text: String, locale: Locale = .autoupdatingCurrent) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

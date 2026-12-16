@@ -2,8 +2,6 @@ import AppKit
 import StagehandCore
 
 extension GestureCallbackState {
-    /// Handle one contact frame. Returns the delivery closure to run outside the lock when
-    /// main-actor delivery needs scheduling. `now` is the uptime the input tap compares against.
     mutating func process(contacts touching: [GestureContact], touches frameTouches: [GestureFrameValidator.Touch],
                           rawCount count: Int32, flags: CGEventFlags, timestamp: Double,
                           now: TimeInterval, buttonDown: Bool = false) -> (@Sendable () -> Void)? {
@@ -11,15 +9,11 @@ extension GestureCallbackState {
         guard frameValidator.accept(timestamp: timestamp, touches: frameTouches) else {
             return rejectFrame(timestamp: timestamp, rawCount: count)
         }
-        // After validation: a corrupt frame's contact IDs must not drop the held click.
         let snapshot = excludingHeldClick(from: touching, buttonDown: buttonDown)
         touchesLandedUptime = snapshot.isEmpty ? nil : touchesLandedUptime ?? now
         if snapshot.isEmpty {
             dropCheckRequested = false
         } else if buttonDown, !heldClickContactIDs.isEmpty, !heldClickCarriesDrop, !dropCheckRequested {
-            // Only the main thread can read the drag pasteboard. Until it answers, these
-            // fingers count as an ordinary swipe; the recognizer has no origin yet with
-            // fewer fingers than that, so the answer can still change the count.
             dropCheckRequested = true
             dropCheckDue = true
         }
@@ -41,11 +35,6 @@ extension GestureCallbackState {
                 return nil
             }
         }
-        // Own the app-bound input from the first frame with enough fingers, before the
-        // recognizer has an origin or an axis. Deciding later lets an app arm its own swipe
-        // on the first scroll deltas and touches. Ownership lasts until every finger lifts
-        // even if the recognizer cancels, so the app never receives the tail of a sequence
-        // whose beginning it did not see.
         observeOwnership(contactCount: snapshot.count, eligible: true, now: now)
         let modifiersChanged = shortcutModifiers.map { $0 != modifiers } ?? false
         let modifierCancelled = recognizer.isDragging && modifiersChanged
@@ -72,10 +61,6 @@ extension GestureCallbackState {
     }
 
     private mutating func rejectFrame(timestamp: Double, rawCount count: Int32) -> (@Sendable () -> Void)? {
-        // Drop the frame and any gesture it was part of. Enough corrupt frames in a
-        // row mean the private data layout no longer matches; stop trusting it.
-        // Ownership is left alone: the fingers are still down, and a stream of rejected
-        // frames stops refreshing it, so the stale check releases the app's input.
         let wasDragging = recognizer.isDragging
         if ownership.ownsSequence { appInputLeaks.rejectedFrames &+= 1 }
         recognizer.cancelUntilLift()
@@ -96,8 +81,6 @@ extension GestureCallbackState {
         switch event {
         case .began(let axis, let displacement, _):
             shortcutAxis = axis
-            // A shortcut swipe acts on release like its arrow key. The plain gesture's
-            // live ribbon preview follows a different direction and must not run here.
             return .began(axis: axis, displacement: displacement, mode: .shortcut)
         case .ended(let displacement, let velocity, let action, _):
             let shortcutAction = action.flatMap { _ in

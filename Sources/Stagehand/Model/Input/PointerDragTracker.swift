@@ -1,20 +1,11 @@
 import AppKit
 import StagehandPlatform
 
-/// Tells a drag-and-drop (a file, text, or a link carried to another window) apart from
-/// the other things a held left button does: a title-bar drag, a resize, a selection.
-///
-/// Starting a drag session gives AppKit's drag pasteboard a new change count; nothing
-/// else writes it. The count is sampled as each press begins, and a press counts as a
-/// drag-and-drop once the count differs. A press whose start Stagehand did not see, or
-/// an internal reorder in Stagehand, never counts. The file explorer can start a
-/// system file drag just like Finder.
 @MainActor
 final class PointerDragTracker {
     private let buttonDown: () -> Bool
     private let dragChangeCount: () -> Int
     private var monitors: [Any] = []
-    /// The drag pasteboard's count when the current press began, or nil.
     private var pressBaseline: Int?
     private var pressBeganInStagehand = false
     private var pressCarriesDrop = false
@@ -22,20 +13,14 @@ final class PointerDragTracker {
     private let heldClickTravel: () -> Double
     private let dockEventsWithheld: () -> Int
     private let syntheticPointerEvents: () -> Int
-    /// The current press, for the summary logged when a drag-and-drop ends.
     private var press: PressRecord?
 
-    /// Whether the pointer kept moving while the drag was carried. macOS can stop sending
-    /// pointer events for a held click once it takes the fingers beside it for a gesture
-    /// of its own; the held finger's travel during the longest gap tells that apart from
-    /// a finger that was resting.
     private struct PressRecord {
         let began: TimeInterval
         let dockEventsAtStart: Int
         let syntheticPointerEventsAtStart: Int
         var synthesisAtStart = SyntheticPointerStats()
         var dragEvents = 0
-        /// Drags Stagehand posted itself; they do not end a gap in macOS's.
         var syntheticDragsSeen = 0
         var lastDrag: TimeInterval
         var travelAtLastDrag: Double
@@ -56,19 +41,15 @@ final class PointerDragTracker {
         }
     }
 
-    /// Called with true once a press is found to carry a drag-and-drop, and with false
-    /// when that press ends. Gesture recognition takes fewer fingers beside such a press.
     var onCarriesDropChanged: ((Bool) -> Void)?
     private var reportedCarriesDrop = false {
         didSet { if reportedCarriesDrop != oldValue { onCarriesDropChanged?(reportedCarriesDrop) } }
     }
 
-    /// Called with the summary of each press that carried a drag-and-drop, as it ends.
     var onDragAndDropEnded: (([String: String]) -> Void)?
 
     private static let dragPasteboard = NSPasteboard(name: .drag)
 
-    /// Counts since `start`; the maxima were reset when the press began.
     static func synthesisDetails(_ stats: SyntheticPointerStats, since start: SyntheticPointerStats) -> [String: String] {
         ["syntheticReanchors": String(stats.reanchors - start.reanchors),
          "syntheticSubPointFrames": String(stats.subPointFrames - start.subPointFrames),
@@ -92,8 +73,6 @@ final class PointerDragTracker {
 
     var isButtonDown: Bool { buttonDown() }
 
-    /// The left button is held and a drag session began during this press. Reads the
-    /// pasteboard (one round trip to its server) at most until the answer is yes.
     var isDragAndDrop: Bool {
         guard buttonDown() else {
             pressEnded()
@@ -106,7 +85,6 @@ final class PointerDragTracker {
         return pressCarriesDrop
     }
 
-    /// Which part of the check decided whether the held press carries a drag-and-drop.
     var dropDetectionDetails: [String: String] {
         ["pressSeen": String(press != nil),
          "pressBeganInStagehand": String(pressBeganInStagehand),
@@ -172,7 +150,6 @@ final class PointerDragTracker {
     }
 
     func pressEnded() {
-        // A press nothing asked about during it still gets its summary.
         if !pressCarriesDrop, press != nil, let pressBaseline, dragChangeCount() != pressBaseline {
             pressCarriesDrop = true
         }
@@ -183,11 +160,8 @@ final class PointerDragTracker {
                 "durationMilliseconds": String(Int((time - press.began) * 1_000)),
                 "pointerDragEvents": String(press.dragEvents),
                 "longestPointerGapMilliseconds": String(Int(press.longestGap * 1_000)),
-                // Thousandths of the trackpad's width.
                 "heldFingerTravelDuringGap": String(Int(press.travelDuringLongestGap * 1_000)),
                 "dockControlEventsWithheld": String(dockEventsWithheld() - press.dockEventsAtStart),
-                // Pointer drags Stagehand posted while macOS had the touch locked, and
-                // how many of them came back through the event monitor.
                 "syntheticPointerEvents": String(syntheticPointerEvents() - press.syntheticPointerEventsAtStart),
                 "syntheticDragsSeen": String(press.syntheticDragsSeen)
             ].merging(Self.synthesisDetails(InputController.syntheticPointerStats(reset: false),

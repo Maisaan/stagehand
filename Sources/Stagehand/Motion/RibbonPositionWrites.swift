@@ -21,8 +21,6 @@ func writeRibbonPositions(
         if setPosition(windowID, position) {
             writtenPositions[windowID] = position
         } else {
-            // AX writes during animation are presentation hints. Leave the value
-            // unwritten so a later display tick can retry, then verify at commit.
             writtenPositions.removeValue(forKey: windowID)
         }
     }
@@ -38,8 +36,6 @@ func commitRibbonPositions(
     frames.compactMap { windowID, frame in
         let position = RibbonMotion.pixelAligned(frame.origin, backingScaleFactor: backingScaleFactor)
         guard let before = observedFrame(windowID) else {
-            // A window that cannot be read is closing or its app is not answering;
-            // a write would wait on the same app. The caller does not retry it.
             return RibbonPositionWriteFailure(windowID: windowID, requestedFrame: frame, actualFrame: nil)
         }
         if ribbonPositionMatches(before.origin, position) { return nil }

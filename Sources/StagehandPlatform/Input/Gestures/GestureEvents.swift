@@ -14,8 +14,6 @@ public enum GestureMode: Equatable, Sendable {
     case plain, shortcut
 }
 
-/// Displacement is in normalized trackpad coordinates, velocity in those units per second.
-/// Only `ended` may commit navigation. A preview must not change keyboard focus.
 public enum GestureNavigationEvent: Equatable, Sendable {
     case began(axis: GestureAxis, displacement: Double, mode: GestureMode)
     case changed(displacement: Double, velocity: Double)

@@ -1,12 +1,6 @@
 import Foundation
 
 extension PaneTree {
-    /// The tree with only the panes `keep` accepts, visited in reading order, in
-    /// canonical form: every split has two or more children, each with a usable
-    /// weight, and none splits along its parent's axis. A removed pane's siblings
-    /// keep their relative weights, so they grow into its space; a flattened
-    /// split's children share its weight in proportion, so every pane keeps its
-    /// size. Nil when no pane is kept.
     public func restricted(to keep: (String) -> Bool) -> PaneTree? {
         switch self {
         case .pane(let windowID):
@@ -37,8 +31,6 @@ extension PaneTree {
         restricted { $0 != windowID }
     }
 
-    /// The window that takes over a removed pane's role: the first pane of the
-    /// sibling that absorbs its space, the next one or else the previous one.
     func successor(ofRemoved windowID: String) -> String? {
         guard case .split(_, let children, _) = self,
               let index = children.firstIndex(where: { $0.contains(windowID) }) else { return nil }
@@ -53,10 +45,6 @@ extension PaneTree {
         mapWindowIDs { $0 == first ? second : $0 == second ? first : $0 }
     }
 
-    /// Adds `windowID` beside the pane of `mate`, along `axis`, after it or
-    /// before it. Within a split along that axis it becomes the mate's sibling
-    /// with the average of its new siblings' weights; otherwise the
-    /// mate's pane becomes a split of the two.
     func inserting(_ windowID: String, beside mate: String, along axis: SplitAxis, after: Bool) -> PaneTree {
         switch self {
         case .pane(let id):
@@ -76,8 +64,6 @@ extension PaneTree {
         }
     }
 
-    /// Adds `windowID` as a pane spanning the whole `edge` of the tree. Its
-    /// weight is the average of its new siblings'.
     func joining(_ windowID: String, at edge: TileEdge) -> PaneTree {
         let joiner = PaneTree.pane(windowID: windowID)
         if case .split(let axis, var children, var weights) = self, axis == edge.axis {
@@ -90,8 +76,6 @@ extension PaneTree {
                       weights: [Self.defaultWeight, Self.defaultWeight])
     }
 
-    /// Gives the child holding `windowID` `fraction` of the weight it shares
-    /// with the child holding `neighborID`, in the split that separates them.
     func settingShares(_ windowID: String, _ neighborID: String, fraction: Double) -> PaneTree? {
         guard case .split(let axis, var children, var weights) = self,
               let index = children.firstIndex(where: { $0.contains(windowID) }),
@@ -113,12 +97,10 @@ extension PaneTree {
         return .split(axis: axis, children: children, weights: weights)
     }
 
-    /// The axis of the split that separates two panes, if any.
     func separatingAxis(_ first: String, _ second: String) -> SplitAxis? {
         separatingSides(first, second)?.axis
     }
 
-    /// The split that separates two panes: its axis and the children holding each.
     public func separatingSides(_ first: String, _ second: String)
         -> (axis: SplitAxis, first: PaneTree, second: PaneTree)? {
         guard case .split(let axis, let children, _) = self,

@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Use a real file URL on the dragging pasteboard. A folder click navigates only on
-/// mouse-up, so the same press can instead drag the folder into another app.
 struct FileDragSource: NSViewRepresentable {
     let url: URL
     let onClick: (Int) -> Void

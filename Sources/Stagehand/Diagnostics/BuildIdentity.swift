@@ -1,7 +1,5 @@
 import Foundation
 
-/// The binary that is running, as build-app.sh stamped it. A runner's checkout
-/// can differ from it, for example when the app runs from /Applications.
 struct BuildIdentity: Encodable, Equatable {
     var version: String?
     var buildNumber: String?
