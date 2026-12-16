@@ -1327,8 +1327,9 @@ struct SpaceChip: View {
             .font(.system(size: side * 0.5, weight: .bold, design: .rounded))
             .foregroundStyle(color.isLight ? Color.black.opacity(0.8) : .white)
             .frame(width: side, height: side)
-            .stagehandGlass(cornerRadius: side >= 32 ? StagehandStyle.Corner.card : StagehandStyle.Corner.spaceChip,
-                            tint: Color(nsColor: color))
+            .background(Color(nsColor: color).gradient,
+                        in: RoundedRectangle(cornerRadius: side >= 32 ? StagehandStyle.Corner.card : StagehandStyle.Corner.spaceChip,
+                                             style: .continuous))
             .accessibilityHidden(true)
     }
 }

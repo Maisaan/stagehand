@@ -220,7 +220,8 @@ private struct DesktopCardView: View {
                 .foregroundStyle(ink)
         }
         .frame(width: DesktopCardContent.spaceTileSide, height: DesktopCardContent.spaceTileSide)
-        .stagehandGlass(cornerRadius: StagehandStyle.Corner.card, tint: Color(nsColor: color))
+        .background(Color(nsColor: color).gradient,
+                    in: RoundedRectangle(cornerRadius: StagehandStyle.Corner.card, style: .continuous))
         .accessibilityHidden(true)
     }
 }

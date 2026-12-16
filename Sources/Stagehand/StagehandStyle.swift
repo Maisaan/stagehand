@@ -59,22 +59,21 @@ extension View {
     }
 
     /// Liquid Glass on macOS 26 and later; the opaque dark panel on earlier systems.
-    func stagehandGlass(cornerRadius: CGFloat, tint: Color? = nil) -> some View {
-        modifier(StagehandGlass(cornerRadius: cornerRadius, tint: tint))
+    func stagehandGlass(cornerRadius: CGFloat) -> some View {
+        modifier(StagehandGlass(cornerRadius: cornerRadius))
     }
 }
 
 private struct StagehandGlass: ViewModifier {
     let cornerRadius: CGFloat
-    let tint: Color?
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if #available(macOS 26, *) {
-            content.glassEffect(tint.map { Glass.regular.tint($0) } ?? .regular, in: shape)
+            content.glassEffect(.regular, in: shape)
         } else {
             content
-                .background(tint ?? StagehandStyle.legacyPanelFill, in: shape)
+                .background(StagehandStyle.legacyPanelFill, in: shape)
                 .overlay { shape.stroke(StagehandStyle.edge, lineWidth: 1) }
         }
     }
