@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import Darwin
 import StagehandCore
 
 public enum DesktopRelation: Equatable, Sendable {
@@ -80,7 +79,7 @@ public final class DesktopScope {
     private var answeredAt: ContinuousClock.Instant?
 
     public init() {
-        currentDesktopID = { NativeDesktopReader.currentID() }
+        currentDesktopID = { SkyLight.activeSpace() }
         displaySource = .system
         userSessionIsActive = { NativeUserSessionReader.isActive() }
         now = { .now }
@@ -223,30 +222,4 @@ enum NativeUserSessionReader {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue != true
     }
-}
-
-@MainActor
-private enum NativeDesktopReader {
-    // Read-only private API declarations are recorded in:
-    // https://github.com/NUIKit/CGSInternal/blob/master/CGSSpace.h
-    // https://github.com/jurplel/InstantSpaceSwitcher/blob/main/Sources/ISS/ISS.c
-    // IDs are native Space identities, not their reorderable Mission Control positions.
-    // With separate Spaces this follows the display with keyboard focus.
-    static let currentID: () -> UInt64? = {
-        guard let framework = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW | RTLD_LOCAL),
-              let connectionSymbol = dlsym(framework, "CGSMainConnectionID"),
-              let spaceSymbol = dlsym(framework, "CGSGetActiveSpace") else {
-            return { nil }
-        }
-        // Keep this one framework reference for process lifetime while the function pointers
-        // are in use. Loading failure or an unavailable WindowServer returns unknown.
-        let connection = unsafeBitCast(connectionSymbol, to: (@convention(c) () -> Int32).self)
-        let activeSpace = unsafeBitCast(spaceSymbol, to: (@convention(c) (Int32) -> UInt64).self)
-        return {
-            let client = connection()
-            guard client != 0 else { return nil }
-            let id = activeSpace(client)
-            return id == 0 ? nil : id
-        }
-    }()
 }

@@ -1,5 +1,4 @@
 import AppKit
-import Darwin
 import Foundation
 import StagehandCore
 
@@ -30,53 +29,25 @@ enum NativeSpaces {
         case unknown
     }
 
-    private struct Functions: Sendable {
-        let spaces: @Sendable (UInt32) -> [Space]?
-        let activeSpace: @Sendable () -> UInt64?
-    }
-
-    private static let functions: Functions = {
-        guard let framework = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW | RTLD_LOCAL),
-              let connectionSymbol = dlsym(framework, "CGSMainConnectionID"),
-              let spacesSymbol = dlsym(framework, "CGSCopySpacesForWindows"),
-              let typeSymbol = dlsym(framework, "CGSSpaceGetType"),
-              let activeSymbol = dlsym(framework, "CGSGetActiveSpace") else {
-            return Functions(spaces: { _ in nil }, activeSpace: { nil })
-        }
-        // The framework reference is kept for process lifetime while the pointers are in use.
-        let connection = unsafeBitCast(connectionSymbol, to: (@convention(c) () -> Int32).self)
-        let spacesForWindows = unsafeBitCast(
-            spacesSymbol, to: (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self)
-        let spaceType = unsafeBitCast(typeSymbol, to: (@convention(c) (Int32, UInt64) -> Int32).self)
-        let active = unsafeBitCast(activeSymbol, to: (@convention(c) (Int32) -> UInt64).self)
-        /// kCGSAllSpacesMask: current and other Spaces.
-        let allSpaces: Int32 = 7
-        return Functions(
-            spaces: { windowNumber in
-                let client = connection()
-                guard client != 0,
-                      let ids = spacesForWindows(client, allSpaces, [NSNumber(value: windowNumber)] as CFArray)?
-                          .takeRetainedValue() as? [NSNumber] else { return nil }
-                return ids.map { Space(id: $0.uint64Value, type: spaceType(client, $0.uint64Value)) }
-            },
-            activeSpace: {
-                let client = connection()
-                guard client != 0 else { return nil }
-                let id = active(client)
-                return id == 0 ? nil : id
-            })
-    }()
+    private static let copySpacesForWindows = SkyLight.function(
+        "CGSCopySpacesForWindows", as: (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self)
+    private static let spaceType = SkyLight.function("CGSSpaceGetType", as: (@convention(c) (Int32, UInt64) -> Int32).self)
+    /// kCGSAllSpacesMask: current and other Spaces.
+    private static let allSpaces: Int32 = 7
 
     /// Every Space the window is on, or nil when WindowServer does not answer or the
     /// private symbols are missing. Empty when the window does not exist.
-    static func spaces(windowNumber: UInt32) -> [Space]? { functions.spaces(windowNumber) }
-
-    static func activeSpace() -> UInt64? { functions.activeSpace() }
+    static func spaces(windowNumber: UInt32) -> [Space]? {
+        guard let copySpacesForWindows, let spaceType, let client = SkyLight.connection(),
+              let ids = copySpacesForWindows(client, allSpaces, [NSNumber(value: windowNumber)] as CFArray)?
+                  .takeRetainedValue() as? [NSNumber] else { return nil }
+        return ids.map { Space(id: $0.uint64Value, type: spaceType(client, $0.uint64Value)) }
+    }
 
     /// The Space each display shows. With one display, or with Spaces shared across
     /// displays, that is the active Space alone.
     @MainActor static func currentSpaces() -> Set<UInt64> {
-        var current = Set([activeSpace()].compactMap { $0 })
+        var current = Set([SkyLight.activeSpace()].compactMap { $0 })
         let displays = ManagedDisplaySpacesReader.connectedDisplays()
         if displays.count > 1, NSScreen.screensHaveSeparateSpaces,
            let displaySpace = ManagedDisplaySpacesReader.currentSpace {
@@ -99,65 +70,46 @@ enum NativeSpaces {
 /// CGSGetActiveSpace follows the display with keyboard focus, so it cannot tell a
 /// Desktop switch on one display from focus moving to another.
 enum ManagedDisplaySpacesReader {
-    private struct Functions: Sendable {
-        let symbol: String?
-        let currentSpace: (@Sendable (DisplayID) -> UInt64?)?
-        let managedDisplaySpaces: @Sendable () -> [String: UInt64]
-        let displaySpaceLists: @Sendable () -> [[String: Any]]?
-    }
+    private typealias CurrentSpaceFunction = @convention(c) (Int32, CFString) -> UInt64
 
-    private static let functions: Functions = {
-        guard let framework = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW | RTLD_LOCAL),
-              let connectionSymbol = dlsym(framework, "CGSMainConnectionID") else {
-            return Functions(symbol: nil, currentSpace: nil, managedDisplaySpaces: { [:] }, displaySpaceLists: { nil })
+    private static let currentSpaceReader: (symbol: String, read: CurrentSpaceFunction)? = {
+        for name in ["SLSManagedDisplayGetCurrentSpace", "CGSManagedDisplayGetCurrentSpace"] {
+            if let read = SkyLight.function(name, as: CurrentSpaceFunction.self) { return (name, read) }
         }
-        let connection = unsafeBitCast(connectionSymbol, to: (@convention(c) () -> Int32).self)
-        let names = ["SLSManagedDisplayGetCurrentSpace", "CGSManagedDisplayGetCurrentSpace"]
-        let resolved = names.lazy.compactMap { name in dlsym(framework, name).map { (name, $0) } }.first
-        let currentSpace: (@Sendable (DisplayID) -> UInt64?)? = resolved.map { _, pointer in
-            let read = unsafeBitCast(pointer, to: (@convention(c) (Int32, CFString) -> UInt64).self)
-            return { display in
-                let client = connection()
-                guard client != 0 else { return nil }
-                let id = read(client, display.rawValue as CFString)
-                return id == 0 ? nil : id
-            }
-        }
-        let copy = dlsym(framework, "CGSCopyManagedDisplaySpaces").map {
-            unsafeBitCast($0, to: (@convention(c) (Int32) -> Unmanaged<CFArray>?).self)
-        }
-        let displaySpaceLists: @Sendable () -> [[String: Any]]? = {
-            guard let copy else { return nil }
-            let client = connection()
-            guard client != 0 else { return nil }
-            return copy(client)?.takeRetainedValue() as? [[String: Any]]
-        }
-        let managedDisplaySpaces: @Sendable () -> [String: UInt64] = {
-            guard let displays = displaySpaceLists() else { return [:] }
-            var spaces: [String: UInt64] = [:]
-            for display in displays {
-                // "Display Identifier" is the UUID, or "Main" when displays share Spaces.
-                guard let identifier = display["Display Identifier"] as? String,
-                      let current = display["Current Space"] as? [String: Any],
-                      let id = current["ManagedSpaceID"] as? NSNumber else { continue }
-                spaces[identifier] = id.uint64Value
-            }
-            return spaces
-        }
-        return Functions(symbol: resolved?.0, currentSpace: currentSpace, managedDisplaySpaces: managedDisplaySpaces,
-                         displaySpaceLists: displaySpaceLists)
+        return nil
     }()
 
     /// nil when neither private symbol resolves: per-display tracking is unavailable.
-    static var currentSpace: (@Sendable (DisplayID) -> UInt64?)? { functions.currentSpace }
+    static let currentSpace: (@Sendable (DisplayID) -> UInt64?)? = {
+        guard let read = currentSpaceReader?.read else { return nil }
+        return { display in
+            guard let client = SkyLight.connection() else { return nil }
+            let id = read(client, display.rawValue as CFString)
+            return id == 0 ? nil : id
+        }
+    }()
 
-    static var symbol: String? { functions.symbol }
+    static var symbol: String? { currentSpaceReader?.symbol }
 
-    /// For diagnostics only, keyed by WindowServer's display identifier.
-    static func managedDisplaySpaces() -> [String: UInt64] { functions.managedDisplaySpaces() }
+    private static let copyManagedDisplaySpaces = SkyLight.function(
+        "CGSCopyManagedDisplaySpaces", as: (@convention(c) (Int32) -> Unmanaged<CFArray>?).self)
 
     /// Every display's Spaces in Mission Control order, or nil when WindowServer does not answer.
-    static func displaySpaces() -> [DisplaySpaces]? { functions.displaySpaceLists().map(DisplaySpaces.parse) }
+    static func displaySpaces() -> [DisplaySpaces]? {
+        guard let copyManagedDisplaySpaces, let client = SkyLight.connection(),
+              let displays = copyManagedDisplaySpaces(client)?.takeRetainedValue() as? [[String: Any]] else { return nil }
+        return DisplaySpaces.parse(displays)
+    }
+
+    /// For diagnostics only, keyed by WindowServer's display identifier.
+    /// "Display Identifier" is the UUID, or "Main" when displays share Spaces.
+    static func managedDisplaySpaces() -> [String: UInt64] {
+        var spaces: [String: UInt64] = [:]
+        for display in displaySpaces() ?? [] {
+            if let current = display.currentSpaceID { spaces[display.identifier] = current }
+        }
+        return spaces
+    }
 
     /// Online displays, asleep ones included, without the copies of a mirror set, which
     /// have no Spaces of their own.
