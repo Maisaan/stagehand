@@ -1,6 +1,4 @@
 import AppKit
-import SwiftUI
-import QuartzCore
 import StagehandCore
 import StagehandPlatform
 
@@ -8,7 +6,8 @@ import StagehandPlatform
 final class NavigationOverlays {
     private static let navigationHUDDwell: Duration = .milliseconds(750)
 
-    private(set) var borderPanels: [OverlayPanel] = []
+    private let focusBorder = FocusBorderPanels()
+    var borderPanels: [OverlayPanel] { focusBorder.panels }
     private(set) var hud: OverlayPanel?
     private var hudGeneration: UInt64 = 0
     private var hudIsExiting = false
@@ -41,7 +40,6 @@ final class NavigationOverlays {
     private let reduceMotion: () -> Bool
     private let pointerLocation: () -> CGPoint
     private let pointerPressed: () -> Bool
-    private var borderColor = BorderView.defaultColor
 
     init(reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
          pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation },
@@ -62,21 +60,9 @@ final class NavigationOverlays {
         }
     }
 
-    private func borderPanel(at index: Int) -> OverlayPanel {
-        if borderPanels.indices.contains(index) { return borderPanels[index] }
-        // Stay above clicked normal windows and below floating windows such as picture-in-picture.
-        let panel = OverlayPanel(level: NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1))
-        let borderView = BorderView()
-        borderView.color = borderColor
-        panel.contentView = borderView
-        borderPanels.append(panel)
-        return panel
-    }
-
     func setBorderColor(_ color: NSColor) {
-        guard !borderColor.isEqual(color) || !hudModel.appBarColor.isEqual(color) else { return }
-        borderColor = color
-        for panel in borderPanels { (panel.contentView as? BorderView)?.color = color }
+        guard !focusBorder.color.isEqual(color) || !hudModel.appBarColor.isEqual(color) else { return }
+        focusBorder.color = color
         hudModel.appBarColor = color
     }
 
@@ -99,59 +85,9 @@ final class NavigationOverlays {
         focusChanged: Bool = false,
         raiseBorder: Bool = false
     ) {
-        guard visible, let primary = NSScreen.screens.first else {
-            orderOutBorder()
-            return
-        }
-        let pieces = FocusOutlineGeometry.segments(window: frame, cornerRadius: cornerRadius, sheet: sheet)
-        let windowOpacity: CGFloat = (sheet != nil && sheet?.avoidsOverlay == false)
-            ? BorderView.sheetOwnerOpacity : 1
-        func appKitFrame(_ rect: CGRect) -> CGRect {
-            CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
-        }
-        let panels = pieces.indices.map(borderPanel(at:))
-        // Frame changes remain synchronous, including throughout a native live resize.
-        // Each is a WindowServer round trip, which queues behind a slow window-list call.
-        MainThreadActivity.during("borderWindow setFrame") {
-            for (panel, piece) in zip(panels, pieces) {
-                let converted = appKitFrame(piece.panel)
-                if panel.frame != converted { panel.setFrame(converted, display: false) }
-                (panel.contentView as? BorderView)?.showOutline(
-                    of: piece.outline, radius: piece.cornerRadius, from: piece.panel,
-                    opacity: piece.isSheet ? 1 : windowOpacity)
-            }
-        }
-        let unused = borderPanels.dropFirst(pieces.count).filter(\.isVisible)
-        if !unused.isEmpty {
-            MainThreadActivity.during("borderWindow orderOut") { unused.forEach { $0.orderOut(nil) } }
-        }
-        let raised = panels.filter { !$0.isVisible || focusChanged || raiseBorder }
-        if !raised.isEmpty {
-            // Relative ordering does not reliably raise a panel above another app's
-            // window. Front ordering is confined to the border's window level.
-            MainThreadActivity.during("borderWindow orderFront") { raised.forEach { $0.orderFrontRegardless() } }
-        }
-        if focusChanged {
-            for layer in panels.compactMap({ $0.contentView?.layer }) { addFocusReveal(to: layer) }
-        }
-    }
-
-    private func orderOutBorder() {
-        let visible = borderPanels.filter(\.isVisible)
-        guard !visible.isEmpty else { return }
-        MainThreadActivity.during("borderWindow orderOut") { visible.forEach { $0.orderOut(nil) } }
-    }
-
-    private func addFocusReveal(to layer: CALayer) {
-        let configuration = hudModel.interfaceAnimationConfiguration
-        let reveal = CABasicAnimation(keyPath: "opacity")
-        reveal.fromValue = layer.animation(forKey: "focusReveal") == nil
-            ? configuration.focusRevealOpacity
-            : (layer.presentation()?.opacity ?? Float(configuration.focusRevealOpacity))
-        reveal.toValue = 1
-        reveal.duration = configuration.focusRevealDuration
-        reveal.timingFunction = RibbonAnimationCurve.easeOut.mediaTimingFunction
-        layer.add(reveal, forKey: "focusReveal")
+        focusBorder.update(
+            frame: frame, sheet: sheet, visible: visible, cornerRadius: cornerRadius,
+            focusChanged: focusChanged, raiseBorder: raiseBorder)
     }
 
     func showNavigation(state: WorkspaceState, windows: [WindowRecord]) {
@@ -469,7 +405,7 @@ final class NavigationOverlays {
         }
         // Recreate on the next presentation so an explicit Start on a different native
         // Desktop binds the panels there without making them visible on every Desktop.
-        borderPanels = []
+        focusBorder.release()
         hud = nil
         fileExplorer = nil
         desktopCards.release()
