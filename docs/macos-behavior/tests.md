@@ -5,7 +5,7 @@ Facts that test comments carried: the incident each test replays and the macOS b
 ## Core model and layout
 
 - `outlinePanelsStopAtASheetThatCrossesTheWindowsEdge` (StagehandCoreTests/Layout/FocusOutlineGeometryTests.swift): Xcode's sign-in sheet hangs below its short Settings window: the bottom edge stops either side of it, and no panel touches the sheet.
-- `LegacyRibbonModel` (StagehandCoreTests/Panes/LegacyRibbonModel.swift): The flat, one-window-per-slot model and layout as they were before columns (git show ec902a5:Sources/StagehandCore/WorkspaceState.swift and WindowLayout.swift), kept verbatim apart from renaming, as the reference that column-based runtime behaviour must match while every column holds one window.
+- The whole file (StagehandCoreTests/Panes/LegacyRibbonModel.swift): The flat, one-window-per-slot model and layout as they were before columns (git show ec902a5:Sources/StagehandCore/WorkspaceState.swift and WindowLayout.swift), kept verbatim apart from renaming, as the reference that column-based runtime behaviour must match while every column holds one window.
 - `placeAfterFocused` (StagehandCoreTests/Panes/LegacyRibbonModel.swift): Moves a member directly after the space's focused window, then focuses it there, as macOS does when the user reopens a window.
 - `placements` (StagehandCoreTests/Panes/LegacyRibbonModel.swift): Uses the caller's coordinate system without converting between AppKit and Accessibility.
 
