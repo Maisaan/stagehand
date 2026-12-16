@@ -99,23 +99,19 @@ extension WindowSystem {
     private func registerApplicationNotifications(element: AXUIElement, pid: pid_t) async -> Bool {
         guard let observer = observers[pid], let pending = applicationObservations[pid]?.pending,
               !pending.isEmpty else { return false }
-        let queue = observationQueues[pid] ?? DispatchQueue(label: "app.stagehand.observation.\(pid)",
-                                                            qos: .userInitiated)
-        observationQueues[pid] = queue
+        let queue = observationQueue(pid: pid)
         let request = ObservationRequest(observer: observer, element: element,
                                          context: Unmanaged.passUnretained(self).toOpaque())
         let diagnostics = focusDiagnosticsEnabled
-        let statuses = await withCheckedContinuation { continuation in
-            queue.async {
-                var statuses: [String: AXError] = [:]
-                for name in pending {
-                    let status = AXObserverAddNotification(request.observer, request.element,
-                                                           name as CFString, request.context)
-                    if diagnostics { windowSystemLogger.notice("Discovery observe pid=\(pid, privacy: .public) AX=\(name, privacy: .public) status=\(status.rawValue, privacy: .public)") }
-                    statuses[name] = status
-                }
-                continuation.resume(returning: statuses)
+        let statuses = await WindowQueues.result(on: queue) {
+            var statuses: [String: AXError] = [:]
+            for name in pending {
+                let status = AXObserverAddNotification(request.observer, request.element,
+                                                       name as CFString, request.context)
+                if diagnostics { windowSystemLogger.notice("Discovery observe pid=\(pid, privacy: .public) AX=\(name, privacy: .public) status=\(status.rawValue, privacy: .public)") }
+                statuses[name] = status
             }
+            return statuses
         }
         // A pause or an app relaunch tore this observer down while the
         // registration ran. Its run-loop source is gone, so nothing it
