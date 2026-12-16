@@ -30,7 +30,6 @@ final class MainThreadLatencyMonitor: @unchecked Sendable {
     private let mainThreadPort: thread_act_t = Thread.isMainThread ? pthread_mach_thread_np(pthread_self()) : 0
 
     var liveSamplers: Int { lock.withLock { samplers } }
-    var waits: [Wait] { lock.withLock { recorded } }
 
     func start() {
         let run: Int = lock.withLock {

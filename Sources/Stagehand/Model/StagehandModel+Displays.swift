@@ -82,10 +82,5 @@ extension StagehandModel {
         (state.focusedDisplay ?? arrangement.fallback).flatMap(arrangement.display)
     }
 
-    // Kept for StagehandModel+Benchmark.swift until slice B.
-    var builtInScreen: NSScreen? {
-        displayArrangement.builtIn.flatMap { NSScreen.screen(displayNumber: $0.number) }
-    }
-
     var availableFrame: CGRect? { focusedDisplay?.visibleFrame }
 }

@@ -14,7 +14,6 @@ enum FocusDiagnostics {
         let previousApp = NSWorkspace.shared.frontmostApplication
         let windows = system.scanWindows()
         let previousWindowID = system.focusedWindowID()
-        defer { if parkBeforeFocus { system.restoreAll() } }
         guard let target = windows.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
             print("No eligible on-screen window for \(bundleIdentifier). No focus attempt was made.")
             return

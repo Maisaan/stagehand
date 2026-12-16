@@ -151,6 +151,10 @@ extension StagehandModel {
         + (options.logging ? ")" : ", diagnostic logging off)")
     }
 
+    private var builtInScreen: NSScreen? {
+        displayArrangement.builtIn.flatMap { NSScreen.screen(displayNumber: $0.number) }
+    }
+
     static let probeLabels = ["a", "b", "c"]
     static let defaultProbeWindowCount = 4
 

@@ -1,17 +1,7 @@
 import CoreGraphics
 
 struct RibbonAnimationConfiguration: Equatable {
-    static let `default` = Self(
-        duration: 0.16,
-        curve: .easeOut,
-        tracking: 5,
-        commitProgress: 0.3,
-        flickDistance: 0.02,
-        flickVelocity: 0.45,
-        edgeResistance: 60,
-        shortestDuration: 0.08,
-        fullDurationTravel: 600
-    )
+    static let `default` = Self(duration: 0.16, curve: .easeOut)
 
     /// The settle for a move of `fullDurationTravel` points or more.
     var duration: Double
