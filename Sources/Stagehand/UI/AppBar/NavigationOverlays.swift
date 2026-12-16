@@ -69,7 +69,6 @@ final class NavigationOverlays {
         let borderView = BorderView()
         borderView.color = borderColor
         panel.contentView = borderView
-        panel.hasShadow = false
         borderPanels.append(panel)
         return panel
     }
@@ -85,7 +84,6 @@ final class NavigationOverlays {
         if let hud { return hud }
         let panel = OverlayPanel(level: .statusBar)
         panel.contentView = HUDContainerView(model: hudModel)
-        panel.hasShadow = false
         // While the panel takes the pointer, its moves reach the local monitor only if the
         // panel accepts them; see the container's tracking area.
         panel.acceptsMouseMovedEvents = true

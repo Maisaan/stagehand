@@ -83,7 +83,6 @@ final class ShortcutHintsRibbon {
         // by frame, so this size does not resize the panel.
         hosting.sizingOptions = [.intrinsicContentSize]
         panel.contentView = HUDContainerView(hostingView: hosting, anchoredToBottom: true)
-        panel.hasShadow = false
         self.panel = panel
         hostingView = hosting
         contentSize = nil

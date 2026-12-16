@@ -114,7 +114,6 @@ final class DesktopCards {
         hosting.sizingOptions = []
         hosting.wantsLayer = true
         panel.contentView = hosting
-        panel.hasShadow = false
         panel.ignoresMouseEvents = true
         let card = Card(panel: panel, model: model, spaceIndex: display.spaceIndex)
         cards[display.number] = card

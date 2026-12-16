@@ -103,7 +103,7 @@ struct PlaceholderCorner {
     }
 }
 
-private final class PlaceholderPanel: NSPanel {
+private final class PlaceholderPanel: OverlayPanel {
     let placeholderView = PlaceholderView()
     private(set) var corner = PlaceholderCorner()
 
@@ -112,20 +112,10 @@ private final class PlaceholderPanel: NSPanel {
     }
 
     init() {
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        isOpaque = false
-        backgroundColor = .clear
-        level = .normal
-        hasShadow = false
-        hidesOnDeactivate = false
-        // Like the overlays: it belongs to the Desktop it was shown on and stays out of window cycling.
-        collectionBehavior = [.transient, .fullScreenNone, .ignoresCycle]
-        isReleasedWhenClosed = false
+        super.init(level: .normal)
+        ignoresMouseEvents = false
         contentView = placeholderView
     }
-
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
 }
 
 private final class PlaceholderView: NSView {
