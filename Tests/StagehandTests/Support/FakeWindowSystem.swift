@@ -20,7 +20,7 @@ final class FakeWindowSystem: WindowManaging {
     var onSheetChange: ((String) -> Void)?
     var onFocusedWindowChange: ((String) -> Void)?
     var wantsObservedFocus: (() -> Bool)?
-    var wantsFrameChange: ((String) -> Bool)?
+    var windowWantingFrameChanges: (() -> String?)?
     var wantsInventory: (() -> Bool)?
     var onTitleChange: ((String, String) -> Void)?
     var onApplicationTerminated: ((pid_t) -> Void)?

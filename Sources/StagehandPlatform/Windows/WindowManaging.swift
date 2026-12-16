@@ -20,7 +20,7 @@ public protocol WindowManaging: AnyObject {
     var onSheetChange: ((String) -> Void)? { get set }
     var onFocusedWindowChange: ((String) -> Void)? { get set }
     var wantsObservedFocus: (() -> Bool)? { get set }
-    var wantsFrameChange: ((String) -> Bool)? { get set }
+    var windowWantingFrameChanges: (() -> String?)? { get set }
     var wantsInventory: (() -> Bool)? { get set }
     var onTitleChange: ((String, String) -> Void)? { get set }
     var onApplicationTerminated: ((pid_t) -> Void)? { get set }

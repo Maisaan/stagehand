@@ -136,7 +136,7 @@ The logger captures timestamps and event details in order on the main actor. One
 - Every Accessibility call to another app is a synchronous message answered on that app's main run loop. A busy app answers late; the global AX timeout is 100 ms. Never make such a call on the main thread when it can be avoided, and never during an app's activation.
 - An app that has just been activated is at its busiest. Reading from it, or moving its windows, right then is what stalls. Navigation therefore slides first and requests focus as the motion ends; starting both together made the destination window freeze mid-slide.
 - Ribbon motion writes run on one serial queue per app (`MotionPositionWriter`), newest position only. Any synchronous frame write to that app first drains its queue.
-- Each motion write echoes back as an `AXMoved` notification. The callback must check whether anyone wants the frame (`wantsFrameChange`) before identifying the window or reading its frame.
+- Each motion write echoes back as an `AXMoved` notification. The callback must check whether anyone wants the frame (`windowWantingFrameChanges`) before identifying the window or reading its frame.
 - Observed focus (`reportCurrentFocus`) is read off the main thread and skipped while Stagehand runs its own change (`wantsObservedFocus`).
 - A layout's frame reads after focus or motion (accepted sizes after activation, the post-motion correction, the border) run off the main thread (`framesOffMain`); its writes, and the readback after a refused write, stay synchronous.
 - With diagnostic logging on, each navigation makes several synchronous focus reads for the log: about 7 ms per switch with busy apps.

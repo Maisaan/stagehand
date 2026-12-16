@@ -134,13 +134,14 @@ struct LayoutReadbackTests {
         #expect(harness.windows.setFrameCalls.count == writesBeforeRelease)
     }
 
-    @Test func wantsFrameChangeAcceptsOnlyTheFocusedBorderedWindow() async {
+    @Test func onlyTheFocusedBorderedWindowWantsFrameChanges() async {
         let harness = ModelHarness(windowIDs: ["a", "b"], focused: "a")
         defer { harness.cleanUp() }
         harness.model.start()
         await harness.settle()
 
-        #expect(harness.windows.wantsFrameChange?("a") == true)
-        #expect(harness.windows.wantsFrameChange?("b") == false)
+        #expect(harness.windows.windowWantingFrameChanges?() == "a")
+        harness.model.pause()
+        #expect(harness.windows.windowWantingFrameChanges?() == nil)
     }
 }

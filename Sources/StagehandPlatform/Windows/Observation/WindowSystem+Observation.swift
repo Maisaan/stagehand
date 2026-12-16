@@ -73,10 +73,8 @@ extension WindowSystem {
             return
         }
         if name == kAXFocusedWindowChangedNotification { reportCurrentFocus() }
-        if onFrameChange != nil,
-           name == kAXMovedNotification || name == kAXResizedNotification,
-           let id = identifiedWindowID(changedWindow),
-           wantsFrameChange?(id) ?? true {
+        if name == kAXMovedNotification || name == kAXResizedNotification,
+           let id = windowWantingFrameChanges?(), identifiedWindowID(changedWindow) == id {
             readFrameChangeOffMain(windowID: id, element: changedWindow)
         }
         if name == kAXWindowCreatedNotification {

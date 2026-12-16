@@ -47,7 +47,7 @@ extension WindowSystem {
         frameReadsInFlight.remove(id)
         let reread = frameRereadsPending.remove(id) != nil
         guard started, let tracked = windows[id], tracked.isAdmitted,
-              wantsFrameChange?(id) ?? true else { return }
+              windowWantingFrameChanges?() == id else { return }
         if let frame {
             MainThreadActivity.during("frame change consumer") { onFrameChange?(id, frame) }
         }

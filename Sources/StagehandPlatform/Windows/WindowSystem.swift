@@ -41,7 +41,7 @@ public final class WindowSystem {
     var focusReportInFlight = false
     var focusReportPending = false
     public var wantsObservedFocus: (() -> Bool)?
-    public var wantsFrameChange: ((String) -> Bool)?
+    public var windowWantingFrameChanges: (() -> String?)?
     public var wantsInventory: (() -> Bool)?
     var applicationObservations: [pid_t: ApplicationObservation] = [:]
     var observationRetries: [pid_t: Task<Void, Never>] = [:]
