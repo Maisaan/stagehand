@@ -153,7 +153,7 @@ struct GestureFollowTests {
         await harness.settle()
         let focused = try #require(harness.model.state.focusedWindowID)
         let frame = try #require(harness.windows.frame(windowID: focused))
-        harness.windows.setFrame(windowID: focused, frame: frame.offsetBy(dx: 0, dy: 20))
+        _ = harness.windows.setFrame(windowID: focused, frame: frame.offsetBy(dx: 0, dy: 20))
         harness.model.refreshWindows()
 
         await beginSwipe(harness, touchesLanded: ProcessInfo.processInfo.systemUptime)

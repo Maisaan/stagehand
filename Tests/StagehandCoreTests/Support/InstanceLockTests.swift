@@ -9,15 +9,17 @@ struct InstanceLockTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("nested/instance.lock")
 
-        var first: InstanceLock? = try InstanceLock(url: url)
-        #expect(FileManager.default.fileExists(atPath: url.path))
-        #expect(try String(contentsOf: url, encoding: .utf8) == "\(getpid())\n")
+        do {
+            let first = try InstanceLock(url: url)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            #expect(try String(contentsOf: url, encoding: .utf8) == "\(getpid())\n")
 
-        #expect(throws: InstanceLock.Failure.held) {
-            try InstanceLock(url: url)
+            #expect(throws: InstanceLock.Failure.held) {
+                try InstanceLock(url: url)
+            }
+            withExtendedLifetime(first) {}
         }
 
-        first = nil
         let second = try InstanceLock(url: url)
         #expect(second.url == url)
     }

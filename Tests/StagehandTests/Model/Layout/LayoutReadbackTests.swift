@@ -63,7 +63,7 @@ struct LayoutReadbackTests {
 
     @Test(arguments: Interruption.allCases)
     func anInterruptionDuringTheReadAfterFocusEndsTheSwitchWithoutApplyingIt(_ interruption: Interruption) async throws {
-        let (harness, wide) = try await harnessWithASpaceToSwitchTo()
+        let (harness, _) = try await harnessWithASpaceToSwitchTo()
         defer { harness.cleanUp() }
         harness.windows.holdsFrameReadsOffMain = true
 
