@@ -60,15 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         // Diagnostics need the same completed AppKit launch as normal operation.
         // A main-actor Task created before NSApplication.run can execute earlier.
-        if let index = arguments.firstIndex(of: "--diagnose-focus") ?? arguments.firstIndex(of: "--diagnose-parking"),
-           arguments.indices.contains(index + 1) {
-            Task { @MainActor in
-                await FocusDiagnostics.run(bundleIdentifier: arguments[index + 1],
-                                           parkBeforeFocus: arguments[index] == "--diagnose-parking")
-                NSApp.terminate(nil)
-            }
-            return
-        }
+        if startFocusDiagnostics(arguments) { return }
         let modelBegan = Date()
         let model = StagehandModel(
             diagnosticLogURL: argumentValue(after: "--diagnostic-log", in: arguments)
@@ -77,10 +69,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         modelInitMilliseconds = Int(Date().timeIntervalSince(modelBegan) * 1_000)
         self.model = model
+        if runLaunchCommand(arguments, model: model) { return }
+        model.showSettings = { [weak self] in self?.openSettings() }
+        model.onStateChange = { [weak self] in self?.updateMenu() }
+        NSApp.mainMenu = makeApplicationMenu()
+        installStatusItem()
+        updateMenu()
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.model?.refreshPermissions()
+                self?.model?.refreshLaunchAtLogin()
+            }
+        }
+        resumeLastSession(model)
+    }
+
+    private func startFocusDiagnostics(_ arguments: [String]) -> Bool {
+        if let index = arguments.firstIndex(of: "--diagnose-focus") ?? arguments.firstIndex(of: "--diagnose-parking"),
+           arguments.indices.contains(index + 1) {
+            Task { @MainActor in
+                await FocusDiagnostics.run(bundleIdentifier: arguments[index + 1],
+                                           parkBeforeFocus: arguments[index] == "--diagnose-parking")
+                NSApp.terminate(nil)
+            }
+            return true
+        }
+        return false
+    }
+
+    private func runLaunchCommand(_ arguments: [String], model: StagehandModel) -> Bool {
         if arguments.contains("--diagnose-permissions") {
             print("Accessibility: \(model.accessibilityGranted)")
             NSApp.terminate(nil)
-            return
+            return true
         }
         if let index = arguments.firstIndex(of: "--diagnose-discovery"), arguments.indices.contains(index + 1) {
             Task { @MainActor in
@@ -89,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                                     standaloneDialog: arguments.contains("--standalone-dialog")))
                 NSApp.terminate(nil)
             }
-            return
+            return true
         }
         if let index = arguments.firstIndex(of: "--acceptance"), arguments.indices.contains(index + 1) {
             Task { @MainActor in
@@ -99,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.deliverRunReport(report, named: "acceptance", arguments: arguments, model: model)
                 NSApp.terminate(nil)
             }
-            return
+            return true
         }
         if let index = arguments.firstIndex(of: "--benchmark"), arguments.indices.contains(index + 1) {
             Task { @MainActor in
@@ -108,29 +131,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.deliverRunReport(report, named: "benchmark", arguments: arguments, model: model)
                 NSApp.terminate(nil)
             }
-            return
+            return true
         }
         if arguments.contains("--diagnose-last-close") {
             Task { @MainActor in
                 print(await model.diagnoseLastClose())
                 NSApp.terminate(nil)
             }
-            return
+            return true
         }
         if arguments.contains("--diagnose-start") || arguments.contains("--diagnose-ribbon") {
             Task { @MainActor in
                 print(await model.diagnoseStartup(includeSettings: arguments.contains("--diagnose-ribbon")))
                 NSApp.terminate(nil)
             }
-            return
+            return true
         }
         if let index = arguments.firstIndex(of: "--render-previews"), arguments.indices.contains(index + 1) {
             renderPreviews(directory: arguments[index + 1], model: model)
-            return
+            return true
         }
-        model.showSettings = { [weak self] in self?.openSettings() }
-        model.onStateChange = { [weak self] in self?.updateMenu() }
-        NSApp.mainMenu = makeApplicationMenu()
+        return false
+    }
+
+    private func installStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem?.button {
             if let url = Bundle.main.url(forResource: "StagehandMenuBar", withExtension: "svg"),
@@ -153,15 +177,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        updateMenu()
-        activationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.model?.refreshPermissions()
-                self?.model?.refreshLaunchAtLogin()
-            }
-        }
+    }
+
+    private func resumeLastSession(_ model: StagehandModel) {
         let lastSessionEnd = model.lastSessionEnd
         let interrupted = model.recoverInterruptedSession()
         if !UserDefaults.standard.bool(forKey: Self.onboardingCompleteKey) {
