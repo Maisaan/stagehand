@@ -106,7 +106,7 @@ struct OnboardingView: View {
         HStack(spacing: 16) {
             if step != .welcome {
                 Button("Back", action: goBack)
-                    .buttonStyle(OnboardingSecondaryButtonStyle())
+                    .onboardingButtonStyle(prominent: false)
             } else {
                 Color.clear.frame(width: 78, height: 34)
             }
@@ -128,7 +128,7 @@ struct OnboardingView: View {
             Spacer()
 
             Button(step == .ready ? "Start Stagehand" : "Continue", action: advance)
-                .buttonStyle(OnboardingPrimaryButtonStyle())
+                .onboardingButtonStyle(prominent: true)
                 .disabled(step == .accessibility && !model.accessibilityGranted)
         }
         .frame(height: 38)
@@ -576,6 +576,23 @@ private struct OnboardingBackground: View {
         case .overview: 190
         case .accessibility: 50
         case .ready: -20
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func onboardingButtonStyle(prominent: Bool) -> some View {
+        if #available(macOS 26, *) {
+            if prominent {
+                buttonStyle(.glassProminent).controlSize(.large).frame(minWidth: 112)
+            } else {
+                buttonStyle(.glass).controlSize(.large).frame(minWidth: 78)
+            }
+        } else if prominent {
+            buttonStyle(OnboardingPrimaryButtonStyle())
+        } else {
+            buttonStyle(OnboardingSecondaryButtonStyle())
         }
     }
 }

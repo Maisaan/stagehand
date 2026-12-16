@@ -120,7 +120,7 @@ struct QuickControlsView: View {
         }
         .padding(14)
         .frame(width: 340)
-        .stagehandSurface(cornerRadius: StagehandStyle.Corner.panel)
+        .stagehandGlass(cornerRadius: StagehandStyle.Corner.panel)
         .tint(.blue)
         .onChange(of: model.gap) { _, value in
             gapInput = GapInput.clamped(value)

@@ -83,12 +83,10 @@ struct SettingsView: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            .padding(.top, 45)
-            .frame(width: 224)
-            .background(Color.clear)
-
-            StagehandStyle.hairline
-                .frame(width: 1)
+            .padding(.top, 37)
+            .frame(width: 216)
+            .stagehandGlass(cornerRadius: StagehandStyle.Corner.insetPanel)
+            .padding(8)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
