@@ -327,21 +327,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        guard let window = notification.object as? NSWindow else { return }
+        if window === onboardingWindow { onboardingWindow = nil }
+        guard window === settingsWindow else { return }
         NSApp.setActivationPolicy(.accessory)
     }
 
+    /// From open Settings, onboarding is a sheet that rides on the Settings tile.
+    /// Otherwise, as on first launch, it is a window of its own.
     @objc func openOnboarding() {
         guard let model else { return }
-        if onboardingWindow == nil {
-            onboardingWindow = OnboardingWindow.make(model: model) { [weak self] in
-                self?.completeOnboarding()
-            }
-        }
         model.refreshPermissions()
         NSApp.activate()
-        onboardingWindow?.makeKeyAndOrderFront(nil)
-        if let onboardingWindow { model.manageOwnWindow(onboardingWindow) }
+        if let onboardingWindow {
+            (onboardingWindow.sheetParent ?? onboardingWindow).makeKeyAndOrderFront(nil)
+            return
+        }
+        if let settingsWindow, settingsWindow.isVisible {
+            let sheet = OnboardingWindow.make(model: model, onComplete: { [weak self] in
+                self?.completeOnboarding()
+            }, onClose: { [weak settingsWindow, weak self] in
+                guard let sheet = self?.onboardingWindow else { return }
+                settingsWindow?.endSheet(sheet)
+            })
+            onboardingWindow = sheet
+            settingsWindow.makeKeyAndOrderFront(nil)
+            settingsWindow.beginSheet(sheet) { [weak self, weak sheet] _ in
+                if self?.onboardingWindow === sheet { self?.onboardingWindow = nil }
+            }
+            return
+        }
+        let window = OnboardingWindow.make(model: model) { [weak self] in
+            self?.completeOnboarding()
+        }
+        window.delegate = self
+        onboardingWindow = window
+        window.makeKeyAndOrderFront(nil)
+        model.manageOwnWindow(window)
     }
 
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
@@ -435,7 +457,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func completeOnboarding() {
         UserDefaults.standard.set(true, forKey: Self.onboardingCompleteKey)
-        onboardingWindow?.close()
+        if let onboardingWindow, let parent = onboardingWindow.sheetParent {
+            parent.endSheet(onboardingWindow)
+        } else {
+            onboardingWindow?.close()
+        }
         onboardingWindow = nil
         if model?.accessibilityGranted == true, model?.recoverInterruptedSession() == false { model?.start() }
     }

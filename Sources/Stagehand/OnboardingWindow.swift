@@ -4,9 +4,11 @@ import SwiftUI
 
 @MainActor
 enum OnboardingWindow {
-    static func make(model: StagehandModel, onComplete: @escaping () -> Void) -> NSWindow {
+    /// With `onClose`, the window is meant to be shown as a sheet and offers its own Close.
+    static func make(model: StagehandModel, onComplete: @escaping () -> Void,
+                     onClose: (() -> Void)? = nil) -> NSWindow {
         let size = NSSize(width: 520, height: 600)
-        let window = NSWindow(
+        let window = OnboardingPanelWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
@@ -28,16 +30,31 @@ enum OnboardingWindow {
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
         window.contentView = NSHostingView(
-            rootView: OnboardingView(model: model, onComplete: onComplete)
+            rootView: OnboardingView(model: model, onComplete: onComplete, onClose: onClose)
         )
         window.center()
         return window
     }
 }
 
+/// A sheet has no close button, and closing it directly would leave its parent
+/// waiting on a sheet that is gone. Esc and ⌘W end the sheet instead.
+private final class OnboardingPanelWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) {
+        guard let sheetParent else { return super.cancelOperation(sender) }
+        sheetParent.endSheet(self)
+    }
+
+    override func performClose(_ sender: Any?) {
+        guard let sheetParent else { return super.performClose(sender) }
+        sheetParent.endSheet(self)
+    }
+}
+
 struct OnboardingView: View {
     @ObservedObject var model: StagehandModel
     let onComplete: () -> Void
+    let onClose: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: OnboardingStep
@@ -47,10 +64,12 @@ struct OnboardingView: View {
     init(
         model: StagehandModel,
         onComplete: @escaping () -> Void,
+        onClose: (() -> Void)? = nil,
         initialStep: OnboardingStep = .welcome
     ) {
         self.model = model
         self.onComplete = onComplete
+        self.onClose = onClose
         _step = State(initialValue: initialStep)
     }
 
@@ -106,6 +125,9 @@ struct OnboardingView: View {
         HStack(spacing: 16) {
             if step != .welcome {
                 Button("Back", action: goBack)
+                    .onboardingButtonStyle(prominent: false)
+            } else if let onClose {
+                Button("Close", action: onClose)
                     .onboardingButtonStyle(prominent: false)
             } else {
                 Color.clear.frame(width: 78, height: 34)

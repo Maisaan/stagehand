@@ -88,7 +88,17 @@ final class NativeWindowRegistry: NSObject {
 
     var focusedWindowID: String? {
         guard NSApp?.isActive == true else { return nil }
-        return windows.values.first { !$0.closed && $0.window?.isKeyWindow == true }?.id
+        return windows.values.first { !$0.closed && $0.window.map(Self.isKeyOrHostsKeySheet) == true }?.id
+    }
+
+    /// A sheet takes key from its window, but the window is still the one in use.
+    private static func isKeyOrHostsKeySheet(_ window: NSWindow) -> Bool {
+        var current: NSWindow? = window
+        while let candidate = current {
+            if candidate.isKeyWindow { return true }
+            current = candidate.attachedSheet
+        }
+        return false
     }
 
     func frame(windowID: String) -> CGRect? {
@@ -194,7 +204,7 @@ final class NativeWindowRegistry: NSObject {
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(WindowTuning.nativeFocusDeadlineMilliseconds))
         repeat {
             guard !Task.isCancelled else { return false }
-            if NSApp.isActive && window.isKeyWindow { return true }
+            if NSApp.isActive && Self.isKeyOrHostsKeySheet(window) { return true }
             do { try await Task.sleep(for: .milliseconds(WindowTuning.nativeFocusPollMilliseconds)) } catch { return false }
         } while ContinuousClock.now < deadline
         return false
@@ -202,7 +212,7 @@ final class NativeWindowRegistry: NSObject {
 
     func focusObservation(windowID: String) -> WindowFocusReport.NativeObservation {
         WindowFocusReport.NativeObservation(applicationActive: NSApp?.isActive == true,
-                                             windowKey: windows[windowID]?.window?.isKeyWindow == true,
+                                             windowKey: windows[windowID]?.window.map(Self.isKeyOrHostsKeySheet) == true,
                                              frontmostPID: NSWorkspace.shared.frontmostApplication?.resolvedProcessIdentifier)
     }
 
@@ -213,8 +223,14 @@ final class NativeWindowRegistry: NSObject {
 
     @objc private func windowChanged(_ notification: Notification) {
         pruneReleasedWindows()
-        guard let window = notification.object as? NSWindow,
-              let entry = windows.values.first(where: { $0.window === window }) else { return }
+        guard let window = notification.object as? NSWindow else { return }
+        if notification.name == NSWindow.didBecomeKeyNotification, let parent = window.sheetParent,
+           let entry = windows.values.first(where: { $0.window === parent }) {
+            if focusedWindowID == entry.id { onFocusedWindowChange?(entry.id) }
+            onChange?()
+            return
+        }
+        guard let entry = windows.values.first(where: { $0.window === window }) else { return }
         if notification.name == NSWindow.willCloseNotification {
             entry.closed = true
             entry.parked = false

@@ -452,3 +452,27 @@ struct WindowParkingTests {
     #expect(reason(remnant: 200) == "widthChanged")
     #expect(reason(now: 100 + WindowSystem.parkCheckLifetime) == "expired")
 }
+
+/// 2026-12-16: onboarding opened from Settings is a sheet. It must ride on the Settings
+/// tile and never become a tile of its own.
+@MainActor
+@Test func aSheetRidesOnItsParkedParentAndIsNotATile() {
+    let system = WindowSystem()
+    let parent = NSWindow(contentRect: CGRect(x: 200, y: 200, width: 700, height: 600),
+                          styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+    parent.isReleasedWhenClosed = false
+    defer { parent.close() }
+    parent.orderFront(nil)
+    let id = system.registerOwnWindow(window: parent)
+    let sheet = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+                         styleMask: [.titled], backing: .buffered, defer: false)
+    sheet.isReleasedWhenClosed = false
+    parent.beginSheet(sheet)
+    defer { parent.endSheet(sheet) }
+
+    #expect(system.scanWindows().map(\.id) == [id])
+    #expect(system.park(windowID: id, preferredSide: nil))
+    #expect(!sheet.isVisible)
+    #expect(system.restore(windowID: id))
+    #expect(sheet.isVisible)
+}
