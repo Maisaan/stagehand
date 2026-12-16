@@ -29,8 +29,7 @@ extension FocusInputGate {
     }
 
     private func cancelAllForAvailabilityChange() {
-        for deadline in deadlines.values { deadline.cancel() }
-        deadlines.removeAll()
+        cancelAllDeadlines()
         let count = core.withLockUnchecked { $0.reset() }
         stopAvailabilityWatchIfIdle()
         if count > 0 { onInputDiscarded?(count) }

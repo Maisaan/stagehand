@@ -1,4 +1,5 @@
 import AppKit
+import StagehandCore
 
 extension FocusInputGate {
     /// Runs on the tap thread. Returns true when the event is consumed. Internal so tests
@@ -40,8 +41,7 @@ extension FocusInputGate {
     }
 
     private func tapWasDisabled(discardedCount: Int) {
-        for deadline in deadlines.values { deadline.cancel() }
-        deadlines.removeAll()
+        cancelAllDeadlines()
         stopAvailabilityWatchIfIdle()
         if discardedCount > 0 { onInputDiscarded?(discardedCount) }
         onAvailabilityChanged?()
@@ -66,25 +66,29 @@ extension FocusInputGate {
 
     /// Main-actor half of a tap-thread routing decision.
     func deliver(_ effects: RoutingEffects) {
-        for token in effects.cancelledTokens { deadlines.removeValue(forKey: token)?.cancel() }
-        if let token = effects.expiredToken { deadlines.removeValue(forKey: token)?.cancel() }
+        for token in effects.cancelledTokens { cancelDeadline(for: token) }
+        if let token = effects.expiredToken { cancelDeadline(for: token) }
         if let token = effects.reservedToken {
             scheduleDeadline(token)
             startAvailabilityWatch()
             // The handoff runs synchronously and adopts the reservation through beginTransfer.
             if let action = effects.navigationAction {
-                InputArrival.delivering(effects.navigationArrival) { onNavigationAction?(action) }
+                deliverNavigation(action, arrival: effects.navigationArrival)
             } else {
                 onBeforeKeyboardEvent?()
             }
             releaseReservedTransferIfUnadopted(token)
         } else if let action = effects.navigationAction {
-            InputArrival.delivering(effects.navigationArrival) { onNavigationAction?(action) }
+            deliverNavigation(action, arrival: effects.navigationArrival)
         }
         for posting in effects.postings { post(posting.event, processIdentifier: posting.pid) }
         if effects.discardedCount > 0 { onInputDiscarded?(effects.discardedCount) }
         if let token = effects.expiredToken { onTransferExpired?(token) }
         stopAvailabilityWatchIfIdle()
+    }
+
+    private func deliverNavigation(_ action: NavigationAction, arrival: InputArrival?) {
+        InputArrival.delivering(arrival) { onNavigationAction?(action) }
     }
 
     /// No navigation claimed the typing, so it belongs to the window that had focus when it

@@ -142,7 +142,7 @@ public final class FocusInputGate {
             let dropped = state.buffer.removeOldestEmptyTransfers(keepingAtMost: Self.maximumActiveTransfers)
             return (token, false, dropped)
         }
-        for token in dropped { deadlines.removeValue(forKey: token)?.cancel() }
+        for token in dropped { cancelDeadline(for: token) }
         if !adopted { scheduleDeadline(token) }
         startAvailabilityWatch()
         return token
@@ -164,12 +164,21 @@ public final class FocusInputGate {
         )
     }
 
+    func cancelDeadline(for token: UInt64) {
+        deadlines.removeValue(forKey: token)?.cancel()
+    }
+
+    func cancelAllDeadlines() {
+        for deadline in deadlines.values { deadline.cancel() }
+        deadlines.removeAll()
+    }
+
     /// Returns what was held and when its replay was posted; nil when the transfer had
     /// already ended or is cancelled here.
     @discardableResult
     public func commitTransfer(token: UInt64, processIdentifier: Int32) -> HeldInputRelease? {
         guard processIdentifier > 0 else { cancelTransfer(token: token); return nil }
-        deadlines.removeValue(forKey: token)?.cancel()
+        cancelDeadline(for: token)
         let committed = ProcessInfo.processInfo.systemUptime
         let (events, began) = core.withLockUnchecked { state -> ([CGEvent], TimeInterval?) in
             state.unreserve(token)
@@ -190,7 +199,7 @@ public final class FocusInputGate {
     }
 
     public func cancelTransfer(token: UInt64) {
-        deadlines.removeValue(forKey: token)?.cancel()
+        cancelDeadline(for: token)
         let events = core.withLockUnchecked { $0.abandon(token) }
         if !events.isEmpty { onInputDiscarded?(events.count) }
         stopAvailabilityWatchIfIdle()
@@ -206,14 +215,13 @@ public final class FocusInputGate {
             return true
         }
         guard removed else { return false }
-        deadlines.removeValue(forKey: token)?.cancel()
+        cancelDeadline(for: token)
         stopAvailabilityWatchIfIdle()
         return true
     }
 
     public func cancelAll() {
-        for deadline in deadlines.values { deadline.cancel() }
-        deadlines.removeAll()
+        cancelAllDeadlines()
         let count = core.withLockUnchecked { $0.removeAllTransfers() }
         stopAvailabilityWatchIfIdle()
         if count > 0 { onInputDiscarded?(count) }
