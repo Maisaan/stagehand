@@ -1,0 +1,401 @@
+import ApplicationServices
+import Foundation
+import Testing
+@testable import StagehandPlatform
+
+@Test @MainActor func cancelledFocusDoesNotPrepareOrRequestActivation() async {
+    let driver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    let report = await Task { @MainActor in
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await WindowFocusAttempt.run(driver: driver)
+    }.value
+    #expect(report.outcome == .cancelled)
+    #expect(driver.preparations == 0)
+    #expect(driver.requests.isEmpty)
+}
+
+@Test @MainActor func cancellationDuringInitialObservationDoesNotPrepareActivation() async {
+    let driver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    driver.cancelOnObservation = true
+    let report = await Task { @MainActor in
+        await WindowFocusAttempt.run(driver: driver)
+    }.value
+    #expect(report.outcome == .cancelled)
+    #expect(driver.preparations == 0)
+    #expect(driver.requests.isEmpty)
+}
+
+@Test @MainActor func busyTargetGetsNoRequestsUntilActiveAndKeepsTheSlowDeadline() async {
+    let inactive = WindowFocusReport.Observation(
+        frontmostPID: 456, focusedApplicationPID: nil, focusedApplicationStatus: nil,
+        focusedWindowStatus: nil, directFocusedWindowStatus: nil, directTargetWindowMatches: false,
+        targetApplicationActive: false, targetWindowMatches: false
+    )
+    let driver = FocusDriverFixture(readings: Array(repeating: inactive, count: 40) + [
+        focusReading(active: true, matches: false),
+        focusReading(active: true, matches: false),
+        focusReading(active: true, matches: true),
+    ])
+    driver.targetUnresponsive = true
+
+    let report = await WindowFocusAttempt.run(driver: driver)
+
+    #expect(report.outcome == .focused)
+    #expect(report.elapsedMilliseconds > 600)
+    let activeAt = report.elapsedMilliseconds - 80
+    #expect(!driver.requestTimes.isEmpty)
+    #expect(driver.requestTimes.allSatisfy { $0 >= activeAt })
+}
+
+@Test @MainActor func responsiveTargetThatNeverActivatesStillTimesOutAtTheShortDeadline() async {
+    let driver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+
+    let report = await WindowFocusAttempt.run(driver: driver)
+
+    #expect(report.outcome == .timedOut)
+    #expect(report.elapsedMilliseconds < 700)
+}
+
+@Test func equivalentAccessibilityWindowFallsBackToUniqueGeometry() {
+    let targetFrame = CGRect(x: 323, y: 40, width: 1477, height: 1129)
+
+    #expect(uniqueWindowID(
+        matchingFrame: targetFrame,
+        among: [
+            (id: "other", frame: CGRect(x: 0, y: 0, width: 900, height: 700)),
+            (id: "15615:6278", frame: targetFrame),
+        ]
+    ) == "15615:6278")
+    #expect(uniqueWindowID(
+        matchingFrame: targetFrame,
+        among: [
+            (id: "first", frame: targetFrame),
+            (id: "second", frame: targetFrame),
+        ]
+    ) == nil)
+}
+
+@Test @MainActor func focusRequiresTheExactWindowEvenWhenTheAppIsActive() async {
+    let driver = FocusDriverFixture(readings: [focusReading(active: true, matches: false)])
+    let report = await WindowFocusAttempt.run(driver: driver)
+    #expect(report.outcome == .timedOut)
+    #expect(report.observations.allSatisfy { !$0.targetWindowMatches })
+    #expect(report.elapsedMilliseconds <= 1_600)
+    #expect(driver.requests.count <= 15)
+}
+
+@Test @MainActor func focusConfirmsOnlyAfterObservedAppAndWindowMatch() async {
+    let driver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        focusReading(active: true, matches: true),
+    ])
+    let report = await WindowFocusAttempt.run(driver: driver)
+    #expect(report.outcome == .focused)
+    #expect(report.observations.last?.targetWindowMatches == true)
+    #expect(driver.requests == [0])
+}
+
+@Test @MainActor func focusRechecksAfterASlowInvalidObservationConsumesTheBudget() async {
+    let invalid = WindowFocusReport.Observation(
+        frontmostPID: 456,
+        focusedApplicationPID: nil,
+        focusedApplicationStatus: AXError.invalidUIElement.rawValue,
+        focusedWindowStatus: nil,
+        directFocusedWindowStatus: AXError.invalidUIElement.rawValue,
+        directTargetWindowMatches: false,
+        targetApplicationActive: false,
+        targetWindowMatches: false
+    )
+    let driver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        invalid,
+        focusReading(active: true, matches: true),
+    ])
+    driver.observationMilliseconds = [0, 511, 0]
+    let report = await WindowFocusAttempt.run(driver: driver)
+    #expect(report.outcome == .focused)
+    #expect(report.observations.last?.targetWindowMatches == true)
+    #expect(driver.requests.count <= 2)
+}
+
+@Test @MainActor func focusRetriesAfterSlowAccessibilityFailureDuringAppSwitch() async {
+    let switching = missingGlobalReading(frontmostPID: 456, active: false)
+    let unavailable = missingGlobalReading(
+        directMatches: false,
+        directStatus: AXError.invalidUIElement.rawValue,
+        globalStatus: AXError.invalidUIElement.rawValue
+    )
+    let recovered = missingGlobalReading()
+    let driver = FocusDriverFixture(readings: [switching, unavailable, unavailable, recovered])
+    driver.observationMilliseconds = [0, 508, 0, 0]
+
+    let report = await WindowFocusAttempt.run(driver: driver)
+
+    #expect(report.outcome == .focused)
+    #expect(report.observations.last?.directTargetWindowMatches == true)
+    #expect(report.observations.dropLast().allSatisfy { !$0.confirmsFocus(targetPID: driver.targetPID) })
+}
+
+@Test @MainActor func focusWaitsForRecoveryAfterConsecutiveSlowAccessibilityFailures() async {
+    let unavailable = missingGlobalReading(
+        directMatches: false,
+        directStatus: AXError.cannotComplete.rawValue,
+        globalStatus: AXError.cannotComplete.rawValue
+    )
+    let driver = FocusDriverFixture(readings: [
+        missingGlobalReading(frontmostPID: 456, active: false),
+        unavailable,
+        unavailable,
+        unavailable,
+        missingGlobalReading(),
+    ])
+    driver.observationMilliseconds = [0, 500, 500, 0, 0]
+
+    let report = await WindowFocusAttempt.run(driver: driver)
+
+    #expect(report.outcome == .focused)
+    #expect(report.observations.last?.directTargetWindowMatches == true)
+}
+
+@Test @MainActor func focusWaitsForExactWindowAfterApplicationActivates() async {
+    let driver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        focusReading(active: false, matches: false),
+        focusReading(active: true, matches: false),
+        focusReading(active: true, matches: false),
+        focusReading(active: true, matches: false),
+        focusReading(active: true, matches: true),
+    ])
+    driver.observationMilliseconds = [0, 400, 0, 100, 0, 0]
+
+    let report = await WindowFocusAttempt.run(driver: driver)
+
+    #expect(report.outcome == .focused)
+    #expect(report.observations.last?.targetWindowMatches == true)
+}
+
+@Test @MainActor func directFallbackAcceptsExactFocusAfterGlobalTimeout() async {
+    let reading = missingGlobalReading(globalStatus: AXError.cannotComplete.rawValue)
+    let report = await WindowFocusAttempt.run(
+        driver: FocusDriverFixture(readings: [reading])
+    )
+    #expect(report.outcome == .focused)
+}
+
+@Test @MainActor func startupAcceptsExactTargetFocusWhileGlobalAXStillReportsStagehand() async {
+    let reading = WindowFocusReport.Observation(
+        frontmostPID: 123,
+        focusedApplicationPID: ProcessInfo.processInfo.processIdentifier,
+        focusedApplicationStatus: AXError.success.rawValue,
+        focusedWindowStatus: nil,
+        directFocusedWindowStatus: AXError.success.rawValue,
+        directTargetWindowMatches: true,
+        targetApplicationActive: true,
+        targetWindowMatches: false
+    )
+    let report = await WindowFocusAttempt.run(
+        driver: FocusDriverFixture(readings: [reading])
+    )
+    #expect(report.outcome == .focused)
+}
+
+@Test @MainActor func nonActivatingPanelFromAnotherAppDoesNotBlockExactTargetFocus() async {
+    func reading(frontmostPID: Int32, directMatches: Bool) -> WindowFocusReport.Observation {
+        WindowFocusReport.Observation(
+            frontmostPID: frontmostPID,
+            focusedApplicationPID: 999,
+            focusedApplicationStatus: AXError.success.rawValue,
+            focusedWindowStatus: AXError.success.rawValue,
+            directFocusedWindowStatus: AXError.success.rawValue,
+            directTargetWindowMatches: directMatches,
+            targetApplicationActive: true,
+            targetWindowMatches: false
+        )
+    }
+    let focused = await WindowFocusAttempt.run(
+        driver: FocusDriverFixture(readings: [reading(frontmostPID: 123, directMatches: true)])
+    )
+    #expect(focused.outcome == .focused)
+    let busyTarget = WindowFocusReport.Observation(
+        frontmostPID: 123, focusedApplicationPID: 999, focusedApplicationStatus: AXError.success.rawValue,
+        focusedWindowStatus: AXError.success.rawValue, directFocusedWindowStatus: AXError.cannotComplete.rawValue,
+        directTargetWindowMatches: true, targetApplicationActive: true, targetWindowMatches: false
+    )
+    for unsafe in [reading(frontmostPID: 123, directMatches: false), reading(frontmostPID: 999, directMatches: true),
+                   busyTarget] {
+        let report = await WindowFocusAttempt.run(driver: FocusDriverFixture(readings: [unsafe]))
+        #expect(report.outcome == .timedOut)
+    }
+}
+
+@Test @MainActor func targetAppFocusingAnotherWindowIsNotConfirmedAfterAPanelCloses() async {
+    let panel = WindowFocusReport.Observation(
+        frontmostPID: 123, focusedApplicationPID: 999, focusedApplicationStatus: AXError.success.rawValue,
+        focusedWindowStatus: AXError.success.rawValue, directFocusedWindowStatus: AXError.success.rawValue,
+        directTargetWindowMatches: false, targetApplicationActive: true, targetWindowMatches: false
+    )
+    let otherWindow = WindowFocusReport.Observation(
+        frontmostPID: 123, focusedApplicationPID: 123, focusedApplicationStatus: AXError.success.rawValue,
+        focusedWindowStatus: AXError.success.rawValue, directFocusedWindowStatus: AXError.success.rawValue,
+        directTargetWindowMatches: true, targetApplicationActive: true, targetWindowMatches: false
+    )
+    let report = await WindowFocusAttempt.run(
+        driver: FocusDriverFixture(readings: [panel, panel, otherWindow])
+    )
+    #expect(report.outcome == .timedOut)
+    #expect(report.elapsedMilliseconds <= WindowTuning.focusRecoveryDeadlineMilliseconds + 100)
+}
+
+@Test @MainActor func directFallbackRejectsIncompleteOrContradictoryEvidence() async {
+    let unsafeReadings = [
+        missingGlobalReading(frontmostPID: 456),
+        missingGlobalReading(active: false),
+        missingGlobalReading(directMatches: false),
+        missingGlobalReading(directStatus: AXError.noValue.rawValue),
+        missingGlobalReading(globalStatus: AXError.success.rawValue),
+    ]
+    for reading in unsafeReadings {
+        let report = await WindowFocusAttempt.run(
+            driver: FocusDriverFixture(readings: [reading])
+        )
+        #expect(report.outcome == .timedOut)
+    }
+}
+
+@Test func failedMinimizedReadIsUnknownNotMinimized() {
+    #expect(WindowSystem.availability(minimizedStatus: .success, minimized: false) == .available)
+    #expect(WindowSystem.availability(minimizedStatus: .success, minimized: nil) == .available)
+    #expect(WindowSystem.availability(minimizedStatus: .success, minimized: true) == .minimized)
+    #expect(WindowSystem.availability(minimizedStatus: .invalidUIElement, minimized: nil) == .closed)
+    #expect(WindowSystem.availability(minimizedStatus: .cannotComplete, minimized: nil) == .unknown)
+    #expect(WindowSystem.availability(minimizedStatus: .noValue, minimized: nil) == .unknown)
+    #expect(WindowSystem.availability(minimizedStatus: .attributeUnsupported, minimized: nil) == .unknown)
+    #expect(WindowSystem.availability(minimizedStatus: .apiDisabled, minimized: nil) == .unknown)
+}
+
+@Test @MainActor func aFocusAttemptStopsOnceItsAppIsMarkedNotAnswering() async {
+    let driver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    driver.targetNotAnswering = true
+    let report = await WindowFocusAttempt.run(driver: driver)
+    #expect(report.outcome != .focused)
+    #expect(driver.requests.isEmpty)
+    #expect(report.elapsedMilliseconds < 100)
+}
+
+@Test @MainActor func focusAttemptStopsImmediatelyWhenTargetBecomesUnavailable() async {
+    let prepareDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    prepareDriver.unavailableDuringPrepare = true
+    let prepareReport = await WindowFocusAttempt.run(driver: prepareDriver)
+    #expect(prepareReport.outcome == .unavailable)
+    #expect(prepareDriver.requests.isEmpty)
+    #expect(prepareDriver.resyncTimes.isEmpty)
+    #expect(prepareReport.elapsedMilliseconds == 0)
+
+    let midAttemptDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    midAttemptDriver.unavailableAfterObservations = 2
+    let midAttemptReport = await WindowFocusAttempt.run(driver: midAttemptDriver)
+    #expect(midAttemptReport.outcome == .unavailable)
+    #expect(midAttemptReport.elapsedMilliseconds < 100)
+    #expect(midAttemptDriver.resyncTimes.isEmpty)
+
+    let liveDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    let liveReport = await WindowFocusAttempt.run(driver: liveDriver)
+    #expect(liveReport.outcome == .timedOut)
+}
+
+@Test @MainActor func stuckActivationResyncHealsSplitBrainAndKeepsSafetyBoundaries() async {
+    func loginwindowReading() -> WindowFocusReport.Observation {
+        WindowFocusReport.Observation(
+            frontmostPID: 624,
+            focusedApplicationPID: nil,
+            focusedApplicationStatus: nil,
+            focusedWindowStatus: nil,
+            directFocusedWindowStatus: nil,
+            directTargetWindowMatches: false,
+            targetApplicationActive: false,
+            targetWindowMatches: false
+        )
+    }
+
+    let splitBrainDriver = FocusDriverFixture(readings: [loginwindowReading()])
+    splitBrainDriver.resyncBehavior = { [weak splitBrainDriver] observation in
+        #expect(observation.frontmostPID == 624)
+        splitBrainDriver?.elapsedMilliseconds += 16
+        splitBrainDriver?.readings = [focusReading(active: true, matches: true)]
+        return WindowFocusResync(resynced: true, operations: [
+            .init("resyncOwnActivate", accepted: true),
+            .init("resyncActivate", accepted: true)
+        ])
+    }
+    let healed = await WindowFocusAttempt.run(driver: splitBrainDriver)
+    #expect(healed.outcome == .focused)
+    #expect(splitBrainDriver.resyncTimes.count == 1)
+    #expect(splitBrainDriver.resyncTimes[0] >= WindowTuning.focusActivationResyncDelayMilliseconds)
+
+    let modalDriver = FocusDriverFixture(readings: [focusReading(active: false, matches: false)])
+    modalDriver.resyncBehavior = { _ in WindowFocusResync(resynced: false, operations: []) }
+    let modalReport = await WindowFocusAttempt.run(driver: modalDriver)
+    #expect(modalReport.outcome == .timedOut)
+    #expect(modalDriver.resyncTimes.count == 1)
+    #expect(modalReport.elapsedMilliseconds < 700)
+
+    let stubbornDriver = FocusDriverFixture(readings: [loginwindowReading()])
+    stubbornDriver.resyncBehavior = { _ in
+        WindowFocusResync(resynced: true, operations: [.init("resyncActivate", accepted: true)])
+    }
+    let stubbornReport = await WindowFocusAttempt.run(driver: stubbornDriver)
+    #expect(stubbornReport.outcome == .timedOut)
+    #expect(stubbornDriver.resyncTimes.count == 1)
+
+    let fastDriver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        focusReading(active: true, matches: true)
+    ])
+    let fastReport = await WindowFocusAttempt.run(driver: fastDriver)
+    #expect(fastReport.outcome == .focused)
+    #expect(fastDriver.resyncTimes.isEmpty)
+
+    let busyDriver = FocusDriverFixture(readings: [
+        focusReading(active: false, matches: false),
+        focusReading(active: false, matches: false),
+        focusReading(active: true, matches: true)
+    ])
+    busyDriver.targetUnresponsive = true
+    busyDriver.observationMilliseconds = [0, 150, 0]
+    let busyReport = await WindowFocusAttempt.run(driver: busyDriver)
+    #expect(busyReport.outcome == .focused)
+    #expect(busyDriver.resyncTimes.isEmpty)
+}
+
+@Test func splitBrainResyncPredicateProtectsVisibleSystemDialogs() {
+    func permits(_ bundle: String?, visible: Bool?, axFrontmost: Bool, pid: pid_t? = 624) -> Bool {
+        WindowFocusAttempt.recoveryDecision(
+            targetReportsAXFrontmost: axFrontmost, frontmostPID: pid,
+            frontmostBundleIdentifier: bundle, frontmostHasOnScreenWindow: visible, ownPID: 44166
+        ).shouldActivate
+    }
+
+    for axFrontmost in [false, true] {
+        #expect(permits("com.apple.loginwindow", visible: false, axFrontmost: axFrontmost))
+        #expect(!permits("com.apple.loginwindow", visible: true, axFrontmost: axFrontmost))
+        #expect(!permits("com.apple.loginwindow", visible: nil, axFrontmost: axFrontmost))
+        #expect(!permits("com.apple.SecurityAgent", visible: nil, axFrontmost: axFrontmost))
+    }
+    #expect(!permits(nil, visible: nil, axFrontmost: true, pid: nil))
+    #expect(!permits("app.stagehand.Stagehand", visible: nil, axFrontmost: true, pid: 44166))
+    #expect(!permits("com.apple.Terminal", visible: nil, axFrontmost: false))
+    #expect(permits("com.apple.Terminal", visible: nil, axFrontmost: true))
+}
+
+@Test func processLivenessDistinguishesCurrentAndExitedProcesses() throws {
+    #expect(ProcessLiveness.isAlive(getpid()))
+    #expect(!ProcessLiveness.isAlive(0))
+    #expect(!ProcessLiveness.isAlive(-1))
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+    try process.run()
+    let childPID = process.processIdentifier
+    process.waitUntilExit()
+    #expect(!ProcessLiveness.isAlive(childPID))
+}

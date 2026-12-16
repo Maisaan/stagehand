@@ -22,7 +22,6 @@ PHASE_KEYS = {
     "pause": ["callMs"],
 }
 SWITCH_PHASES = ["sequential", "members", "panes", "spaces"]
-# T4's first comparison (median start load 8 vs 11) showed freezes 2-9 ms worse that vanished at equal load.
 LOAD_TOLERANCE = 2.0
 
 
@@ -44,7 +43,6 @@ class Run:
 
     @property
     def build(self):
-        # The binary that ran, read by the app itself when it can be: the runner's checkout may not have built it.
         bundle = (self.raw or {}).get("build") or {}
         app = self.meta.get("app", {})
         version = bundle.get("version") or app.get("version")
@@ -86,10 +84,8 @@ class Metric:
     key: str
     label: str
     null_label: str = "null"
-    # Added after older results were saved: shown only when both sides have it.
     optional: bool = False
     unit: str = "ms"
-    # Only list items whose fields have these values, e.g. one gesture scenario.
     match: dict | None = None
 
 
@@ -309,7 +305,6 @@ def lookup(item, path):
 
 
 def matching_items(phase_data, container, match):
-    """The items of a list (or the one dict) under `container`, keeping those whose fields equal `match`."""
     items = phase_data.get(container)
     if isinstance(items, dict):
         items = [items]
@@ -342,7 +337,6 @@ def extract_count(phase_data, key):
         name = key.removesuffix("=false")
         return None if name not in phase_data else int(phase_data[name] is False)
     if "=" in key:
-        # "stalls.kind=starved": items whose field has that value; missing when no item has the field.
         path, _, wanted = key.partition("=")
         container, _, field_path = path.partition(".")
         wanted = {"true": True, "false": False}.get(wanted, wanted)
@@ -383,8 +377,7 @@ def describe_dict_differences(prefix, left, right, left_name, right_name):
     return differences
 
 
-# Settings added after older results were saved, with the value those runs had.
-SETTINGS_DEFAULTS = {"gestures": False, "probeWindows": [2, 1, 1]}
+SETTINGS_ASSUMED_FOR_OLDER_RESULTS = {"gestures": False, "probeWindows": [2, 1, 1]}
 
 
 def comparable_profile(run):
@@ -392,7 +385,7 @@ def comparable_profile(run):
         "mode": run.mode,
         "logging": run.meta.get("loggingEnabled"),
         "environment": None if run.raw is None else run.raw.get("environment") or {},
-        "settings": None if run.raw is None else {**SETTINGS_DEFAULTS, **(run.raw.get("settings") or {})},
+        "settings": None if run.raw is None else {**SETTINGS_ASSUMED_FOR_OLDER_RESULTS, **(run.raw.get("settings") or {})},
     }
 
 

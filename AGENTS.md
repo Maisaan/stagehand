@@ -21,3 +21,6 @@ The short focus and navigation procedure is at the top of [live acceptance](docs
 
 Measure before and after with `scripts/run-benchmark.sh` (busy probes show most real slowness), keeping its default of three runs per mode, and compare the saved results with `scripts/compare-benchmarks.py`; a difference inside the baseline's repeat spread is noise, not a result. Check real usage with `scripts/analyze-log.py`. The tools, metrics, how Stagehand spends time, and known traps are in [performance and debugging](docs/PERFORMANCE.md).
 
+# Code style
+
+Write no comments in code. Name things so the code says what it does and why. macOS facts that explain the code go in [docs/macos-behavior/](docs/macos-behavior/), anchored to the symbol they explain.

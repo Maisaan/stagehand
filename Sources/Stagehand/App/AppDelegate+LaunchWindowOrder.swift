@@ -1,0 +1,28 @@
+import AppKit
+import StagehandCore
+import StagehandPlatform
+
+extension AppDelegate {
+    func recordLaunchWindowOrder(_ model: StagehandModel) {
+        Task { @MainActor [weak model] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let model, model.isRunning, model.diagnostics.isEnabled,
+                  let focusedID = model.state.focusedWindowID else { return }
+            let focusedNumber = model.windowSystem.windowNumber(for: focusedID)
+            let front = await Task.detached { Self.frontWindows(limit: 3) }.value
+            model.diagnostics.record("launch_window_order", details: [
+                "front": front.map { "\($0.owner)#\($0.number)" }.joined(separator: " > "),
+                "focusedWindowID": focusedID,
+                "focusedIsFrontmost": String(front.first.map { UInt32($0.number) == focusedNumber } ?? false)
+            ])
+        }
+    }
+
+    nonisolated private static func frontWindows(limit: Int) -> [(owner: String, number: Int)] {
+        onScreenWindowsFrontToBack().lazy.filter { $0.layer == 0 }.prefix(limit).map {
+            let ownerPID = $0.ownerPID ?? 0
+            return (NSRunningApplication(processIdentifier: ownerPID)?.bundleIdentifier ?? "pid \(ownerPID)",
+                    $0.number ?? 0)
+        }
+    }
+}
