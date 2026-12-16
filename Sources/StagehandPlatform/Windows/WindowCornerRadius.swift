@@ -1,5 +1,4 @@
 import AppKit
-import Darwin
 
 /// Reads a window's native corner metadata using its exact WindowServer identity.
 @MainActor
@@ -80,23 +79,18 @@ public enum WindowCornerRadius {
     // next use; leaking an owned one costs a few bytes per focus change. Take it
     // unretained, so the worst case is the leak.
     private static let nativeRadius: (CGWindowID) -> CGFloat? = {
-        guard let framework = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW | RTLD_LOCAL),
-              let connectionSymbol = dlsym(framework, "SLSMainConnectionID"),
-              let querySymbol = dlsym(framework, "SLSWindowQueryWindows"),
-              let windowsSymbol = dlsym(framework, "SLSWindowQueryResultCopyWindows"),
-              let advanceSymbol = dlsym(framework, "SLSWindowIteratorAdvance"),
-              let cornersSymbol = dlsym(framework, "SLSWindowIteratorGetCornerRadii") else {
+        guard let query = SkyLight.function(
+                  "SLSWindowQueryWindows", as: (@convention(c) (Int32, CFArray, UInt32) -> Unmanaged<CFTypeRef>?).self),
+              let windows = SkyLight.function(
+                  "SLSWindowQueryResultCopyWindows", as: (@convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?).self),
+              let advance = SkyLight.function(
+                  "SLSWindowIteratorAdvance", as: (@convention(c) (CFTypeRef) -> Bool).self),
+              let corners = SkyLight.function(
+                  "SLSWindowIteratorGetCornerRadii", as: (@convention(c) (CFTypeRef) -> Unmanaged<CFArray>?).self) else {
             return { _ in nil }
         }
-        // Keep this single library reference for process lifetime while its pointers are used.
-        let connection = unsafeBitCast(connectionSymbol, to: (@convention(c) () -> Int32).self)
-        let query = unsafeBitCast(querySymbol, to: (@convention(c) (Int32, CFArray, UInt32) -> Unmanaged<CFTypeRef>?).self)
-        let windows = unsafeBitCast(windowsSymbol, to: (@convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?).self)
-        let advance = unsafeBitCast(advanceSymbol, to: (@convention(c) (CFTypeRef) -> Bool).self)
-        let corners = unsafeBitCast(cornersSymbol, to: (@convention(c) (CFTypeRef) -> Unmanaged<CFArray>?).self)
         return { windowNumber in
-            let client = connection()
-            guard client != 0 else { return nil }
+            guard let client = SkyLight.connection() else { return nil }
             let ids = [NSNumber(value: windowNumber)] as CFArray
             guard let result = query(client, ids, 0)?.takeRetainedValue() else { return nil }
             return withExtendedLifetime(result) {
