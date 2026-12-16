@@ -26,8 +26,7 @@ struct AccessibilityClient: Sendable {
     }
 
     func elementAttribute(_ element: AXUIElement, _ name: String) -> AXUIElement? {
-        guard let value = attribute(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return unsafeDowncast(value, to: AXUIElement.self)
+        AccessibilityValues.element(attribute(element, name))
     }
 
     /// Reads several attributes in one Accessibility round trip. Returns nil only when

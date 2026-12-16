@@ -45,8 +45,7 @@ struct WindowIdentityMatcher: Sendable {
     /// Element identity is compared first: it is local, while the window number is a round
     /// trip to the app, paid on the main thread for every notification it sends.
     func directWindowID(of element: AXUIElement) -> String? {
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        guard let pid = AccessibilityValues.pid(of: element) else { return nil }
         if let same = snapshot.windows.first(where: { $0.pid == pid && CFEqual($0.element, element) }) {
             return same.id
         }
@@ -72,8 +71,7 @@ struct WindowIdentityMatcher: Sendable {
         }
         // A newly opened modal can receive focus before the next window scan.
         if accessibility.attribute(element, kAXModalAttribute) as? Bool == true {
-            var pid: pid_t = 0
-            if AXUIElementGetPid(element, &pid) == .success,
+            if let pid = AccessibilityValues.pid(of: element),
                let main = accessibility.elementAttribute(AXUIElementCreateApplication(pid), kAXMainWindowAttribute),
                let parentID = directWindowID(of: main) {
                 return parentID
@@ -82,8 +80,7 @@ struct WindowIdentityMatcher: Sendable {
         // Never infer a sheet or dialog owner from coincident geometry.
         guard !isSheet, accessibility.attribute(element, kAXModalAttribute) as? Bool != true,
               let frame = accessibility.readFrame(element) else { return nil }
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        guard let pid = AccessibilityValues.pid(of: element) else { return nil }
         return uniqueWindowID(
             matchingFrame: frame,
             among: snapshot.windows.compactMap { window in

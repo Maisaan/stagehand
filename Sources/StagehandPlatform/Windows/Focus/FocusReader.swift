@@ -20,14 +20,12 @@ struct FocusReader: @unchecked Sendable {
         let accessibility = identity.accessibility
         let result = accessibility.copyAttribute(systemElement, kAXFocusedApplicationAttribute)
         let focusedApp: AXUIElement
-        if let value = result.value, CFGetTypeID(value) == AXUIElementGetTypeID() {
-            let reportedApp = unsafeDowncast(value, to: AXUIElement.self)
-            var reportedPID: pid_t = 0
+        if let reportedApp = AccessibilityValues.element(result.value) {
             // Global AX names a process that is not the active frontmost app:
             // Stagehand after its Start menu closes, or a non-activating panel
             // such as Raycast. The frontmost app's focused window is the one
             // the keyboard returns to.
-            if AXUIElementGetPid(reportedApp, &reportedPID) == .success,
+            if let reportedPID = AccessibilityValues.pid(of: reportedApp),
                let frontmostPID, frontmostPID != reportedPID {
                 focusedApp = AXUIElementCreateApplication(frontmostPID)
             } else {
@@ -40,8 +38,7 @@ struct FocusReader: @unchecked Sendable {
         } else {
             return .none
         }
-        var focusedPID: pid_t = 0
-        if AXUIElementGetPid(focusedApp, &focusedPID) == .success, focusedPID == ownPID { return .own }
+        if AccessibilityValues.pid(of: focusedApp) == ownPID { return .own }
         guard let focusedWindow = accessibility.elementAttribute(focusedApp, kAXFocusedWindowAttribute) else { return .none }
         let isSheet = accessibility.attribute(focusedWindow, kAXRoleAttribute) as? String == kAXSheetRole
         let id = identity.windowID(of: focusedWindow, isSheet: isSheet)

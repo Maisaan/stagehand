@@ -23,12 +23,11 @@ struct CompanionPanelPlacer: Sendable {
                     if diagnostics { windowSystemLogger.notice("Companion panel pid=\(pid, privacy: .public) unavailable status=\(focused.error.rawValue, privacy: .public)") }
                     return
                 }
-                guard let value = focused.value, CFGetTypeID(value) == AXUIElementGetTypeID() else {
+                guard let panel = AccessibilityValues.element(focused.value) else {
                     if attempt == 0 { usleep(50_000); continue }
                     if diagnostics { windowSystemLogger.notice("Companion panel pid=\(pid, privacy: .public) none status=\(focused.error.rawValue, privacy: .public)") }
                     return
                 }
-                let panel = unsafeDowncast(value, to: AXUIElement.self)
                 guard let frame = accessibility.readFrame(panel), frame.width > 1, frame.height > 1 else {
                     if diagnostics { windowSystemLogger.notice("Companion panel pid=\(pid, privacy: .public) no frame") }
                     return

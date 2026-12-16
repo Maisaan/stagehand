@@ -59,10 +59,7 @@ struct WindowScanMetadata {
             modal: values[4].value as? Bool == true,
             fullscreen: values[5],
             title: values[6].value as? String,
-            ownerCandidates: values[7...8].map { value in
-                value.value.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID()
-                    ? unsafeDowncast($0, to: AXUIElement.self) : nil }
-            },
+            ownerCandidates: values[7...8].map { AccessibilityValues.element($0.value) },
             missing: missingDescription(subrole: values[2], position: values[0],
                                                      size: values[1], minimized: values[3])
         )

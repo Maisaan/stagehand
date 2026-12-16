@@ -16,6 +16,19 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
         let identities: WindowIdentityMatcher
 
         var accessibility: AccessibilityClient { identities.accessibility }
+
+        func raise() -> Step {
+            Step(name: "raise", status: AXUIElementPerformAction(target, kAXRaiseAction as CFString).rawValue)
+        }
+
+        func setFocusedWindow() -> Step {
+            Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
+                appElement, kAXFocusedWindowAttribute as CFString, target).rawValue)
+        }
+
+        func endsSequence(after step: Step) -> Bool {
+            step.status == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(targetPID)
+        }
     }
 
     private struct Step: Sendable {
@@ -94,21 +107,14 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
             guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
             var steps: [Step] = []
             if !owned {
-                let raiseStatus = AXUIElementPerformAction(context.target, kAXRaiseAction as CFString).rawValue
-                steps.append(Step(name: "raise", status: raiseStatus))
-                if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
-                    return steps
-                }
-                let mainStatus = AXUIElementSetAttributeValue(
-                    context.target, kAXMainAttribute as CFString, kCFBooleanTrue).rawValue
-                steps.append(Step(name: "setMain", status: mainStatus))
-                if mainStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
-                    return steps
-                }
-                if canSetFocusedWindow {
-                    steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
-                        context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
-                }
+                let raise = context.raise()
+                steps.append(raise)
+                if context.endsSequence(after: raise) { return steps }
+                let setMain = Step(name: "setMain", status: AXUIElementSetAttributeValue(
+                    context.target, kAXMainAttribute as CFString, kCFBooleanTrue).rawValue)
+                steps.append(setMain)
+                if context.endsSequence(after: setMain) { return steps }
+                if canSetFocusedWindow { steps.append(context.setFocusedWindow()) }
             }
             guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
             steps.append(Step(name: resync ? "resyncSetFrontmost" : "setFrontmost", status: AXUIElementSetAttributeValue(
@@ -125,16 +131,10 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
             guard ProcessLiveness.isAlive(context.targetPID) else { return [] }
             var steps: [Step] = []
             if attempt % 4 == 0 {
-                let raiseStatus = AXUIElementPerformAction(
-                    context.target, kAXRaiseAction as CFString).rawValue
-                steps.append(Step(name: "raise", status: raiseStatus))
-                if raiseStatus == AXError.invalidUIElement.rawValue || !ProcessLiveness.isAlive(context.targetPID) {
-                    return steps
-                }
-                if canSetFocusedWindow {
-                    steps.append(Step(name: "setFocusedWindow", status: AXUIElementSetAttributeValue(
-                        context.appElement, kAXFocusedWindowAttribute as CFString, context.target).rawValue))
-                }
+                let raise = context.raise()
+                steps.append(raise)
+                if context.endsSequence(after: raise) { return steps }
+                if canSetFocusedWindow { steps.append(context.setFocusedWindow()) }
             }
             guard ProcessLiveness.isAlive(context.targetPID) else { return steps }
             steps.append(Step(name: "setFocused", status: AXUIElementSetAttributeValue(
@@ -263,18 +263,14 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
             let application = accessibility.copyAttribute(context.systemElement, kAXFocusedApplicationAttribute)
             var result = AccessibilityFocus(applicationStatus: application.error.rawValue,
                                             directStatus: AXError.attributeUnsupported.rawValue)
-            if let value = application.value, CFGetTypeID(value) == AXUIElementGetTypeID() {
-                let focusedApp = unsafeDowncast(value, to: AXUIElement.self)
-                var pid: pid_t = 0
-                if AXUIElementGetPid(focusedApp, &pid) == .success { result.focusedPID = pid }
+            if let focusedApp = AccessibilityValues.element(application.value) {
+                result.focusedPID = AccessibilityValues.pid(of: focusedApp)
                 // Stagehand's own windows are never the target of this driver.
                 if result.focusedPID != ownPID {
                     let window = accessibility.copyAttribute(focusedApp, kAXFocusedWindowAttribute)
                     result.windowStatus = window.error.rawValue
-                    if let focusedWindow = window.value, CFGetTypeID(focusedWindow) == AXUIElementGetTypeID() {
-                        result.matches = context.identities.windowID(
-                            of: unsafeDowncast(focusedWindow, to: AXUIElement.self)
-                        ) == context.targetID
+                    if let focusedWindow = AccessibilityValues.element(window.value) {
+                        result.matches = context.identities.windowID(of: focusedWindow) == context.targetID
                     }
                 }
             }
@@ -285,10 +281,8 @@ final class AccessibilityFocusDriver: WindowFocusDriving {
             ) {
                 let direct = accessibility.copyAttribute(context.appElement, kAXFocusedWindowAttribute)
                 result.directStatus = direct.error.rawValue
-                result.directMatches = direct.value.map {
-                    CFGetTypeID($0) == AXUIElementGetTypeID() && context.identities.windowID(
-                        of: unsafeDowncast($0, to: AXUIElement.self)
-                    ) == context.targetID
+                result.directMatches = AccessibilityValues.element(direct.value).map {
+                    context.identities.windowID(of: $0) == context.targetID
                 } ?? false
             }
             return result

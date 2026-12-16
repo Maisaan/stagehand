@@ -14,8 +14,7 @@ extension WindowSystem {
             windows[id]?.parkCheck = nil
             return
         }
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success else { return }
+        guard let pid = AccessibilityValues.pid(of: element) else { return }
         for id in Array(windows.keys) where windows[id]?.record.pid == pid { windows[id]?.parkCheck = nil }
     }
 

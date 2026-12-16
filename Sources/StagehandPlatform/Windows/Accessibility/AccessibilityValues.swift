@@ -2,6 +2,16 @@
 import Foundation
 
 enum AccessibilityValues {
+    static func element(_ value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return unsafeDowncast(value, to: AXUIElement.self)
+    }
+
+    static func pid(of element: AXUIElement) -> pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(element, &pid) == .success ? pid : nil
+    }
+
     /// A busy app answers a batch with a timeout per attribute inside a successful reply.
     static func batchedStatus(status: AXError, values: [AnyObject]?, count: Int) -> AXError {
         guard status == .success, let attributes = batchedAttributes(status: status, values: values, count: count),

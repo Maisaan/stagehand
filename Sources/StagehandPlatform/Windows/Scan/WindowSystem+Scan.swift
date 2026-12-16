@@ -109,10 +109,7 @@ extension WindowSystem {
             outcome.seen.insert(tracked.record.id)
             if tracked.isAdmitted { outcome.records.append(tracked.record) }
         }
-        outcome.ownedWindows.append(contentsOf: ownedWindows.filter {
-            var pid: pid_t = 0
-            return AXUIElementGetPid($0.element, &pid) == .success && pid == appPID
-        })
+        outcome.ownedWindows.append(contentsOf: ownedWindows.filter { AccessibilityValues.pid(of: $0.element) == appPID })
     }
 
     private func reportMissingMetadata(of candidates: [ApplicationWindowRead.Candidate], pid appPID: pid_t) {

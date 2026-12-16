@@ -54,8 +54,6 @@ struct ApplicationWindowReader: Sendable {
                 basics.indices.contains { other in
                     childFlags[other] && owners[other].map { accessibility.sameWindow(candidate.element, $0) } == true
                 } && identities.directWindowID(of: candidate.element) != nil
-            var ownerPID: pid_t = 0
-            let hasOwnerPID = owner.map { AXUIElementGetPid($0, &ownerPID) == .success } ?? false
             let metadata = candidate.metadata
             let isUnattachedDialog = !isChild && owner == nil && metadata.subrole == kAXDialogSubrole
             let eligible = !isChild &&
@@ -76,7 +74,7 @@ struct ApplicationWindowReader: Sendable {
                 windowNumber: candidate.windowNumber,
                 metadata: metadata,
                 owner: owner,
-                ownerPID: hasOwnerPID ? ownerPID : nil,
+                ownerPID: owner.flatMap(AccessibilityValues.pid(of:)),
                 ownerNumber: isChild ? owner.flatMap { accessibility.windowNumber($0) } : nil,
                 isChild: isChild,
                 hostsTrackedChild: hostsTrackedChild,
