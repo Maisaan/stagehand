@@ -163,7 +163,6 @@ class NavigationStatsTests(unittest.TestCase):
 
 
 def traced(millisecond, name, session="s1", uptime=None, **details):
-    """An event as logged since 2026-11-13: with a session and a monotonic uptimeMs."""
     entry = event(millisecond, name, **details)
     entry["session"] = session
     entry["uptimeMs"] = float(5_000_000 + millisecond if uptime is None else uptime)
@@ -249,9 +248,9 @@ class ChangeTraceTests(unittest.TestCase):
                          collections.Counter(completed=1, merged=1))
 
     def test_pairing_runs_before_the_time_range_so_boundary_changes_are_cut_not_mispaired(self):
-        events = (change(0, "1", settled=3000)            # queued before --since, ends inside
-                  + change(4000, "2", settled=200)       # entirely inside
-                  + change(8000, "3", settled=3000)      # queued inside, ends after --until
+        events = (change(0, "1", settled=3000)
+                  + change(4000, "2", settled=200)
+                  + change(8000, "3", settled=3000)
                   + [traced(9000, "change_queued", "s2", changeID="4", operation="action.focusNext"),
                      traced(9010, "change_started", "s2", changeID="4", operation="action.focusNext")])
         summary = analyze_log.summarize_changes(events, since="2026-11-12T12:00:02",
@@ -297,7 +296,6 @@ class ChangeTraceTests(unittest.TestCase):
 
 
 def stamped(start, change_id, outcome=None, **stamps):
-    """A change whose terminal event carries felt-delay stamps (ms offsets from 5_000_000 + start)."""
     base = 5_000_000 + start
     details = {key: str(base + value) if key.endswith("UptimeMs") else str(value) for key, value in stamps.items()}
     terminal = (traced(start + 400, "change_ended", changeID=change_id, operation="action.focusNext",

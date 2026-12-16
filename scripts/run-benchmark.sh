@@ -1,36 +1,38 @@
 #!/bin/bash
 set -euo pipefail
-# Measures startup, navigation latency, ribbon frame cost, main-thread stalls, and
-# interface load times against disposable probe windows. Quit Stagehand first and
-# keep hands off the keyboard and trackpad. Runs responsive probes, then busy probes
-# that load their main thread like Chrome or an Electron app.
-# STAGEHAND_APP selects the build (default dist/Stagehand.app). BENCHMARK_MODES
-# limits the modes, e.g. BENCHMARK_MODES=busy. A -quiet suffix (busy-quiet)
-# turns diagnostic logging off to measure its cost. A -stacking suffix
-# (busy-stacking) also measures when the destination reaches the front; its
-# window-list polling stalls Stagehand's main thread, so leave it off when
-# comparing latency or stalls. A -tiles suffix (busy-tiles) is unrelated to
-# -stacking: it arranges two probe windows side by side in one tile first, so
-# switches cross a multi-pane tile, and adds pane switches inside the tile. A
-# -gestures suffix (busy-gestures) adds synthetic swipes through the model's
-# gesture handler (model path: not trackpad recognition) after the rapid switches.
-# BENCHMARK_WINDOWS=N opens N probe windows over the three probe apps (default 4:
-# 2+1+1; 12 is 4+4+4); results with different counts are not compared.
-# Each run is saved to BENCHMARK_RESULTS_DIR (default ~/Library/Application Support/Stagehand/Benchmarks)
-# as <UTC>-<sha7>[-dirty]-<mode>[-w<windows>][-r<N>]/ with report.txt, raw.json, meta.json and
-# diagnostic.log. BENCHMARK_REPEAT=N runs each mode N times (default 3). BENCHMARK_TIMEOUT caps
-# each run in seconds (default 240). Compare result sets with
-# scripts/compare-benchmarks.py. Exits non-zero when any run times out or fails,
-# after running the remaining modes.
-# BENCHMARK_LAUNCH=direct runs the app's executable without LaunchServices. It is
-# for the tests' stub app only: macOS would then check the terminal's
-# Accessibility permission, not Stagehand's.
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    cat <<'USAGE'
+Usage: scripts/run-benchmark.sh
+
+Measures startup, navigation latency, ribbon frame cost, main-thread stalls and interface
+load times against disposable probe windows (see docs/PERFORMANCE.md). Quit Stagehand first
+and keep hands off the keyboard and trackpad.
+
+Environment:
+  STAGEHAND_APP          build to measure (default dist/Stagehand.app)
+  BENCHMARK_MODES        modes to run (default "responsive busy"). Suffixes on busy or responsive:
+                           -quiet     diagnostic logging off, to measure its cost
+                           -stacking  also measures when the destination reaches the front; its
+                                      polling stalls the main thread, so leave it off when comparing
+                           -tiles     two probe windows share one tile first; adds pane switches
+                           -gestures  replays swipes through the model's gesture handler
+  BENCHMARK_WINDOWS      probe windows over the three probe apps, at least 3 (default 4: 2+1+1)
+  BENCHMARK_REPEAT       runs per mode (default 3)
+  BENCHMARK_TIMEOUT      seconds per run (default 240)
+  BENCHMARK_RESULTS_DIR  where runs are saved (default ~/Library/Application Support/Stagehand/Benchmarks)
+  BENCHMARK_LAUNCH       open (default) or direct; direct runs the executable without LaunchServices,
+                         for the tests' stub app only
+
+Each run is saved as <UTC>-<sha7>[-dirty]-<mode>[-w<windows>][-r<N>]/ with report.txt, raw.json,
+meta.json and diagnostic.log. Compare result sets with scripts/compare-benchmarks.py.
+Exits non-zero when any run times out or fails, after running the remaining modes.
+USAGE
+    exit 0
+fi
 source "$(dirname "${BASH_SOURCE[0]}")/lib/live-run.sh"
 root="$stagehand_root"
 app="${STAGEHAND_APP:-$root/dist/Stagehand.app}"
-# Not under ~/Library/Logs: cleaners such as Mole delete that folder, and saved baselines with it.
 results_root="${BENCHMARK_RESULTS_DIR:-$HOME/Library/Application Support/Stagehand/Benchmarks}"
-# Single runs vary by 10 to 30 percent; three give a median and a spread to judge a change by.
 repeats="${BENCHMARK_REPEAT:-3}"
 timeout_seconds="${BENCHMARK_TIMEOUT:-240}"
 launch="${BENCHMARK_LAUNCH:-open}"
@@ -60,7 +62,6 @@ if [[ "$launch" == open ]]; then
 fi
 
 executable="$app/Contents/MacOS/Stagehand"
-# The checkout that holds the app, else the runner's own; only the former built it.
 checkout="$(git -C "$(dirname "$app")" rev-parse --show-toplevel 2>/dev/null || echo "$root")"
 checkout_holds_app=true
 git -C "$(dirname "$app")" rev-parse --show-toplevel >/dev/null 2>&1 || checkout_holds_app=false

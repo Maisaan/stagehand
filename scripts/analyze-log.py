@@ -91,7 +91,6 @@ def process_name(pid):
 
 
 SESSION_GAP_MS = 30 * 60 * 1000
-# Near-zero main-thread CPU while the machine is loaded: waiting for a CPU, not for another app.
 STARVED_CPU_FRACTION = 0.1
 TRACE_EVENTS = {"change_queued", "change_started", "change_completed", "change_ended",
                 "navigation_motion_planned", "ribbon_animation_started", "ribbon_animation_completed",
@@ -100,11 +99,6 @@ SYSTEM_OPERATIONS = {"observedFocus", "windowRemoval", "refresh", "preferences"}
 
 
 def annotate_sessions(events):
-    """Adds _session, _approximate and _t (uptimeMs when logged, else wall-clock ms) to each event.
-
-    Logs before 2026-11-13 carry no session. They are split where a launch starts (session_started),
-    where change IDs restart, or at a gap over 30 minutes, and marked approximate.
-    """
     annotated = []
     legacy_sessions = 0
     legacy_key = None
@@ -182,12 +176,6 @@ class Trace:
 
 
 def build_traces(events):
-    """Pairs every change event with its change_queued by (session, changeID), over the whole log.
-
-    Returns (traces in queue order, orphan events, gesture start times by (session, gestureID)).
-    Events without a changeID (logs before 2026-11-12, and motion and focus before 2026-11-13) are
-    given to the change processing at the time, which only approximate sessions rely on.
-    """
     traces = {}
     order = []
     orphans = []
@@ -254,7 +242,6 @@ class ChangeSummary:
     counts: collections.Counter
     by_kind: dict
     approximate_sessions: int
-    # (input source, outcome) -> felt delay -> ms values
     felt: dict
 
 
@@ -263,7 +250,6 @@ FELT_DELAYS = ("input -> main", "queue wait", "to motion scheduled", "to first a
 
 
 def felt_delays(details):
-    """A terminal event's felt delays (ms), from its trace stamps; empty for logs that predate them."""
     def stamp(key):
         value = details.get(key)
         try:
@@ -297,11 +283,6 @@ def felt_delays(details):
 
 
 def summarize_changes(events, since="", until="9999"):
-    """Per-change latencies (ms) and counts for changes queued in [since, until).
-
-    Pairing runs over every event first and filters after, so a range boundary never mispairs a
-    change; a change that straddles the boundary is counted as cut, not timed.
-    """
     events = ensure_annotated(events)
     traces, orphans, gestures = build_traces(events)
     nav = collections.defaultdict(list)
@@ -387,7 +368,6 @@ def summarize_changes(events, since="", until="9999"):
             counts["incomplete: started, never completed"] += 1
         elif terminal is None:
             counts["incomplete: never started"] += 1
-    # Logs before gesture IDs: a swipe's action is the next action queued after its start.
     for event in events:
         if not event["_approximate"] or not within(event):
             continue
@@ -409,7 +389,6 @@ FOLLOW_NUMBERS = ("durationMilliseconds", "ticks", "largestTickGapMilliseconds",
 
 
 def summarize_follows(events):
-    """gesture_follow_ended: handoffs, and each number over the follows that have it."""
     handoffs = collections.Counter()
     numbers = collections.defaultdict(list)
     counts = collections.Counter()
@@ -433,7 +412,6 @@ def summarize_follows(events):
 
 
 def stall_steps(events):
-    """Join watchdog posts to completed changes in the same launch, even across report boundaries."""
     changes = collections.defaultdict(collections.deque)
     for event in events:
         if event["event"] not in ("change_completed", "change_ended") or "uptimeMs" not in event:
@@ -449,8 +427,6 @@ def stall_steps(events):
         if "waitedMilliseconds" not in details:
             continue
         posted = float(details.get("postedUptimeMs", stall["uptimeMs"] - float(details["waitedMilliseconds"])))
-        # There is one outstanding watchdog post at a time. Within a session
-        # earlier changes cannot contain this post or any later one.
         pending = changes[stall.get("session")]
         while pending and pending[0]["uptimeMs"] < posted:
             pending.popleft()
@@ -476,7 +452,6 @@ INTEGRITY_PREFIXES = ("orphan", "duplicate", "cut by", "no terminal")
 
 
 def usage_patterns(events):
-    """Count adjacent navigation patterns. Window IDs stay inside the endpoint comparison."""
     counts = collections.Counter()
     previous = {}
     traces, _, _ = build_traces(ensure_annotated(events))
@@ -596,8 +571,6 @@ def report(all_events, title, since="", until="9999", high_load=None, usage=Fals
             if "loadAverage" in d:
                 stall_loads.append(float(d["loadAverage"]))
             if "activity" in d:
-                # The most-sampled label, without its count or the pid, so one
-                # call groups across apps.
                 top = re.sub(r" pid=-?\d+| x\d+$", "", d["activity"].split(", ")[0])
                 stalls_by_activity[top].append(float(d.get("waitedMilliseconds", 0)))
         if name == "resource_sample":
@@ -610,7 +583,6 @@ def report(all_events, title, since="", until="9999", high_load=None, usage=Fals
                 timing["launch " + key].append(float(value))
         if name == "desktop_resume_refreshed":
             timing["resume refresh milliseconds"].append(float(d.get("milliseconds", 0)))
-        # A superseded slide carries the same cost fields; before change_ended it was a change_completed.
         if name in ("change_completed", "change_ended") and "appCallsOnMain" in d:
             kind = operation.split(".")[0]
             for key in ("appCallsOnMain", "parkRequests", "parkSkipped"):
@@ -726,7 +698,6 @@ def report(all_events, title, since="", until="9999", high_load=None, usage=Fals
 
 
 def without_diagnostic_runs(events):
-    """Drops acceptance and benchmark runs, per session so another launch's events are kept."""
     inside = set()
     kept = []
     for event in events:
@@ -741,7 +712,6 @@ def without_diagnostic_runs(events):
 
 
 def default_log_paths(directory):
-    # Rotation 1 is the newest archive. A single change can span two files.
     directory = Path(directory)
     archives = [p for p in directory.glob("stagehand.*.log")
                 if re.fullmatch(r"stagehand\.[1-9][0-9]*\.log", p.name) and p.is_file()]

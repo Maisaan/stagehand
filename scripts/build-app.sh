@@ -1,11 +1,27 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    cat <<'USAGE'
+Usage: scripts/build-app.sh
+
+Builds a release Stagehand.app into dist/, stamps its version from git, and signs it with Hardened Runtime.
+Needs Swift 6.2 or newer (Xcode 26 or newer).
+
+Signing identity, first match wins:
+  1. STAGEHAND_SIGNING_IDENTITY
+  2. a Developer ID Application certificate
+  3. "Stagehand Local Code Signing" from scripts/create-signing-identity.sh, once trusted
+  4. an Apple Development certificate
+  5. ad hoc, which asks for Accessibility again after every rebuild
+
+Exits non-zero when the toolchain is too old, the build fails, or the signature lacks Hardened Runtime.
+USAGE
+    exit 0
+fi
 
 stagehand_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$stagehand_root"
 
-# The sources use `isolated deinit`, which needs Swift 6.2 (Xcode 26). An older
-# toolchain fails deep inside the build with an unhelpful parse error, so check first.
 stagehand_minimum_swift="6.2"
 stagehand_swift_version="$(swift --version 2>/dev/null | sed -nE 's/.*Swift version ([0-9]+(\.[0-9]+)*).*/\1/p' | head -n 1)"
 if [[ -z "$stagehand_swift_version" ]]; then
@@ -22,8 +38,6 @@ fi
 swift build -c release -Xswiftc -Osize
 stagehand_bin="$(swift build -c release -Xswiftc -Osize --show-bin-path)"
 stagehand_bundle="$stagehand_root/dist/Stagehand.app"
-# Start from an empty bundle so files removed from the source tree are not signed
-# into the new build.
 rm -rf "$stagehand_bundle"
 mkdir -p "$stagehand_bundle/Contents/MacOS" "$stagehand_bundle/Contents/Resources"
 install -m 755 "$stagehand_bin/Stagehand" "$stagehand_bundle/Contents/MacOS/Stagehand"
@@ -36,9 +50,6 @@ if [[ -z "$(find "$stagehand_bundle/Contents/Resources/Phosphor" -name '*.svg' -
     exit 1
 fi
 
-# Resources/Info.plist stays a template. Stamp the installed copy with the git
-# description so a running build can be matched to a commit. A checkout without
-# git history keeps the template values.
 stagehand_plist="$stagehand_bundle/Contents/Info.plist"
 stagehand_short_version="$(git describe --tags --always --dirty 2>/dev/null || true)"
 stagehand_build_number="$(git rev-list --count HEAD 2>/dev/null || true)"
@@ -51,15 +62,8 @@ fi
 stagehand_short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$stagehand_plist")"
 stagehand_build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$stagehand_plist")"
 
-# SwiftPM keeps local and debug symbols in release executables. They are useful in
-# the build directory, but add no runtime value to the installed application.
 strip -x "$stagehand_bundle/Contents/MacOS/Stagehand"
 
-# Accessibility permission follows the code signature. A stable identity keeps the
-# grant across rebuilds; an ad-hoc signature changes every time. Prefer an explicit
-# STAGEHAND_SIGNING_IDENTITY, then a Developer ID Application certificate, then the
-# self-signed identity from scripts/create-signing-identity.sh, then a local Apple
-# Development certificate, then ad-hoc. None of these notarize the build.
 stagehand_signing_identity="${STAGEHAND_SIGNING_IDENTITY:-}"
 if [[ -z "$stagehand_signing_identity" ]]; then
     stagehand_signing_identity="$(security find-identity -v -p codesigning 2>/dev/null \
@@ -74,7 +78,6 @@ if [[ -z "$stagehand_signing_identity" ]]; then
         | awk -F'"' '/"Apple Development: / { print $2; exit }')"
 fi
 stagehand_signing_identity="${stagehand_signing_identity:--}"
-# Hardened Runtime keeps injected libraries and debuggers from borrowing the Accessibility grant.
 codesign --force --options runtime --sign "$stagehand_signing_identity" "$stagehand_bundle"
 codesign --verify --deep --strict "$stagehand_bundle"
 stagehand_signature="$(codesign -dvv "$stagehand_bundle" 2>&1)"
