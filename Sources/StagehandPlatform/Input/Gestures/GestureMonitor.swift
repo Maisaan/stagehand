@@ -7,6 +7,8 @@ import StagehandCore
 final class GestureMonitor {
     /// Hidden preference that keeps the private framework from being loaded at all.
     static let disablePreferenceKey = "StagehandDisableTrackpadGestures"
+    private static let heldDragPointsPerPadWidthPreferenceKey = "StagehandHeldDragPointsPerPadWidth"
+    private static let defaultHeldDragDisplayWidths = 1.25
 
     var onGesture: ((GestureNavigationEvent) -> Void)?
     /// Called on main when fingers land beside a held click: check whether it carries a
@@ -58,11 +60,7 @@ final class GestureMonitor {
             return "Stagehand couldn't find a built-in trackpad. Keyboard shortcuts still work."
         }
         self.device = device
-        // Pointer distance for one trackpad width when Stagehand moves the pointer for a
-        // held click. Hidden preference StagehandHeldDragPointsPerPadWidth, else 1.25
-        // widths of the main display.
-        let heldDragPointsPerPadWidth = (UserDefaults.standard.object(forKey: "StagehandHeldDragPointsPerPadWidth") as? Double)
-            ?? 1.25 * Double(CGDisplayBounds(CGMainDisplayID()).width)
+        let heldDragPointsPerPadWidth = Self.heldDragPointsPerPadWidth()
         let activeGeneration = generation
         gestureCallbackState.withLock { state in
             state = GestureCallbackState()
@@ -81,25 +79,7 @@ final class GestureMonitor {
             }
             state.scheduleDelivery = { [weak self] in
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.isRunning, self.generation == activeGeneration else { return }
-                    let (events, failure) = gestureCallbackState.withLock { state in
-                        state.deliveryScheduled = false
-                        return (state.pendingEvents.drain(), state.failure)
-                    }
-                    for (event, arrival) in events {
-                        guard self.isRunning, self.generation == activeGeneration else { return }
-                        InputArrival.delivering(arrival) { self.onGesture?(event) }
-                        // The handoff ran synchronously and began its transfer if it navigated.
-                        // Only now may the keyboard tap stop treating this release as pending.
-                        if case .ended = event {
-                            gestureCallbackState.withLock { $0.pendingEvents.completionDelivered() }
-                        }
-                    }
-                    if let failure, self.isRunning, self.generation == activeGeneration {
-                        self.dataFailure = failure
-                        self.stop()
-                        self.onFailure?(failure)
-                    }
+                    self?.deliverPendingEvents(generation: activeGeneration)
                 }
             }
         }
@@ -107,6 +87,36 @@ final class GestureMonitor {
         isRunning = true
         startDevice(device, 0)
         return nil
+    }
+
+    // Pointer distance for one trackpad width when Stagehand moves the pointer for a
+    // held click. Hidden preference StagehandHeldDragPointsPerPadWidth, else 1.25
+    // widths of the main display.
+    private static func heldDragPointsPerPadWidth() -> Double {
+        (UserDefaults.standard.object(forKey: heldDragPointsPerPadWidthPreferenceKey) as? Double)
+            ?? defaultHeldDragDisplayWidths * Double(CGDisplayBounds(CGMainDisplayID()).width)
+    }
+
+    private func deliverPendingEvents(generation activeGeneration: UInt64) {
+        guard isRunning, generation == activeGeneration else { return }
+        let (events, failure) = gestureCallbackState.withLock { state in
+            state.deliveryScheduled = false
+            return (state.pendingEvents.drain(), state.failure)
+        }
+        for (event, arrival) in events {
+            guard isRunning, generation == activeGeneration else { return }
+            InputArrival.delivering(arrival) { onGesture?(event) }
+            // The handoff ran synchronously and began its transfer if it navigated.
+            // Only now may the keyboard tap stop treating this release as pending.
+            if case .ended = event {
+                gestureCallbackState.withLock { $0.pendingEvents.completionDelivered() }
+            }
+        }
+        if let failure, isRunning, generation == activeGeneration {
+            dataFailure = failure
+            stop()
+            onFailure?(failure)
+        }
     }
 
     func stop() {
