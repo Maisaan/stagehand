@@ -229,6 +229,29 @@ extension StagehandModel {
         layoutSaveTask?.cancel()
         layoutSaveTask = nil
         saveLayout()
+        stopSessionWork(reason: reason, automatic: automatic)
+        windowSystem.stop(windowsReachable: windowsReachable)
+        if windowSystem.hasPendingRecovery {
+            diagnostics.record("restore_deferred", details: [
+                "windowsReachable": String(windowsReachable),
+                "pendingIDs": windowSystem.pendingRecoveryWindowIDs.sorted().joined(separator: ",")
+            ])
+            armRecoveryWatch()
+        }
+        lastAppliedFrames.removeAll()
+        knownFrames.removeAll()
+        otherDisplayFrames.removeAll()
+        recoveryInProgress = false
+        if automatic {
+            resumeAfterAutomaticPause(reason: reason)
+        } else {
+            automaticResumeAttempted = false
+        }
+        if let warning { overlays.showWarning(warning) }
+        onStateChange?()
+    }
+
+    private func stopSessionWork(reason: String, automatic: Bool) {
         ribbonMotion.cancel()
         presentationFrames = nil
         resetGestureTracking()
@@ -252,41 +275,26 @@ extension StagehandModel {
         overlays.hide()
         emptySpace.release()
         clearContestedWindows()
-        windowSystem.stop(windowsReachable: windowsReachable)
-        if windowSystem.hasPendingRecovery {
-            diagnostics.record("restore_deferred", details: [
-                "windowsReachable": String(windowsReachable),
-                "pendingIDs": windowSystem.pendingRecoveryWindowIDs.sorted().joined(separator: ",")
-            ])
-            armRecoveryWatch()
-        }
-        lastAppliedFrames.removeAll()
-        knownFrames.removeAll()
-        otherDisplayFrames.removeAll()
-        recoveryInProgress = false
-        if automatic {
-            if automaticResumeAttempted {
-                extendWarning(with: " Press Start to retry.", otherwise: "Stagehand paused and restored your windows.")
-            } else {
-                automaticResumeAttempted = true
-                let generation = changes.generation
-                automaticResumeTask = Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                    guard let self, !self.isRunning, self.changes.generation == generation else { return }
-                    self.automaticResumeTask = nil
-                    self.diagnostics.record("automatic_resume_attempt", details: ["reason": reason])
-                    self.start(automaticRecovery: true)
-                    if !self.isRunning {
-                        self.diagnostics.record("automatic_resume_failed")
-                        self.extendWarning(with: " Press Start to retry.", otherwise: "Stagehand couldn't resume automatically.")
-                    }
+    }
+
+    private func resumeAfterAutomaticPause(reason: String) {
+        if automaticResumeAttempted {
+            extendWarning(with: " Press Start to retry.", otherwise: "Stagehand paused and restored your windows.")
+        } else {
+            automaticResumeAttempted = true
+            let generation = changes.generation
+            automaticResumeTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard let self, !self.isRunning, self.changes.generation == generation else { return }
+                self.automaticResumeTask = nil
+                self.diagnostics.record("automatic_resume_attempt", details: ["reason": reason])
+                self.start(automaticRecovery: true)
+                if !self.isRunning {
+                    self.diagnostics.record("automatic_resume_failed")
+                    self.extendWarning(with: " Press Start to retry.", otherwise: "Stagehand couldn't resume automatically.")
                 }
             }
-        } else {
-            automaticResumeAttempted = false
         }
-        if let warning { overlays.showWarning(warning) }
-        onStateChange?()
     }
 
     func scheduleLayoutSave() {
