@@ -16,15 +16,10 @@ extension StagehandModel {
 
     func diagnoseAcceptance(probeURL: URL, switches: Int = 30, systemStage: Bool = false,
                             hangStage: Bool = false) async -> String {
-        guard Bundle(url: probeURL)?.bundleIdentifier == Self.acceptanceProbeID else {
-            return "FAIL: expected dist/AcceptanceProbe.app. No windows were changed."
-        }
-        guard accessibilityGranted, let system = windowSystem as? WindowSystem else {
-            return "FAIL: Accessibility permission is missing for this build. No windows were changed."
-        }
-        let ownID = Bundle.main.bundleIdentifier ?? ""
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: ownID).count <= 1 else {
-            return "FAIL: another Stagehand is running. Quit it first so only one controller manages windows."
+        let system: WindowSystem
+        switch acceptanceWindowSystem(probeURL: probeURL) {
+        case .success(let checked): system = checked
+        case .failure(let refusal): return refusal.message
         }
         let ownerInput = OwnerInputMonitor()
         ownerInput.start()
@@ -65,46 +60,99 @@ extension StagehandModel {
         system.managedBundleIdentifiers = [Self.acceptanceProbeID]
         guard await Self.waitForProbeWindows(3, in: system) else { return "FAIL: the probe windows did not appear." }
 
+        let run: AcceptanceRun
+        switch await driveAcceptanceChecks(switches: switches, systemStage: systemStage, system: system) {
+        case .success(let finished): run = finished
+        case .failure(let refusal): return refusal.message
+        }
+        return await acceptanceReport(run, switches: switches, startedAt: startedAt, system: system,
+                                      hangStage: hangStage, probeURL: probeURL, reports: reports,
+                                      ownerInput: ownerInput)
+    }
+
+    private struct AcceptanceRefusal: Error {
+        let message: String
+    }
+
+    private struct AcceptanceRun {
+        let originalFrames: [String: CGRect]
+        let titles: [String: String]
+        let typed: [TypedProbe]
+        let failureLines: [String]
+        let spacesReady: Bool
+        let tileSteps: Int
+        let systemReport: StageReport?
+    }
+
+    private func acceptanceWindowSystem(probeURL: URL) -> Result<WindowSystem, AcceptanceRefusal> {
+        guard Bundle(url: probeURL)?.bundleIdentifier == Self.acceptanceProbeID else {
+            return .failure(AcceptanceRefusal(message: "FAIL: expected dist/AcceptanceProbe.app. No windows were changed."))
+        }
+        guard accessibilityGranted, let system = windowSystem as? WindowSystem else {
+            return .failure(AcceptanceRefusal(
+                message: "FAIL: Accessibility permission is missing for this build. No windows were changed."
+            ))
+        }
+        let ownID = Bundle.main.bundleIdentifier ?? ""
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: ownID).count <= 1 else {
+            return .failure(AcceptanceRefusal(
+                message: "FAIL: another Stagehand is running. Quit it first so only one controller manages windows."
+            ))
+        }
+        return .success(system)
+    }
+
+    private func driveAcceptanceChecks(switches: Int, systemStage: Bool,
+                                       system: WindowSystem) async -> Result<AcceptanceRun, AcceptanceRefusal> {
         start()
         await waitUntilIdle()
-        guard isRunning else { return "FAIL: Stagehand did not start. Warning: \(warning ?? "none")" }
+        guard isRunning else {
+            return .failure(AcceptanceRefusal(message: "FAIL: Stagehand did not start. Warning: \(warning ?? "none")"))
+        }
         let originalFrames = Dictionary(windows.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
         let titles = Dictionary(windows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
 
         var typed: [TypedProbe] = []
-        var lines0: [String] = []
+        var failureLines: [String] = []
         await acceptanceRapidSwitches(switches, typed: &typed)
 
-        let spaceSwitches = Self.acceptanceSpaceSwitches
-        let spacesReady = await acceptanceSpaceSwitching(typed: &typed, lines: &lines0)
+        let spacesReady = await acceptanceSpaceSwitching(typed: &typed, lines: &failureLines)
 
         // Tiles, after the checks above so they run as before: all three windows into
         // one tile with a layout shortcut, typing during and after pane switches and
         // a swap, then back to one window per tile.
         let tile = await acceptanceTiles(system: system, typed: &typed)
-        lines0 += tile.failures
+        failureLines += tile.failures
         await waitUntilIdle()
         let systemReport = systemStage ? await acceptanceSystemStage(system: system, typed: &typed) : nil
         try? await Task.sleep(for: .milliseconds(400))
+        return .success(AcceptanceRun(originalFrames: originalFrames, titles: titles, typed: typed,
+                                      failureLines: failureLines, spacesReady: spacesReady,
+                                      tileSteps: tile.steps, systemReport: systemReport))
+    }
 
-        var lines: [String] = lines0
+    private func acceptanceReport(_ run: AcceptanceRun, switches: Int, startedAt: String, system: WindowSystem,
+                                  hangStage: Bool, probeURL: URL, reports: URL,
+                                  ownerInput: OwnerInputMonitor) async -> String {
+        let spaceSwitches = Self.acceptanceSpaceSwitches
+        var lines: [String] = run.failureLines
         var failures = 0
         let finalFocusMatches = isRunning && state.focusedWindowID == windowSystem.focusedWindowID()
         if !finalFocusMatches { failures += 1 }
-        failures += lines0.count
-        lines.append("Space switches: \(spacesReady ? spaceSwitches : 0) of \(spaceSwitches)")
-        if !spacesReady { failures += 1 }
-        lines.append("Tile steps: \(tile.steps) of \(Self.acceptanceTileSteps)")
-        if let systemReport {
+        failures += run.failureLines.count
+        lines.append("Space switches: \(run.spacesReady ? spaceSwitches : 0) of \(spaceSwitches)")
+        if !run.spacesReady { failures += 1 }
+        lines.append("Tile steps: \(run.tileSteps) of \(Self.acceptanceTileSteps)")
+        if let systemReport = run.systemReport {
             lines += systemReport.lines
             failures += systemReport.failures
         }
         lines.append("Final focus matches the ribbon: \(finalFocusMatches)")
-        lines += Self.typingLines(typed, titles: titles, reports: reports, failures: &failures)
+        lines += Self.typingLines(run.typed, titles: run.titles, reports: reports, failures: &failures)
 
         pause()
         try? await Task.sleep(for: .milliseconds(200))
-        lines += restoredFrameLines(originalFrames, titles: titles, system: system, failures: &failures)
+        lines += restoredFrameLines(run.originalFrames, titles: run.titles, system: system, failures: &failures)
         lines.append(contentsOf: acceptanceLogSummary(since: startedAt, failures: &failures))
         let hangReport = hangStage ? await acceptanceHangStage(system: system, probeURL: probeURL, reports: reports) : nil
         if let hangReport {
@@ -115,8 +163,8 @@ extension StagehandModel {
         lines.insert(Self.ownerInputLine(ownerInputReading), at: 0)
         lines.insert("\(Self.acceptanceVerdict(failures: failures, ownerInput: ownerInputReading)): "
             + "\(switches) switches, \(spaceSwitches) space switches, "
-            + "\(tile.steps) tile steps, \(typed.count) typed checks, \(failures) failures"
-            + (systemReport.map { ", system stage: \($0.summary)" } ?? "")
+            + "\(run.tileSteps) tile steps, \(run.typed.count) typed checks, \(failures) failures"
+            + (run.systemReport.map { ", system stage: \($0.summary)" } ?? "")
             + (hangReport.map { ", hang stage: \($0.summary)" } ?? ""), at: 0)
         return lines.joined(separator: "\n")
     }
