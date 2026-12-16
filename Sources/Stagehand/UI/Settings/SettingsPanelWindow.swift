@@ -10,7 +10,7 @@ final class SettingsPanelWindow: NSWindow {
     private var transitionGeneration: UInt64 = 0
     private var isDismissing = false
     private var isTransitioning = false
-    private var dormantContentView: NSView?
+    private var dormantContent = DormantContentView()
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
         let wasVisible = isVisible
@@ -60,10 +60,7 @@ final class SettingsPanelWindow: NSWindow {
     }
 
     private func restoreContentViewIfNeeded() {
-        guard let dormantContentView else { return }
-        contentView = dormantContentView
-        self.dormantContentView = nil
-        alignWindowControls()
+        if dormantContent.reattach(to: self) { alignWindowControls() }
     }
 
     override func close() {
@@ -72,9 +69,7 @@ final class SettingsPanelWindow: NSWindow {
         // still in a window re-renders on every model change even while hidden.
         // Detach it so hidden Settings cost nothing; its SwiftUI state, such as
         // the selected page, survives for the next open.
-        guard let contentView else { return }
-        dormantContentView = contentView
-        self.contentView = nil
+        dormantContent.detach(from: self)
     }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {

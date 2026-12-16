@@ -7,7 +7,7 @@ final class QuickControlsPanel: NSPanel {
     private static let screenInset: CGFloat = 8
 
     var onDismiss: (() -> Void)?
-    private var dormantContentView: NSView?
+    private var dormantContent = DormantContentView()
 
     init(contentView: NSView) {
         let fittingSize = contentView.fittingSize
@@ -71,17 +71,12 @@ final class QuickControlsPanel: NSPanel {
         orderOut(nil)
         // An ordered-out panel still re-renders its hosting view on every model
         // change. Detach the view while hidden; its SwiftUI state is kept.
-        if let contentView {
-            dormantContentView = contentView
-            self.contentView = nil
-        }
+        dormantContent.detach(from: self)
         onDismiss?()
     }
 
     private func restoreContentView() {
-        guard let dormantContentView else { return }
-        contentView = dormantContentView
-        self.dormantContentView = nil
+        dormantContent.reattach(to: self)
     }
 
     override func cancelOperation(_ sender: Any?) {
