@@ -13,68 +13,7 @@ extension WindowSystem {
                 guard owner.started else { return }
                 let name = notification as String
                 MainThreadActivity.during("axCallback \(name) pid=\(AccessibilityClient.pid(of: changedWindow))") {
-                    if owner.focusDiagnosticsEnabled {
-                        var pid: pid_t = 0
-                        _ = AXUIElementGetPid(changedWindow, &pid)
-                        windowSystemLogger.notice("Discovery t=\(ProcessInfo.processInfo.systemUptime, privacy: .public) AX=\(name, privacy: .public) pid=\(pid, privacy: .public)")
-                    }
-                    if name == kAXSheetCreatedNotification {
-                        owner.sheetCreated(changedWindow)
-                        return
-                    }
-                    if let id = MainThreadActivity.during("identify window", { owner.windowID(owningSheet: changedWindow) }) {
-                        if name == kAXUIElementDestroyedNotification {
-                            owner.detachSheet(from: id, reason: "destroyed")
-                        } else {
-                            owner.refreshSheet(of: id)
-                        }
-                        return
-                    }
-                    if name == kAXMovedNotification || name == kAXResizedNotification
-                        || name == kAXWindowMiniaturizedNotification || name == kAXWindowDeminiaturizedNotification {
-                        owner.invalidateParkCheck(for: changedWindow)
-                    }
-                    if let availabilityChange = windowAvailabilityChange(for: name),
-                       let id = owner.identifiedWindowID(changedWindow) {
-                        owner.trackedStateGeneration &+= 1
-                        switch availabilityChange {
-                        case .destroyed:
-                            owner.windows.removeValue(forKey: id)
-                            owner.recovery.discard(windowID: id)
-                            owner.onWindowDestroyed?(id)
-                        case .minimized:
-                            owner.onWindowMiniaturized?(id)
-                            return
-                        case .restored:
-                            owner.completeDeferredRecovery(windowID: id)
-                            owner.onWindowDeminiaturized?(id)
-                            return
-                        }
-                    }
-                    if name == kAXTitleChangedNotification,
-                       let id = owner.identifiedWindowID(changedWindow),
-                       let tracked = owner.windows[id], tracked.isAdmitted {
-                        // Terminals and browsers retitle often. Update the one record
-                        // instead of rescanning every window of every app.
-                        owner.readTitleOffMain(windowID: id, element: changedWindow)
-                        return
-                    }
-                    if name == kAXFocusedWindowChangedNotification { owner.reportCurrentFocus() }
-                    if owner.onFrameChange != nil,
-                       name == kAXMovedNotification || name == kAXResizedNotification,
-                       owner.wantsFrameChange?() ?? true,
-                       let id = owner.identifiedWindowID(changedWindow),
-                       let frame = owner.accessibility.readFrame(changedWindow) {
-                        MainThreadActivity.during("frame change consumer") { owner.onFrameChange?(id, frame) }
-                    }
-                    if name == kAXWindowCreatedNotification {
-                        owner.windowCreatedAt[AccessibilityClient.pid(of: changedWindow)] = .now
-                    }
-                    if name == kAXWindowCreatedNotification, let created = owner.onWindowCreated {
-                        created()
-                    } else {
-                        owner.onChange?()
-                    }
+                    owner.handleAccessibilityNotification(name, element: changedWindow)
                 }
             }
         }
@@ -86,6 +25,71 @@ extension WindowSystem {
         for id in Array(windows.keys) where windows[id]?.record.pid == pid {
             guard let element = windows[id]?.element else { continue }
             windows[id]?.observationComplete = observeWindow(element, observer: observer)
+        }
+    }
+
+    private func handleAccessibilityNotification(_ name: String, element changedWindow: AXUIElement) {
+        if focusDiagnosticsEnabled {
+            var pid: pid_t = 0
+            _ = AXUIElementGetPid(changedWindow, &pid)
+            windowSystemLogger.notice("Discovery t=\(ProcessInfo.processInfo.systemUptime, privacy: .public) AX=\(name, privacy: .public) pid=\(pid, privacy: .public)")
+        }
+        if name == kAXSheetCreatedNotification {
+            sheetCreated(changedWindow)
+            return
+        }
+        if let id = MainThreadActivity.during("identify window", { windowID(owningSheet: changedWindow) }) {
+            if name == kAXUIElementDestroyedNotification {
+                detachSheet(from: id, reason: "destroyed")
+            } else {
+                refreshSheet(of: id)
+            }
+            return
+        }
+        if name == kAXMovedNotification || name == kAXResizedNotification
+            || name == kAXWindowMiniaturizedNotification || name == kAXWindowDeminiaturizedNotification {
+            invalidateParkCheck(for: changedWindow)
+        }
+        if let availabilityChange = windowAvailabilityChange(for: name),
+           let id = identifiedWindowID(changedWindow) {
+            trackedStateGeneration &+= 1
+            switch availabilityChange {
+            case .destroyed:
+                windows.removeValue(forKey: id)
+                recovery.discard(windowID: id)
+                onWindowDestroyed?(id)
+            case .minimized:
+                onWindowMiniaturized?(id)
+                return
+            case .restored:
+                completeDeferredRecovery(windowID: id)
+                onWindowDeminiaturized?(id)
+                return
+            }
+        }
+        if name == kAXTitleChangedNotification,
+           let id = identifiedWindowID(changedWindow),
+           let tracked = windows[id], tracked.isAdmitted {
+            // Terminals and browsers retitle often. Update the one record
+            // instead of rescanning every window of every app.
+            readTitleOffMain(windowID: id, element: changedWindow)
+            return
+        }
+        if name == kAXFocusedWindowChangedNotification { reportCurrentFocus() }
+        if onFrameChange != nil,
+           name == kAXMovedNotification || name == kAXResizedNotification,
+           wantsFrameChange?() ?? true,
+           let id = identifiedWindowID(changedWindow),
+           let frame = accessibility.readFrame(changedWindow) {
+            MainThreadActivity.during("frame change consumer") { onFrameChange?(id, frame) }
+        }
+        if name == kAXWindowCreatedNotification {
+            windowCreatedAt[AccessibilityClient.pid(of: changedWindow)] = .now
+        }
+        if name == kAXWindowCreatedNotification, let created = onWindowCreated {
+            created()
+        } else {
+            onChange?()
         }
     }
 
