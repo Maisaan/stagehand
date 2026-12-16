@@ -96,22 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let report = await model.diagnoseAcceptance(probeURL: URL(fileURLWithPath: arguments[index + 1]),
                                                             systemStage: arguments.contains("--acceptance-system"),
                                                             hangStage: arguments.contains("--acceptance-hang"))
-                print(report)
-                // Launched through LaunchServices so macOS checks Stagehand's own
-                // Accessibility grant; stdout is not attached then.
-                if let output = self.acceptanceOutputPath(in: arguments) {
-                    do {
-                        try Data((report + "\n").utf8).write(to: URL(fileURLWithPath: output))
-                    } catch {
-                        // The runner reads only this file; a silent failure would
-                        // look like a hung or passing run.
-                        FileHandle.standardError.write(Data(
-                            "Stagehand could not write the acceptance report to \(output): \(error.localizedDescription)\n".utf8
-                        ))
-                        model.shutDown()
-                        exit(1)
-                    }
-                }
+                self.deliverRunReport(report, named: "acceptance", arguments: arguments, model: model)
                 NSApp.terminate(nil)
             }
             return
@@ -120,10 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Task { @MainActor in
                 let report = await model.runBenchmark(probeURL: URL(fileURLWithPath: arguments[index + 1]),
                                                       options: BenchmarkOptions(arguments: arguments))
-                print(report)
-                if let output = self.acceptanceOutputPath(in: arguments) {
-                    try? Data((report + "\n").utf8).write(to: URL(fileURLWithPath: output))
-                }
+                self.deliverRunReport(report, named: "benchmark", arguments: arguments, model: model)
                 NSApp.terminate(nil)
             }
             return
@@ -274,6 +256,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             alert.runModal()
         }
         NSApp.terminate(nil)
+    }
+
+    private func deliverRunReport(_ report: String, named name: String, arguments: [String], model: StagehandModel) {
+        print(report)
+        // Launched through LaunchServices so macOS checks Stagehand's own
+        // Accessibility grant; stdout is not attached then.
+        guard let output = acceptanceOutputPath(in: arguments) else { return }
+        do {
+            try Data((report + "\n").utf8).write(to: URL(fileURLWithPath: output))
+        } catch {
+            // The runner reads only this file; a silent failure would
+            // look like a hung or passing run.
+            FileHandle.standardError.write(Data(
+                "Stagehand could not write the \(name) report to \(output): \(error.localizedDescription)\n".utf8
+            ))
+            model.shutDown()
+            exit(1)
+        }
     }
 
     private func acceptanceOutputPath(in arguments: [String]) -> String? {
