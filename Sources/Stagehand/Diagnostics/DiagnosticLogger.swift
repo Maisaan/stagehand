@@ -211,7 +211,7 @@ private final class DiagnosticLogFile: @unchecked Sendable {
         oldestEntry.removeAll()
         for url in [logURL] + archives {
             if unlink(url.path) != 0 && errno != ENOENT {
-                NSLog("Stagehand diagnostic log clear failed: %@", Self.posixError().localizedDescription)
+                NSLog("Stagehand diagnostic log clear failed: %@", PrivateFile.posixError().localizedDescription)
             }
         }
     }
@@ -225,10 +225,10 @@ private final class DiagnosticLogFile: @unchecked Sendable {
             let (retained, oldest) = Self.retainedEntries(in: data, cutoff: cutoff)
             do {
                 if url != logURL && retained.isEmpty {
-                    if unlink(url.path) != 0 { throw Self.posixError() }
+                    if unlink(url.path) != 0 { throw PrivateFile.posixError() }
                 } else if retained != data {
                     if url == logURL { closeHandle() }
-                    try Self.replaceLog(at: url, with: retained)
+                    try PrivateFile.replace(url, with: retained, temporarySuffix: "prune")
                     if url == logURL { fileSize = retained.count }
                 }
                 if url != logURL { oldestEntry[url] = oldest }
@@ -248,7 +248,7 @@ private final class DiagnosticLogFile: @unchecked Sendable {
         // O_APPEND makes every write land at the current end even if another
         // handle or a prune touched the file; the mode applies only on creation.
         let descriptor = open(logURL.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw Self.posixError() }
+        guard descriptor >= 0 else { throw PrivateFile.posixError() }
         // Logs written by earlier versions were world-readable.
         _ = fchmod(descriptor, 0o600)
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -269,7 +269,7 @@ private final class DiagnosticLogFile: @unchecked Sendable {
             for (source, destination) in zip([logURL] + archives, archives).reversed() {
                 if rename(source.path, destination.path) != 0 {
                     if errno == ENOENT && source != logURL { continue }
-                    throw Self.posixError()
+                    throw PrivateFile.posixError()
                 }
                 oldestEntry[destination] = oldestEntry.removeValue(forKey: source)
             }
@@ -294,33 +294,6 @@ private final class DiagnosticLogFile: @unchecked Sendable {
             retained.append(0x0A)
         }
         return (retained, oldest)
-    }
-
-    /// Writes to a private temporary file in the same directory, then renames it
-    /// over the log so readers never see a half-written file.
-    private static func replaceLog(at url: URL, with data: Data) throws {
-        let temporary = url.deletingLastPathComponent()
-            .appendingPathComponent(".\(url.lastPathComponent).prune-\(getpid())")
-        unlink(temporary.path)
-        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw posixError() }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        do {
-            try handle.write(contentsOf: data)
-            try handle.close()
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
-        guard rename(temporary.path, url.path) == 0 else {
-            let error = posixError()
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
-    }
-
-    nonisolated private static func posixError() -> Error {
-        NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 
     struct Entry: Encodable, Sendable {
