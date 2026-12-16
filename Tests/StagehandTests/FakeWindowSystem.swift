@@ -579,7 +579,7 @@ struct ModelHarness {
     let emptySpace = FakeEmptySpace()
     let pointer = FakePointer()
     let logURL: URL
-    let preferencesSuite = "stagehand-tests-\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
     let postedEvents: () -> Int
     let frameDriver = ImmediateFrameDriver()
 
@@ -621,7 +621,7 @@ struct ModelHarness {
             ribbonMotion: RibbonMotion(frameDriver: motionDriver ?? frameDriver),
             pointer: pointer.tracker,
             layoutStore: layoutStore,
-            preferences: UserDefaults(suiteName: preferencesSuite)!
+            preferences: preferences.defaults
         )
         model.displayArrangementProvider = { .testBuiltIn }
         self.windows = windows
@@ -660,6 +660,6 @@ struct ModelHarness {
         model.pause()
         model.diagnostics.flush()
         try? FileManager.default.removeItem(at: logURL)
-        model.preferences.removePersistentDomain(forName: preferencesSuite)
+        preferences.remove()
     }
 }

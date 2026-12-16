@@ -133,7 +133,7 @@ import StagehandPlatform
     #expect(harness.overlays.fileExplorerHotCornerEnabled)
     harness.model.fileExplorerHotCornerEnabled = false
     #expect(!harness.overlays.fileExplorerHotCornerEnabled)
-    let defaults = try #require(UserDefaults(suiteName: harness.preferencesSuite))
+    let defaults = try #require(UserDefaults(suiteName: harness.preferences.suiteName))
     #expect(defaults.object(forKey: PreferenceKey.fileExplorerHotCornerEnabled) as? Bool == false)
     harness.model.navigateFromKeyboard(binding.action)
     #expect(harness.overlays.fileExplorerToggles == 1)
@@ -189,9 +189,9 @@ import StagehandPlatform
 }
 
 @Test func fileExplorerRestoresOnlySizeAndKeepsTheCameraCentered() throws {
-    let suite = "FileExplorerPlacementTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = TemporaryDefaults()
+    defer { preferences.remove() }
+    let defaults = preferences.defaults
     let visible = CGRect(x: -1800, y: 0, width: 1800, height: 1130)
     let notch = CGRect(x: -1010, y: 1131, width: 220, height: 38)
     defaults.set("{{500, 150}, {370, 594}}", forKey: "fileExplorerFrame.A")
@@ -252,9 +252,9 @@ import StagehandPlatform
 
 @MainActor
 @Test func fileExplorerFitsResultsWithoutLosingTheSavedHeightLimit() async throws {
-    let suite = "FileExplorerSizing.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = TemporaryDefaults()
+    defer { preferences.remove() }
+    let defaults = preferences.defaults
     let placement = FileExplorerPlacement(visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1130),
                                            notch: CGRect(x: 790, y: 1131, width: 220, height: 38),
                                            displayID: nil, defaults: defaults)

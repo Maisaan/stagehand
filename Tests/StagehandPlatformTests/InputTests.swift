@@ -107,9 +107,9 @@ private func contacts(count: Int = 3, dx: Double = 0, dy: Double = 0) -> [Gestur
 }
 
 @Test func aNewDefaultThatCollidesWithARecordedChordIsTurnedOffAndReportedOnce() throws {
-    let suiteName = "ShortcutBindingNewDefaultTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let preferences = TemporaryDefaults()
+    defer { preferences.remove() }
+    let defaults = preferences.defaults
     // Saved before tiles, with Previous window recorded on ⌃⌥⌘← and the old stack
     // bindings, whose ids no longer exist.
     let tileGroupIDs: Set = ["moveWindowLeftInTile", "moveWindowRightInTile", "focusPaneAbove", "focusPaneBelow",
@@ -562,9 +562,9 @@ func sizeShortcutChordsResolve(key: Int, flags: CGEventFlags, action: Navigation
 }
 
 @Test func persistedShortcutsRejectUnsafeAndDuplicateChords() throws {
-    let suiteName = "ShortcutBindingValidationTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let preferences = TemporaryDefaults()
+    defer { preferences.remove() }
+    let defaults = preferences.defaults
     var bindings = ShortcutBinding.defaults
     let focusNext = try #require(bindings.firstIndex { $0.id == "focusNext" })
     bindings[focusNext].key = UInt32(kVK_ANSI_K)
@@ -644,9 +644,9 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
 }
 
 @Test func loadTurnsOffOutOfRangeKeysAndCapsLockDuplicates() throws {
-    let suiteName = "ShortcutBindingLoadTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let preferences = TemporaryDefaults()
+    defer { preferences.remove() }
+    let defaults = preferences.defaults
     var bindings = ShortcutBinding.defaults
     let grow = try #require(bindings.firstIndex { $0.id == "growWidth" })
     bindings[grow].key = 0x1FF
@@ -673,9 +673,9 @@ func shortcutValidationRequiresARealModifierAndSparesSystemChords(key: Int, modi
 }
 
 @Test func legacyWidthDefaultsMigrateWithoutOverwritingCustomBindings() throws {
-    let suiteName = "ShortcutBindingMigrationTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let preferences = TemporaryDefaults()
+    defer { preferences.remove() }
+    let defaults = preferences.defaults
     var bindings = ShortcutBinding.defaults
     let shrink = try #require(bindings.firstIndex { $0.id == "shrinkWidth" })
     bindings[shrink].key = UInt32(kVK_ANSI_1)
