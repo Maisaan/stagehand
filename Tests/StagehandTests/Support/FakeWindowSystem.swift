@@ -639,6 +639,7 @@ struct ModelHarness {
         var quietSince: ContinuousClock.Instant?
         while ContinuousClock.now < deadline {
             let busy = model.changes.isProcessing || model.ribbonMotion.isRunning || model.automaticResumeTask != nil
+                || model.refreshScanningGeneration != nil
             if busy {
                 quietSince = nil
             } else if let quietSince, quietSince.duration(to: .now) > .milliseconds(150) {
