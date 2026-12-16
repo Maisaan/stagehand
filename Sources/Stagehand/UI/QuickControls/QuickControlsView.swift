@@ -77,6 +77,7 @@ struct QuickControlsView: View {
                             spaceIndex: model.state.activeSpaceIndex,
                             color: model.focusBorderColor
                         )
+                        .id(model.state.activeSpaceIndex)
                     }
                 }
             }
