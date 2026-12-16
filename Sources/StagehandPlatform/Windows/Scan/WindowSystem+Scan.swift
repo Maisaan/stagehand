@@ -4,7 +4,7 @@ import AppKit
 extension WindowSystem {
     public func scanWindows() -> [WindowRecord] {
         guard isAccessibilityTrusted else {
-            return windows.values.filter(\.isAdmitted).map(\.record) + nativeWindows.records
+            return withManagedNativeWindows(windows.values.filter(\.isAdmitted).map(\.record))
         }
         let plan = beginScan(visibleWindows: VisibleWindowList.read(includingModalPanels: true))
         return applyScan(plan, reads: plan.reads.readAll())
@@ -100,7 +100,12 @@ extension WindowSystem {
         self.ownedWindows = outcome.ownedWindows
         expireUnseenWindows(livePIDs: plan.livePIDs, into: &outcome)
         if focusDiagnosticsEnabled { windowSystemLogger.notice("Scan admittedExternal=\(outcome.records.count, privacy: .public) registeredNative=\(self.nativeWindows.records.count, privacy: .public)") }
-        return outcome.records + (managedBundleIdentifiers == nil ? nativeWindows.records : [])
+        return withManagedNativeWindows(outcome.records)
+    }
+
+    /// Stagehand's own windows join only when management is not restricted to named apps.
+    private func withManagedNativeWindows(_ external: [WindowRecord]) -> [WindowRecord] {
+        external + (managedBundleIdentifiers == nil ? nativeWindows.records : [])
     }
 
     /// A temporarily busy application must not lose its space memberships.
