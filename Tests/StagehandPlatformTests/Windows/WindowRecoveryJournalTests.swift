@@ -293,3 +293,28 @@ private func journalFixture() throws -> (directory: URL, url: URL, record: Windo
     #expect(unavailable.failure == .noStorage)
     #expect(throws: WindowRecoveryJournal.JournalError.self) { try unavailable.save(record) }
 }
+
+@Test func windowRecoveryJournalBatchesMultipleRemovalsIntoOneWrite() throws {
+    let (directory, url, first) = try journalFixture()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let second = WindowRecoveryRecord(
+        windowID: "42:18", bundleIdentifier: first.bundleIdentifier, pid: first.pid,
+        launchDate: first.launchDate, ownerPID: first.ownerPID, ownerLaunchDate: first.ownerLaunchDate,
+        windowNumber: 18, frame: first.frame
+    )
+    let third = WindowRecoveryRecord(
+        windowID: "42:19", bundleIdentifier: first.bundleIdentifier, pid: first.pid,
+        launchDate: first.launchDate, ownerPID: first.ownerPID, ownerLaunchDate: first.ownerLaunchDate,
+        windowNumber: 19, frame: first.frame
+    )
+    let journal = WindowRecoveryJournal(url: url)
+    try journal.save(first)
+    try journal.save(second)
+    try journal.save(third)
+
+    try journal.remove(windowIDs: [first.windowID, second.windowID, "99:99"])
+    #expect(journal.records == [third.windowID: third])
+    #expect(WindowRecoveryJournal(url: url).records == [third.windowID: third])
+    let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+    #expect(permissions == 0o600)
+}

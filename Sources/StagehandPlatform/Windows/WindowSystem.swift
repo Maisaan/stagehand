@@ -126,9 +126,8 @@ public final class WindowSystem {
         ownedWindows.removeAll {
             removedIDs.contains($0.parentID) || AccessibilityValues.pid(of: $0.element) == pid
         }
-        for record in recovery.journal.records.values where record.pid == pid {
-            recovery.discard(windowID: record.windowID)
-        }
+        let terminatedRecords = Set(recovery.journal.records.values.filter { $0.pid == pid }.map(\.windowID))
+        recovery.discard(windowIDs: terminatedRecords)
         onApplicationTerminated?(pid)
     }
 

@@ -20,8 +20,13 @@ final class RecoveryLedger {
     }
 
     func discard(windowID: String) {
-        try? journal.remove(windowID: windowID)
-        interrupted.remove(windowID)
+        discard(windowIDs: [windowID])
+    }
+
+    func discard(windowIDs: Set<String>) {
+        guard !windowIDs.isEmpty else { return }
+        try? journal.remove(windowIDs: windowIDs)
+        interrupted.subtract(windowIDs)
     }
 
     func cancelDeferredPoll() {

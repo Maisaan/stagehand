@@ -1,7 +1,7 @@
 import Foundation
 
-enum PrivateFile {
-    static func replace(_ url: URL, with data: Data, temporarySuffix: String) throws {
+public enum PrivateFile {
+    public static func replace(_ url: URL, with data: Data, temporarySuffix: String) throws {
         let temporary = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).\(temporarySuffix)-\(getpid())")
         unlink(temporary.path)
@@ -22,7 +22,7 @@ enum PrivateFile {
         }
     }
 
-    static func posixError() -> Error {
+    public static func posixError() -> Error {
         NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 }
