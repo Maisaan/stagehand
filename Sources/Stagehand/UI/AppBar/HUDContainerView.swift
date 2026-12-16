@@ -6,7 +6,7 @@ import QuartzCore
 @MainActor
 final class HUDContainerView: NSView {
     static let padding = NavigationHUDGeometry.padding
-    let animatedView = NSView()
+    private let animatedView = NSView()
     let hostingView: NSView
     var attachedToNotch = false
     /// Where the content sits in the container; nil insets it by the padding on every side.
@@ -14,7 +14,7 @@ final class HUDContainerView: NSView {
     /// Content at the bottom of the screen grows from and sinks toward its bottom edge.
     let anchoredToBottom: Bool
     private var motionConfiguration = InterfaceAnimationConfiguration.default
-    var hiddenTravel: CGFloat {
+    private var hiddenTravel: CGFloat {
         CGFloat(attachedToNotch
             ? motionConfiguration.attachedHUDTravel
             : motionConfiguration.floatingHUDTravel)

@@ -55,8 +55,8 @@ final class HexColorTextField: InsetTextField, NSTextFieldDelegate {
         display(color)
     }
 
-    // periphery:ignore:parameters coder - AppKit requires this initializer; it is never used.
-    required init?(coder: NSCoder) { return nil }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
 
     isolated deinit {
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
