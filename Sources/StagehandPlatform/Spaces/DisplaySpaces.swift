@@ -1,4 +1,6 @@
-import AppKit
+import CoreGraphics
+import Foundation
+import StagehandCore
 
 /// One display's Spaces in Mission Control order, as WindowServer lists them.
 public struct DisplaySpaces: Equatable, Sendable {
@@ -41,7 +43,6 @@ public struct DisplaySpaces: Equatable, Sendable {
     public static func current() -> [DisplaySpaces]? { ManagedDisplaySpacesReader.displaySpaces() }
 
     public static func identifier(of display: CGDirectDisplayID) -> String? {
-        guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return nil }
-        return CFUUIDCreateString(nil, uuid) as String?
+        DisplayID(displayNumber: display)?.rawValue
     }
 }

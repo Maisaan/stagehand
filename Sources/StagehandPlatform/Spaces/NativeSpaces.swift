@@ -114,11 +114,7 @@ enum ManagedDisplaySpacesReader {
     /// Online displays, asleep ones included, without the copies of a mirror set, which
     /// have no Spaces of their own.
     static func connectedDisplays() -> [DisplayID] {
-        var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
-        var numbers = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &numbers, &count) == .success else { return [] }
-        return numbers.prefix(Int(count))
+        DisplayList.online()
             .filter { CGDisplayMirrorsDisplay($0) == kCGNullDirectDisplay }
             .compactMap(DisplayID.init(displayNumber:))
     }

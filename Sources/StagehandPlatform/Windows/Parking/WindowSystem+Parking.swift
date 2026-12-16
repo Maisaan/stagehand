@@ -55,10 +55,7 @@ extension WindowSystem {
         guard captureOriginalFrame(windowID: windowID) else { return false }
         let screens = NSScreen.screens
         guard let primaryTop = screens.first?.frame.maxY else { return false }
-        let displays = screens.map { screen -> CGRect in
-            CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY,
-                   width: screen.frame.width, height: screen.frame.height)
-        }
+        let displays = screens.map { AccessibilityCoordinates.flipped($0.frame, primaryTop: primaryTop) }
         let bounds: CGRect
         if let requestedBounds {
             bounds = requestedBounds
@@ -67,8 +64,7 @@ extension WindowSystem {
                 displays[$0].overlapArea(with: currentFrame) < displays[$1].overlapArea(with: currentFrame)
             }) else { return false }
             let visible = screens[screenIndex].visibleFrame
-            bounds = CGRect(x: visible.minX, y: primaryTop - visible.maxY,
-                            width: visible.width, height: visible.height)
+            bounds = AccessibilityCoordinates.flipped(visible, primaryTop: primaryTop)
         }
         var parking = tracked.parking
         let success = parking.park(frame: currentFrame, bounds: bounds, displays: displays,

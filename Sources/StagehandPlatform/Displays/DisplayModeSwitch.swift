@@ -62,11 +62,7 @@ public final class DisplayModeSwitch {
 
     /// The built-in display while it is drawable; nil with the lid closed.
     public static func activeBuiltInDisplay() -> CGDirectDisplayID? {
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return nil }
-        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &displays, &count) == .success else { return nil }
-        return displays.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 }
+        DisplayList.active().first { CGDisplayIsBuiltin($0) != 0 }
     }
 
     public func alternativeMode() -> (mode: CGDisplayMode, option: DisplayModeOption)? {
@@ -93,9 +89,7 @@ public final class DisplayModeSwitch {
     }
 
     public var screenSize: CGSize? {
-        NSScreen.screens.first {
-            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display
-        }?.frame.size
+        NSScreen.screen(displayNumber: display)?.frame.size
     }
 
     private func configure(_ mode: CGDisplayMode) -> CGError {

@@ -15,7 +15,7 @@ public struct DisplayArrangement: Equatable, Sendable {
             return
         }
         func flipped(_ rect: CGRect) -> CGRect {
-            CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+            AccessibilityCoordinates.flipped(rect, primaryTop: primary.frame.maxY)
         }
         displays = screens.map { screen in
             Display(id: screen.id, number: screen.number, frame: flipped(screen.frame),

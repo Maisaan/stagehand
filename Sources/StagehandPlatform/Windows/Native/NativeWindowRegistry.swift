@@ -230,8 +230,7 @@ final class NativeWindowRegistry: NSObject {
     }
 
     private func accessibilityFrame(_ frame: CGRect) -> CGRect {
-        let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
-        return CGRect(x: frame.minX, y: primaryTop - frame.maxY, width: frame.width, height: frame.height)
+        AccessibilityCoordinates.flipped(frame, primaryTop: NSScreen.screens.first?.frame.maxY ?? 0)
     }
 
     @objc private func windowChanged(_ notification: Notification) {
