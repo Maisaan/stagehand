@@ -134,4 +134,9 @@ extension WindowSystem {
         )
         return FrameWriteResult.samePosition(childAfter, destination) ? nil : destination
     }
+
+    public func centerCompanionPanel(pid: pid_t, over anchor: CGRect, within bounds: CGRect) {
+        CompanionPanelPlacer(accessibility: accessibility)
+            .center(pid: pid, over: anchor, within: bounds, diagnostics: focusDiagnosticsEnabled)
+    }
 }

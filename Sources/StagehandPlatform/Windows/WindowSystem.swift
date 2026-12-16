@@ -175,7 +175,7 @@ public final class WindowSystem {
                         self.reportCurrentFocus()
                         if let pid, pid != ProcessInfo.processInfo.processIdentifier,
                            let app = NSRunningApplication(processIdentifier: pid),
-                           Self.isSystemAgent(app), !self.windows.values.contains(where: { $0.record.pid == pid }) {
+                           CompanionPanelPlacer.isSystemAgent(app), !self.windows.values.contains(where: { $0.record.pid == pid }) {
                             self.onAccessoryActivation?(pid)
                         }
                     }
