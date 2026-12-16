@@ -25,7 +25,7 @@ extension ShortcutBinding {
         guard modifiers & requiredModifiers != 0 else {
             return "Add Control, Option, or Command to the shortcut. Shift and Caps Lock only work together with one of those."
         }
-        let withoutCapsLock = modifiers & ~UInt32(alphaLock)
+        let withoutCapsLock = ModifierKey.withoutCapsLock(modifiers)
         if let system = systemChords.first(where: { $0.key == key && $0.modifiers == withoutCapsLock }) {
             return "\(system.label) is a macOS shortcut and can't be reassigned."
         }
@@ -45,6 +45,6 @@ extension ShortcutBinding {
     }
 
     private static func chord(key: UInt32, modifiers: UInt32) -> UInt64 {
-        UInt64(key) << 32 | UInt64(modifiers & ~UInt32(alphaLock))
+        UInt64(key) << 32 | UInt64(ModifierKey.withoutCapsLock(modifiers))
     }
 }

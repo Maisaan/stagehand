@@ -15,8 +15,8 @@ extension ShortcutBinding {
         }) {
             return exact.action
         }
-        guard modifiers & UInt32(alphaLock) != 0 else { return nil }
-        let withoutCapsLock = modifiers & ~UInt32(alphaLock)
+        let withoutCapsLock = ModifierKey.withoutCapsLock(modifiers)
+        guard withoutCapsLock != modifiers else { return nil }
         return bindings.first {
             $0.isEnabled && $0.key == key && $0.modifiers == withoutCapsLock
         }?.action
@@ -24,21 +24,11 @@ extension ShortcutBinding {
 
     public static func carbonModifiers(for flags: CGEventFlags) -> UInt32 {
         var modifiers: UInt32 = 0
-        if flags.contains(.maskControl) { modifiers |= UInt32(controlKey) }
-        if flags.contains(.maskAlternate) { modifiers |= UInt32(optionKey) }
-        if flags.contains(.maskShift) { modifiers |= UInt32(shiftKey) }
-        if flags.contains(.maskCommand) { modifiers |= UInt32(cmdKey) }
-        if flags.contains(.maskAlphaShift) { modifiers |= UInt32(alphaLock) }
+        for key in ModifierKey.inDisplayOrder where flags.contains(key.eventFlag) { modifiers |= key.carbonMask }
         return modifiers
     }
 
     static func modifierLabel(_ modifiers: UInt32) -> String {
-        var labels: [String] = []
-        if modifiers & UInt32(controlKey) != 0 { labels.append("⌃") }
-        if modifiers & UInt32(optionKey) != 0 { labels.append("⌥") }
-        if modifiers & UInt32(shiftKey) != 0 { labels.append("⇧") }
-        if modifiers & UInt32(cmdKey) != 0 { labels.append("⌘") }
-        if modifiers & UInt32(alphaLock) != 0 { labels.append("⇪") }
-        return labels.joined(separator: " ")
+        ModifierKey.inDisplayOrder.filter { modifiers & $0.carbonMask != 0 }.map(\.symbol).joined(separator: " ")
     }
 }

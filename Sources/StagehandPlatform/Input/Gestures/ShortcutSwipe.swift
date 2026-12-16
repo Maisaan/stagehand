@@ -2,11 +2,12 @@ import AppKit
 import Carbon
 import StagehandCore
 
+private let arrowKeyCodes = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow].map(UInt32.init)
+
 func shortcutGestureModifiers(for flags: CGEventFlags, bindings: [ShortcutBinding]) -> UInt32? {
     let modifiers = ShortcutBinding.carbonModifiers(for: flags)
-    let arrowKeys = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow]
-    return arrowKeys.contains {
-        ShortcutBinding.action(forKey: UInt32($0), modifiers: modifiers, in: bindings) != nil
+    return arrowKeyCodes.contains {
+        ShortcutBinding.action(forKey: $0, modifiers: modifiers, in: bindings) != nil
     } ? modifiers : nil
 }
 
