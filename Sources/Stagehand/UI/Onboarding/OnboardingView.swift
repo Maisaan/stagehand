@@ -44,11 +44,12 @@ struct OnboardingView: View {
             .padding(.horizontal, 34)
             .padding(.bottom, 28)
         }
-        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
+        .frame(minWidth: OnboardingWindow.contentSize.width, maxWidth: .infinity,
+               minHeight: OnboardingWindow.contentSize.height, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: windowCornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: windowCornerRadius, style: .continuous)
-                .stroke(.white.opacity(0.12), lineWidth: 1)
+                .stroke(StagehandStyle.edge, lineWidth: 1)
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)

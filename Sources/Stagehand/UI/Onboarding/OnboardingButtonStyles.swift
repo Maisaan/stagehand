@@ -50,7 +50,7 @@ private struct OnboardingSecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 17)
             .frame(minWidth: 78, minHeight: 34)
             .background(.white.opacity(configuration.isPressed ? 0.05 : 0.09), in: Capsule())
-            .overlay { Capsule().stroke(.white.opacity(0.12), lineWidth: 1) }
+            .overlay { Capsule().stroke(StagehandStyle.edge, lineWidth: 1) }
             .contentShape(Capsule())
     }
 }

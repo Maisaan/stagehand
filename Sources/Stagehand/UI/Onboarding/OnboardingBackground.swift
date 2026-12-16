@@ -1,12 +1,13 @@
 import SwiftUI
 
 struct OnboardingBackground: View {
+    static let base = (red: 0.025, green: 0.03, blue: 0.045)
     let step: OnboardingStep
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            Color(red: 0.025, green: 0.03, blue: 0.045)
+            Color(red: Self.base.red, green: Self.base.green, blue: Self.base.blue)
 
             Circle()
                 .fill(color.opacity(0.48))

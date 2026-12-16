@@ -223,7 +223,7 @@ struct AccessibilityOnboardingPage: View {
             .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(.white.opacity(0.12), lineWidth: 1)
+                    .stroke(StagehandStyle.edge, lineWidth: 1)
             }
             .padding(.top, 20)
 

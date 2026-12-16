@@ -18,7 +18,7 @@ struct ShortcutHintsView: View {
                     .padding(.bottom, 7)
                 VStack(spacing: 0) {
                     ForEach(Array(section.hints.enumerated()), id: \.element.id) { row, hint in
-                        if row > 0 { StagehandStyle.hairline.frame(height: 1) }
+                        if row > 0 { HairlineDivider() }
                         hintRow(hint)
                     }
                 }

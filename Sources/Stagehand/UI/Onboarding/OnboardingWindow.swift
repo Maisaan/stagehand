@@ -4,35 +4,27 @@ import SwiftUI
 
 @MainActor
 enum OnboardingWindow {
+    static let contentSize = NSSize(width: 520, height: 600)
+
     /// With `onClose`, the window is meant to be shown as a sheet and offers its own Close.
     static func make(model: StagehandModel, onComplete: @escaping () -> Void,
                      onClose: (() -> Void)? = nil) -> NSWindow {
-        let size = NSSize(width: 520, height: 600)
         let window = OnboardingPanelWindow(
-            contentRect: NSRect(origin: .zero, size: size),
+            contentRect: NSRect(origin: .zero, size: contentSize),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = "Welcome to Stagehand"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.titlebarSeparatorStyle = .none
+        window.configureAsStagehandWindow(title: "Welcome to Stagehand")
         window.isMovableByWindowBackground = true
-        window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = NSColor(red: 0.025, green: 0.03, blue: 0.045, alpha: 1)
+        window.backgroundColor = NSColor(red: OnboardingBackground.base.red, green: OnboardingBackground.base.green,
+                                         blue: OnboardingBackground.base.blue, alpha: 1)
         window.hasShadow = true
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.collectionBehavior = [.auxiliary, .fullScreenNone]
-        window.contentMinSize = size
-        window.contentMaxSize = size
+        window.contentMinSize = contentSize
+        window.contentMaxSize = contentSize
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
-        window.contentView = NSHostingView(
-            rootView: OnboardingView(model: model, onComplete: onComplete, onClose: onClose)
-                .environment(\.windowCornerRadius, window.contentCornerRadius)
-        )
+        window.hostStagehandContent(OnboardingView(model: model, onComplete: onComplete, onClose: onClose))
         window.center()
         return window
     }

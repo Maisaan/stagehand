@@ -68,7 +68,8 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(minWidth: 700, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
+        .frame(minWidth: SettingsWindow.minimumContentSize.width, maxWidth: .infinity,
+               minHeight: SettingsWindow.minimumContentSize.height, maxHeight: .infinity)
         .stagehandSurface(cornerRadius: windowCornerRadius)
         .ignoresSafeArea(.container, edges: .top)
         .tint(.blue)

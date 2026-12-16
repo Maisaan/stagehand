@@ -33,19 +33,19 @@ struct QuickControlsView: View {
                     ))
                 }
 
-                QuickDivider()
+                HairlineDivider()
 
                 QuickRow("Gesture navigation") {
                     SwitchToggle("Gesture navigation", isOn: $model.gesturesEnabled)
                 }
 
-                QuickDivider()
+                HairlineDivider()
 
                 QuickRow("Diagnostic logging") {
                     SwitchToggle("Diagnostic logging", isOn: $model.diagnosticLoggingEnabled)
                 }
 
-                QuickDivider()
+                HairlineDivider()
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -62,7 +62,7 @@ struct QuickControlsView: View {
                 }
                 .padding(12)
 
-                QuickDivider()
+                HairlineDivider()
 
                 QuickRow("Space color") {
                     SpaceColorControl(model: model, spaceIndex: model.state.activeSpaceIndex, pickerTitle: "Space \(model.state.activeSpaceIndex + 1) color")
@@ -97,7 +97,7 @@ struct QuickControlsView: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
-        .frame(width: 340)
+        .frame(width: QuickControlsPanel.width)
         .stagehandGlass(cornerRadius: StagehandStyle.Corner.panel)
         .tint(.blue)
         .onChange(of: model.gap) { _, value in
@@ -136,12 +136,6 @@ struct QuickControlsView: View {
     }
 }
 
-private struct QuickDivider: View {
-    var body: some View {
-        StagehandStyle.hairline
-            .frame(height: 1)
-    }
-}
 
 private struct QuickRow<Trailing: View>: View {
     let title: String

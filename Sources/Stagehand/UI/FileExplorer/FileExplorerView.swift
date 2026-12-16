@@ -13,7 +13,7 @@ struct FileExplorerView: View {
         VStack(spacing: 0) {
             header
                 .frame(height: headerHeight)
-                .overlay(alignment: .bottom) { Color.white.opacity(0.08).frame(height: 1) }
+                .overlay(alignment: .bottom) { HairlineDivider() }
                 .padding(.horizontal, 12)
             if let message = explorer.message {
                 Text(message)
